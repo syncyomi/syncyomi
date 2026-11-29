@@ -32,12 +32,18 @@ type Service interface {
 	RecordContentAccess(ctx context.Context, apiKey string, dev domain.DeviceInfo, write bool, protocol string)
 
 	ListHistory(ctx context.Context, apiKey string) ([]domain.SyncHistoryEntry, error)
-	RestoreHistory(ctx context.Context, apiKey string, id int) (*string, error)
+	// RestoreHistory rebuilds the store from a kept payload and returns the new ETag.
+	// ErrPreconditionFailed, with nothing written, when ifMatch is not the ETag the content
+	// GET serves right now.
+	RestoreHistory(ctx context.Context, apiKey string, id int, ifMatch string) (*string, error)
+	// ContentETag is the ETag a v1 content GET would serve right now, "" when nothing was
+	// ever stored. It is the token a restore has to echo in If-Match.
+	ContentETag(ctx context.Context, apiKey string) (string, error)
 	// GetHistoryData returns the stored payload of a history entry. domain.ErrNotFound if id is unknown.
 	GetHistoryData(ctx context.Context, apiKey string, id int) ([]byte, error)
 	ListDevices(ctx context.Context, apiKey string) ([]domain.SyncDevice, error)
 	// DeleteDevice removes a device row. domain.ErrNotFound if id is unknown for the key.
-	DeleteDevice(ctx context.Context, apiKey string, id int) error
+	DeleteDevice(ctx context.Context, apiKey string, id int, deviceID string) error
 	GetStatus(ctx context.Context, apiKey string) (*domain.SyncStatus, error)
 	DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error)
 	// Flush waits for the bookkeeping writes that RecordContentAccess and ReportSyncEvent
@@ -156,8 +162,8 @@ func (s *service) ListDevices(ctx context.Context, apiKey string) ([]domain.Sync
 	return s.repo.ListDevices(ctx, apiKey)
 }
 
-func (s *service) DeleteDevice(ctx context.Context, apiKey string, id int) error {
-	return s.repo.DeleteDevice(ctx, apiKey, id)
+func (s *service) DeleteDevice(ctx context.Context, apiKey string, id int, deviceID string) error {
+	return s.repo.DeleteDevice(ctx, apiKey, id, deviceID)
 }
 
 func (s *service) GetHistoryData(ctx context.Context, apiKey string, id int) ([]byte, error) {

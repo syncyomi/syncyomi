@@ -1040,6 +1040,69 @@ paths:
           description: Unauthorized
         '500':
           description: Internal server error
+  /sync/admin/{apikey}/devices/{id}:
+    delete:
+      tags:
+        - Sync Admin
+      summary: Forget a device
+      description: |
+        Removes the device row. `device_id` must be the identity rendered together with
+        `id`: SQLite hands a freed rowid to the next device that registers, so `id` alone can
+        name a different device than the one the caller saw.
+      operationId: deleteSyncDevice
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiKeyPath'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: device_id
+          in: query
+          required: true
+          description: The `device_id` of the row the caller rendered.
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          description: Invalid id, or `device_id` missing
+        '401':
+          description: Unauthorized
+        '404':
+          description: No device row has this id and device_id
+        '500':
+          description: Internal server error
+  /sync/admin/{apikey}/content-etag:
+    get:
+      tags:
+        - Sync Admin
+      summary: ETag of the payload served right now
+      description: |
+        The ETag a content GET would return, and the value a restore has to send in
+        `If-Match`. An empty `etag` means nothing is stored for the key yet.
+      operationId: getSyncContentETag
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiKeyPath'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  etag:
+                    type: string
+        '401':
+          description: Unauthorized
+        '500':
+          description: Internal server error
   /sync/admin/{apikey}/history:
     get:
       tags:
@@ -1072,6 +1135,11 @@ paths:
       description: |
         Makes the history entry the current payload under a new ETag. Devices holding the
         old ETag get `412` on their next `If-Match` upload and re-sync.
+
+        The restore clears the item store before re-applying the payload, so it requires
+        `If-Match` with the ETag the content GET (or `/content-etag`) serves right now. The
+        etag is compared and the store cleared in one transaction: a retry that still holds
+        the pre-restore ETag changes nothing and answers `412`.
       operationId: restoreSyncHistory
       security:
         - CookieAuth: []
@@ -1082,6 +1150,12 @@ paths:
           required: true
           schema:
             type: integer
+        - name: If-Match
+          in: header
+          required: true
+          description: The ETag of the payload being replaced, as served by the content GET.
+          schema:
+            type: string
       responses:
         '200':
           description: Restored
@@ -1093,11 +1167,15 @@ paths:
                   etag:
                     type: string
         '400':
-          description: Invalid id
+          description: Invalid id, or `If-Match` missing
         '401':
           description: Unauthorized
         '404':
           description: Unknown history entry
+        '412':
+          description: The payload no longer has the given ETag; nothing was written
+        '422':
+          description: The history entry is not a valid backup
         '500':
           description: Internal server error
   /updates/latest:

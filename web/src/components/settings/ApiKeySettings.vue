@@ -87,7 +87,7 @@
     <v-snackbar
       v-model="snackbarVisible"
       :color="snackbarColor"
-      :timeout="1500"
+      :timeout="snackbarTimeout"
       variant="elevated"
     >
       {{ snackbarMessage }}
@@ -134,13 +134,17 @@ const onRestored = () => {
 const onDetailsError = (message: string) => {
   console.error("Sync details error:", message);
   snackbarVisible.value = true;
-  snackbarMessage.value = "Error restoring sync data!";
+  snackbarMessage.value = message || "Error restoring sync data!";
   snackbarColor.value = "error";
 };
 
 const snackbarVisible: Ref<boolean> = ref(false);
 const snackbarMessage: Ref<string> = ref("Config updated successfully!");
 const snackbarColor: Ref<string> = ref("success");
+// an error explains what to do (a restore refused because the data moved), so it stays longer
+const snackbarTimeout = computed(() =>
+  snackbarColor.value === "error" ? 8000 : 1500,
+);
 const qrCodeModal = ref<InstanceType<typeof QrCodeModal> | null>(null);
 const deleteConfirmationModal = ref<InstanceType<typeof ConfirmationModal> | null>(
   null

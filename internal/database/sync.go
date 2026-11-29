@@ -261,10 +261,10 @@ func (r SyncRepo) TouchDevice(ctx context.Context, apiKey string, dev domain.Dev
 	return nil
 }
 
-func (r SyncRepo) DeleteDevice(ctx context.Context, apiKey string, id int) error {
+func (r SyncRepo) DeleteDevice(ctx context.Context, apiKey string, id int, deviceID string) error {
 	result, err := r.db.squirrel.
 		Delete("sync_device").
-		Where(sq.Eq{"user_api_key": apiKey, "id": id}).
+		Where(sq.Eq{"user_api_key": apiKey, "id": id, "device_id": deviceID}).
 		RunWith(r.db.handler).
 		ExecContext(ctx)
 	if err != nil {

@@ -150,8 +150,8 @@
                 size="x-small"
                 variant="text"
                 title="Forget this device. It reappears if it syncs again."
-                :loading="forgetDevice.isPending.value && forgettingId === item.id"
-                @click="askForget(item.id)"
+                :loading="forgetDevice.isPending.value && forgotDevice?.id === item.id"
+                @click="askForget(item)"
               />
             </template>
           </v-data-table>
@@ -236,7 +236,7 @@
       title="Forget device"
       message="Remove this device from the list? Its synced data stays; the device reappears if it syncs again."
       @confirmed="confirmedForget"
-      @canceled="forgettingId = null"
+      @canceled="forgotDevice = null"
     />
   </div>
 </template>
@@ -245,6 +245,7 @@
 import { computed, ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { APIClient } from "@/api/APIClient";
+import { ApiError } from "@/api/ApiError";
 import ConfirmationModal from "@/components/modals/DeleteConfirmationModal.vue";
 import { relativeDate, simplifyDate } from "@/utils";
 
@@ -262,7 +263,7 @@ const restoringId = ref<number | null>(null);
 const forgetConfirmationModal = ref<InstanceType<
   typeof ConfirmationModal
 > | null>(null);
-const forgettingId = ref<number | null>(null);
+const forgotDevice = ref<SyncDevice | null>(null);
 
 const statusQuery = useQuery({
   queryKey: ["syncStatus", props.apiKey],
@@ -287,15 +288,36 @@ const status = computed(() => statusQuery.data.value ?? null);
 const devices = computed(() => devicesQuery.data.value ?? []);
 const history = computed(() => historyQuery.data.value ?? []);
 
+// the etag of the payload as it was when this panel loaded: a restore only goes through if
+// the payload has not been replaced since, so a retried restore cannot wipe a newer write
+const contentEtagQuery = useQuery({
+  queryKey: ["syncContentEtag", props.apiKey],
+  queryFn: () => APIClient.sync.contentEtag(props.apiKey),
+  retry: false,
+  refetchOnWindowFocus: false,
+});
+const contentEtag = computed(() => contentEtagQuery.data.value?.etag ?? "");
+
 const restore = useMutation({
-  mutationFn: (id: number) => APIClient.sync.restore(props.apiKey, id),
+  mutationFn: (id: number) =>
+    APIClient.sync.restore(props.apiKey, id, contentEtag.value),
   onSuccess: () => {
     queryClient.invalidateQueries({ queryKey: ["syncStatus", props.apiKey] });
     queryClient.invalidateQueries({ queryKey: ["syncHistory", props.apiKey] });
     queryClient.invalidateQueries({ queryKey: ["syncDevices", props.apiKey] });
+    queryClient.invalidateQueries({ queryKey: ["syncContentEtag", props.apiKey] });
     emit("restored");
   },
-  onError: (error: Error) => emit("error", error.message),
+  onError: (error: Error) => {
+    if (error instanceof ApiError && error.status === 412) {
+      emit(
+        "error",
+        "The sync data changed since this page was opened, so nothing was restored. Reload and check the history again.",
+      );
+      return;
+    }
+    emit("error", error.message);
+  },
   onSettled: () => {
     restoringId.value = null;
   },
@@ -307,30 +329,35 @@ const askRestore = (id: number) => {
 };
 
 const confirmedRestore = () => {
-  if (restoringId.value !== null) {
-    restore.mutate(restoringId.value);
+  if (restoringId.value === null) return;
+  if (!contentEtag.value) {
+    restoringId.value = null;
+    emit("error", "Could not read the current sync data ETag. Reload and try again.");
+    return;
   }
+  restore.mutate(restoringId.value);
 };
 
 const forgetDevice = useMutation({
-  mutationFn: (id: number) => APIClient.sync.deleteDevice(props.apiKey, id),
+  mutationFn: (device: SyncDevice) =>
+    APIClient.sync.deleteDevice(props.apiKey, device.id, device.device_id),
   onSuccess: () => {
     queryClient.invalidateQueries({ queryKey: ["syncDevices", props.apiKey] });
   },
   onError: (error: Error) => emit("error", error.message),
   onSettled: () => {
-    forgettingId.value = null;
+    forgotDevice.value = null;
   },
 });
 
-const askForget = (id: number) => {
-  forgettingId.value = id;
+const askForget = (device: SyncDevice) => {
+  forgotDevice.value = device;
   forgetConfirmationModal.value?.showModal();
 };
 
 const confirmedForget = () => {
-  if (forgettingId.value !== null) {
-    forgetDevice.mutate(forgettingId.value);
+  if (forgotDevice.value !== null) {
+    forgetDevice.mutate(forgotDevice.value);
   }
 };
 

@@ -52,8 +52,13 @@ type mockSyncService struct {
 	historyData []byte
 	devices     []domain.SyncDevice
 	deletedID   int
-	status      *domain.SyncStatus
-	restoreEtag *string
+	// deletedDeviceID is the device_id the handler handed DeleteDevice
+	deletedDeviceID string
+	status          *domain.SyncStatus
+	restoreEtag     *string
+	// restoreIfMatch is the If-Match header the restore handler forwarded
+	restoreIfMatch string
+	contentEtag    string
 
 	// the context each method was handed, sampled at call time: a handler cancels its
 	// detached context when it returns, so a test cannot inspect the live context later
@@ -138,8 +143,9 @@ func (m *mockSyncService) ListHistory(ctx context.Context, apiKey string) ([]dom
 	return m.history, m.adminErr
 }
 
-func (m *mockSyncService) RestoreHistory(ctx context.Context, apiKey string, id int) (*string, error) {
+func (m *mockSyncService) RestoreHistory(ctx context.Context, apiKey string, id int, ifMatch string) (*string, error) {
 	m.restoreCtx = snapshotCtx(ctx)
+	m.restoreIfMatch = ifMatch
 	if m.adminErr != nil {
 		return nil, m.adminErr
 	}
@@ -149,16 +155,24 @@ func (m *mockSyncService) RestoreHistory(ctx context.Context, apiKey string, id 
 	return m.restoreEtag, nil
 }
 
+func (m *mockSyncService) ContentETag(ctx context.Context, apiKey string) (string, error) {
+	if m.adminErr != nil {
+		return "", m.adminErr
+	}
+	return m.contentEtag, nil
+}
+
 func (m *mockSyncService) ListDevices(ctx context.Context, apiKey string) ([]domain.SyncDevice, error) {
 	return m.devices, m.adminErr
 }
 
-func (m *mockSyncService) DeleteDevice(ctx context.Context, apiKey string, id int) error {
+func (m *mockSyncService) DeleteDevice(ctx context.Context, apiKey string, id int, deviceID string) error {
 	m.deleteDeviceCtx = snapshotCtx(ctx)
 	if m.adminErr != nil {
 		return m.adminErr
 	}
 	m.deletedID = id
+	m.deletedDeviceID = deviceID
 	return nil
 }
 
@@ -433,15 +447,29 @@ func TestSyncHandler_adminRoutes(t *testing.T) {
 			mock *mockSyncService
 			want int
 		}{
-			{"/key1/devices/3", &mockSyncService{}, http.StatusNoContent},
-			{"/key1/devices/abc", &mockSyncService{}, http.StatusBadRequest},
-			{"/key1/devices/9", &mockSyncService{adminErr: domain.ErrNotFound}, http.StatusNotFound},
+			{"/key1/devices/3", &mockSyncService{}, http.StatusBadRequest},
+			{"/key1/devices/3?device_id=", &mockSyncService{}, http.StatusBadRequest},
+			{"/key1/devices/abc?device_id=d1", &mockSyncService{}, http.StatusBadRequest},
+			{"/key1/devices/3?device_id=d1", &mockSyncService{}, http.StatusNoContent},
+			{"/key1/devices/9?device_id=d1", &mockSyncService{adminErr: domain.ErrNotFound}, http.StatusNotFound},
 		} {
 			rec := httptest.NewRecorder()
 			newAdmin(tc.mock).ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, tc.path, nil))
 			if rec.Code != tc.want {
 				t.Errorf("%s = %v, want %v", tc.path, rec.Code, tc.want)
 			}
+			if tc.want == http.StatusNoContent && tc.mock.deletedDeviceID != "d1" {
+				t.Errorf("%s deleted device_id = %q, want d1", tc.path, tc.mock.deletedDeviceID)
+			}
+		}
+	})
+
+	t.Run("content etag", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		newAdmin(&mockSyncService{contentEtag: "seq=9"}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/key1/content-etag", nil))
+		var got map[string]string
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || got["etag"] != "seq=9" {
+			t.Errorf("content-etag = %v body = %q err = %v", rec.Code, rec.Body.String(), err)
 		}
 	})
 
@@ -473,20 +501,32 @@ func TestSyncHandler_adminRoutes(t *testing.T) {
 	})
 
 	t.Run("restore", func(t *testing.T) {
+		const etag = "seq=8"
 		for _, tc := range []struct {
-			path string
-			mock *mockSyncService
-			want int
+			path    string
+			ifMatch string
+			mock    *mockSyncService
+			want    int
+			wantFwd string
 		}{
-			{"/key1/history/1/restore", &mockSyncService{}, http.StatusNotFound},
-			{"/key1/history/abc/restore", &mockSyncService{}, http.StatusBadRequest},
-			{"/key1/history/1/restore", &mockSyncService{restoreEtag: strPtr("seq=9")}, http.StatusOK},
-			{"/key1/history/1/restore", &mockSyncService{adminErr: sync.ErrBadPayload}, http.StatusUnprocessableEntity},
+			{"/key1/history/1/restore", "", &mockSyncService{}, http.StatusBadRequest, ""},
+			{"/key1/history/1/restore", etag, &mockSyncService{}, http.StatusNotFound, ""},
+			{"/key1/history/abc/restore", etag, &mockSyncService{}, http.StatusBadRequest, ""},
+			{"/key1/history/1/restore", etag, &mockSyncService{restoreEtag: strPtr("seq=9")}, http.StatusOK, etag},
+			{"/key1/history/1/restore", etag, &mockSyncService{adminErr: sync.ErrPreconditionFailed}, http.StatusPreconditionFailed, ""},
+			{"/key1/history/1/restore", etag, &mockSyncService{adminErr: sync.ErrBadPayload}, http.StatusUnprocessableEntity, ""},
 		} {
+			req := httptest.NewRequest(http.MethodPost, tc.path, nil)
+			if tc.ifMatch != "" {
+				req.Header.Set("If-Match", tc.ifMatch)
+			}
 			rec := httptest.NewRecorder()
-			newAdmin(tc.mock).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, tc.path, nil))
+			newAdmin(tc.mock).ServeHTTP(rec, req)
 			if rec.Code != tc.want {
 				t.Errorf("%s = %v, want %v", tc.path, rec.Code, tc.want)
+			}
+			if tc.wantFwd != "" && tc.mock.restoreIfMatch != tc.wantFwd {
+				t.Errorf("%s forwarded If-Match = %q, want %q", tc.path, tc.mock.restoreIfMatch, tc.wantFwd)
 			}
 		}
 	})

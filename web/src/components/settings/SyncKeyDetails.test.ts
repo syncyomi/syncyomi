@@ -10,6 +10,7 @@ const { sync } = vi.hoisted(() => ({
     devices: vi.fn(),
     history: vi.fn(),
     restore: vi.fn(),
+    contentEtag: vi.fn(async () => ({ etag: "seq=12" })),
     deleteDevice: vi.fn(),
     downloadHistoryUrl: vi.fn(
       (key: string, id: number) => `/api/sync/admin/${key}/history/${id}/download`,

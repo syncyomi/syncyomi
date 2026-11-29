@@ -65,6 +65,7 @@ func (h syncHandler) AdminRoutes(r chi.Router) {
 	r.Get("/{apikey}/history", h.listHistory)
 	r.Get("/{apikey}/history/{id}/download", h.downloadHistory)
 	r.Post("/{apikey}/history/{id}/restore", h.restoreHistory)
+	r.Get("/{apikey}/content-etag", h.getContentETag)
 }
 
 func deviceFromRequest(r *http.Request) domain.DeviceInfo {
@@ -238,6 +239,19 @@ func (h syncHandler) getStatus(w http.ResponseWriter, r *http.Request) {
 	render.JSON(w, r, status)
 }
 
+// getContentETag reports the ETag of the payload the server would serve right now, so the
+// web UI can hand a restore the precondition it has to satisfy.
+func (h syncHandler) getContentETag(w http.ResponseWriter, r *http.Request) {
+	etag, err := h.syncService.ContentETag(r.Context(), chi.URLParam(r, "apikey"))
+	if err != nil {
+		h.log.Error().Err(err).Msg("failed to read sync content etag")
+		h.encoder.StatusInternalError(w)
+		return
+	}
+
+	render.JSON(w, r, map[string]string{"etag": etag})
+}
+
 func (h syncHandler) listDevices(w http.ResponseWriter, r *http.Request) {
 	devices, err := h.syncService.ListDevices(r.Context(), chi.URLParam(r, "apikey"))
 	if err != nil {
@@ -267,10 +281,17 @@ func (h syncHandler) deleteDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// the rowid is reused after a delete, so id alone can name a device the caller never saw
+	deviceID := r.URL.Query().Get("device_id")
+	if deviceID == "" {
+		h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "device_id is required"}, http.StatusBadRequest)
+		return
+	}
+
 	writeCtx, cancel := detachedWriteContext(r.Context())
 	defer cancel()
 
-	if err := h.syncService.DeleteDevice(writeCtx, chi.URLParam(r, "apikey"), id); err != nil {
+	if err := h.syncService.DeleteDevice(writeCtx, chi.URLParam(r, "apikey"), id, deviceID); err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			h.encoder.StatusNotFound(r.Context(), w)
 			return
@@ -321,14 +342,25 @@ func (h syncHandler) restoreHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// a restore is destructive and must not be replayable: without the etag it replaces,
+	// a retry of an already applied restore would clear whatever landed in between
+	ifMatch := r.Header.Get("If-Match")
+	if ifMatch == "" {
+		h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "If-Match header with the current ETag is required"}, http.StatusBadRequest)
+		return
+	}
+
 	writeCtx, cancel := detachedWriteContext(r.Context())
 	defer cancel()
 
-	etag, err := h.syncService.RestoreHistory(writeCtx, chi.URLParam(r, "apikey"), id)
+	etag, err := h.syncService.RestoreHistory(writeCtx, chi.URLParam(r, "apikey"), id, ifMatch)
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrNotFound):
 			h.encoder.StatusNotFound(r.Context(), w)
+		case errors.Is(err, sync.ErrPreconditionFailed):
+			// see: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/If-Match
+			h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "sync data changed since the ETag was read"}, http.StatusPreconditionFailed)
 		case errors.Is(err, sync.ErrBadPayload):
 			h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "history entry is not a valid backup"}, http.StatusUnprocessableEntity)
 		default:

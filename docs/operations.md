@@ -40,7 +40,9 @@ Back up the config directory (SQLite) or take a PostgreSQL dump. Sync payloads a
 
 Every upload keeps the previous payload (up to `syncHistoryLimit`). In the web UI, open *Settings → API Keys → Details* for the key and pick *Restore* on an older entry. The restored payload becomes current under a new ETag; each device downloads it on its next sync (a device that tries to upload with a stale `If-Match` gets `412` and re-syncs). Each entry can also be downloaded; entries marked *device upload* are complete backup files the apps can import directly.
 
-The same view shows which devices have synced with the key, when they were last seen and the last status they reported. Devices appear once they report sync events or send the `X-Device-ID`/`X-Device-Name` headers.
+A restore replaces whatever is stored, so it only goes through if the data is still the one the page was opened with: the web UI sends that ETag as `If-Match` and the server answers `412` — restoring nothing — when a device synced in the meantime. Reload the details view and restore again if that is what you want.
+
+The same view shows which devices have synced with the key, when they were last seen and the last status they reported. Devices appear once they report sync events or send the `X-Device-ID`/`X-Device-Name` headers. *Forget* removes one device row, matched by both its row and its device id, so a stale page cannot delete a device that took over the freed row; an entry that no longer exists answers `404`.
 
 ## Web UI password and login protection
 

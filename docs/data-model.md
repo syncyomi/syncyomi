@@ -40,6 +40,14 @@ erDiagram
     }
 ```
 
+## Device rows
+
+`sync_device.id` is the rowid the web UI renders; the device it names is `device_id`
+(`UNIQUE (user_api_key, device_id)`). SQLite declares `id INTEGER PRIMARY KEY` without
+`AUTOINCREMENT`, so a deleted device's rowid is handed to the next device that registers:
+every delete is therefore matched on `device_id` as well, and a request naming a row that
+now holds a different device finds no row and fails instead of removing the wrong one.
+
 ## sync_item
 
 One row per merged item. `kind` is one of `manga`, `chapter`, `history`, `category`, `source`,
@@ -86,7 +94,9 @@ refresh lazily on the first read after a change.
 Both v1 uploads and render refreshes land in `sync_data_history` (`syncHistoryLimit`
 entries): `uuid=` entries are device uploads, `seq=` entries are server renders. *Restore*
 in the web UI rebuilds the item store from an entry and installs its bytes as the raw blob,
-so v1 devices receive it verbatim.
+so v1 devices receive it verbatim. Because it clears the store first, it only runs when the
+caller's `If-Match` still equals the etag of the payload being replaced; both the check and
+the clear happen in one transaction.
 
 A `sync_data` row with `rendered_seq = NULL` and no raw blob is a payload written by a
 pre-1.3 server. On the first request for that key after the upgrade it is promoted to the

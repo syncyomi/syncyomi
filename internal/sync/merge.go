@@ -178,6 +178,30 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, 
 	return resp, err
 }
 
+// ContentETag is the ETag a v1 content GET would serve right now, and the token a restore
+// has to echo in If-Match. "" when nothing was ever stored.
+func (s *service) ContentETag(ctx context.Context, apiKey string) (string, error) {
+	unlock, err := s.locks.lock(ctx, apiKey)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+
+	var etag string
+	err = s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
+		if err := s.promoteLegacy(ctx, tx); err != nil {
+			return err
+		}
+		current, err := s.v1ETag(ctx, tx)
+		if err != nil {
+			return err
+		}
+		etag = current
+		return nil
+	})
+	return etag, err
+}
+
 // Snapshot renders the whole store for v2 clients. ErrNoData when nothing was ever stored.
 func (s *service) Snapshot(ctx context.Context, apiKey string, cursor int64) (*Snapshot, error) {
 	if snap, err := s.cachedRender(ctx, apiKey); err != nil || snap != nil {
@@ -368,7 +392,10 @@ func (s *service) storeRaw(ctx context.Context, apiKey string, dev domain.Device
 }
 
 // RestoreHistory rebuilds the store from a kept payload and returns the new ETag.
-func (s *service) RestoreHistory(ctx context.Context, apiKey string, id int) (*string, error) {
+// ifMatch must be the ETag the content GET serves right now; anything else is a retry of a
+// restore that already ran, or a caller holding a payload that has moved under it, and is
+// rejected with ErrPreconditionFailed before the store is cleared.
+func (s *service) RestoreHistory(ctx context.Context, apiKey string, id int, ifMatch string) (*string, error) {
 	data, err := s.repo.GetHistoryData(ctx, apiKey, id)
 	if err != nil {
 		return nil, err
@@ -390,6 +417,18 @@ func (s *service) RestoreHistory(ctx context.Context, apiKey string, id int) (*s
 
 	var etag string
 	err = s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
+		// check and clear in the same transaction: a merge that commits after the check but
+		// before the clear would be wiped without ever being seen by the caller
+		if err := s.promoteLegacy(ctx, tx); err != nil {
+			return err
+		}
+		current, err := s.v1ETag(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if current == "" || current != ifMatch {
+			return ErrPreconditionFailed
+		}
 		startSeq := tx.Seq()
 		if err := tx.Clear(ctx); err != nil {
 			return err

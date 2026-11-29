@@ -380,14 +380,74 @@ func TestSyncRepo_Devices(t *testing.T) {
 			id = d.ID
 		}
 	}
-	if err := repo.DeleteDevice(ctx, "key1", id); err != nil {
+	if err := repo.DeleteDevice(ctx, "key1", id, "d1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.DeleteDevice(ctx, "key1", id); !stderrors.Is(err, domain.ErrNotFound) {
+	if err := repo.DeleteDevice(ctx, "key1", id, "d1"); !stderrors.Is(err, domain.ErrNotFound) {
 		t.Errorf("second delete err = %v, want ErrNotFound", err)
 	}
 	if devices, _ = repo.ListDevices(ctx, "key1"); len(devices) != 1 {
 		t.Errorf("devices after delete = %+v", devices)
+	}
+}
+
+// SQLite declares id INTEGER PRIMARY KEY without AUTOINCREMENT, so a device registered after
+// a delete takes the freed rowid. A delete replayed with the rowid it was rendered with must
+// not remove the device that inherited it.
+func TestSyncRepo_DeleteDeviceIsBoundToDeviceID(t *testing.T) {
+	db := newTestDB(t)
+	insertTestAPIKey(t, db, "key1")
+	repo := SyncRepo{log: zerolog.Nop(), db: db}
+	ctx := context.Background()
+
+	for _, deviceID := range []string{"phone", "tablet"} {
+		if err := repo.TouchDevice(ctx, "key1", domain.DeviceInfo{ID: deviceID}, "", "", "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	devicesByID := func() map[string]domain.SyncDevice {
+		devices, err := repo.ListDevices(ctx, "key1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]domain.SyncDevice{}
+		for _, d := range devices {
+			out[d.DeviceID] = d
+		}
+		return out
+	}
+
+	tabletID := devicesByID()["tablet"].ID
+	if err := repo.DeleteDevice(ctx, "key1", tabletID, "tablet"); err != nil {
+		t.Fatalf("delete tablet: %v", err)
+	}
+	// a third device registers and inherits the freed rowid
+	if err := repo.TouchDevice(ctx, "key1", domain.DeviceInfo{ID: "watch"}, "", "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	watch := devicesByID()["watch"]
+	if watch.ID != tabletID {
+		t.Fatalf("watch id = %d, want the freed %d: without rowid reuse this test guards nothing", watch.ID, tabletID)
+	}
+
+	// the replayed delete names the row the caller rendered, not the device that took it
+	if err := repo.DeleteDevice(ctx, "key1", tabletID, "tablet"); !stderrors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("replayed delete err = %v, want ErrNotFound", err)
+	}
+	if _, ok := devicesByID()["watch"]; !ok {
+		t.Fatal("replayed delete removed the device that inherited the rowid")
+	}
+
+	// the delete that matches the rendered device still removes it
+	if err := repo.DeleteDevice(ctx, "key1", watch.ID, "watch"); err != nil {
+		t.Fatalf("delete watch: %v", err)
+	}
+	after := devicesByID()
+	if _, ok := after["watch"]; ok {
+		t.Error("matching delete left the device behind")
+	}
+	if _, ok := after["phone"]; !ok {
+		t.Error("matching delete removed another device")
 	}
 }
 

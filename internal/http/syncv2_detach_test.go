@@ -139,7 +139,7 @@ func (stubSyncRepo) TouchDevice(context.Context, string, domain.DeviceInfo, stri
 func (stubSyncRepo) ListDevices(context.Context, string) ([]domain.SyncDevice, error) {
 	return nil, nil
 }
-func (stubSyncRepo) DeleteDevice(context.Context, string, int) error { return nil }
+func (stubSyncRepo) DeleteDevice(context.Context, string, int, string) error { return nil }
 func (stubSyncRepo) UpsertStatus(context.Context, string, domain.SyncStatus) error {
 	return nil
 }
@@ -406,7 +406,7 @@ func TestSyncV2_detachedWriteContextScope(t *testing.T) {
 
 	t.Run("deleteDevice is detached", func(t *testing.T) {
 		mock := &mockSyncService{}
-		req := httptest.NewRequest(http.MethodDelete, "/key1/devices/3", nil).WithContext(cancelledCtx(t))
+		req := httptest.NewRequest(http.MethodDelete, "/key1/devices/3?device_id=phone", nil).WithContext(cancelledCtx(t))
 		serve(t, mock, req)
 		assertDetached(t, "DeleteDevice", mock.deleteDeviceCtx)
 	})
@@ -414,6 +414,7 @@ func TestSyncV2_detachedWriteContextScope(t *testing.T) {
 	t.Run("restoreHistory is detached", func(t *testing.T) {
 		mock := &mockSyncService{restoreEtag: strPtr("seq=9")}
 		req := httptest.NewRequest(http.MethodPost, "/key1/history/1/restore", nil).WithContext(cancelledCtx(t))
+		req.Header.Set("If-Match", "seq=8")
 		serve(t, mock, req)
 		assertDetached(t, "RestoreHistory", mock.restoreCtx)
 	})

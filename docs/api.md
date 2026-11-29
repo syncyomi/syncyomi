@@ -77,7 +77,15 @@ Report sync progress; drives notifications and the status shown in the web UI.
 | `GET /sync/admin/{apikey}/status` | last upload, last event/status/device/message, stored payload size — `404` if nothing is known yet |
 | `GET /sync/admin/{apikey}/devices` | devices seen for the key, newest first |
 | `GET /sync/admin/{apikey}/history` | kept payload versions, newest first (`id`, `etag`, `size`, `created_at`) |
-| `POST /sync/admin/{apikey}/history/{id}/restore` | rebuilds the item store from that version; returns `{"etag": "…"}`, `404` for an unknown id, `422` if the entry cannot be decoded |
+| `GET /sync/admin/{apikey}/content-etag` | `{"etag": "…"}`, the ETag the content GET would serve right now; the precondition a restore has to send |
+| `POST /sync/admin/{apikey}/history/{id}/restore` | rebuilds the item store from that version; requires `If-Match` with the current ETag, returns `{"etag": "…"}`, `400` for a non-numeric id or a missing `If-Match`, `404` for an unknown id, `412` when the payload changed since that ETag, `422` if the entry cannot be decoded |
+| `DELETE /sync/admin/{apikey}/devices/{id}?device_id=…` | forgets a device; `device_id` must be the one rendered with `id`, `400` without it, `404` when no row has both |
+
+A restore and a device delete are the only admin writes that destroy data, so both carry a
+precondition. The restore only clears the store if the payload still has the ETag the caller
+read (check and clear happen in one transaction), so a retried restore cannot wipe what
+another device wrote in between. The delete matches on `device_id` as well as `id`, because
+SQLite gives a freed `sync_device.id` to the next device that registers.
 
 ## Other endpoints
 

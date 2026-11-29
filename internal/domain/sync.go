@@ -79,8 +79,10 @@ type SyncRepo interface {
 	// has none yet (SetDeviceCursor owns updates). No-op when dev has no ID and no Name.
 	TouchDevice(ctx context.Context, apiKey string, dev DeviceInfo, event, status, message, protocol string) error
 	ListDevices(ctx context.Context, apiKey string) ([]SyncDevice, error)
-	// DeleteDevice removes a device row. ErrNotFound if id is unknown for the key.
-	DeleteDevice(ctx context.Context, apiKey string, id int) error
+	// DeleteDevice removes the device row identified by id and deviceID. ErrNotFound if no
+	// row has both for the key. The deviceID binds the delete to the device the caller
+	// rendered: SQLite reuses a freed rowid, so id alone can name a different device.
+	DeleteDevice(ctx context.Context, apiKey string, id int, deviceID string) error
 
 	// Nil timestamps and empty strings never overwrite stored values.
 	UpsertStatus(ctx context.Context, apiKey string, st SyncStatus) error

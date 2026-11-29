@@ -3,6 +3,7 @@ package sync
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -891,7 +892,7 @@ func TestMerge_LegacyImportAndV1(t *testing.T) {
 	if restoreID == 0 {
 		t.Fatalf("v1 upload not in history: %v", history)
 	}
-	if _, err := svc.RestoreHistory(ctx, "key1", restoreID); err != nil {
+	if _, err := svc.RestoreHistory(ctx, "key1", restoreID, gtag); err != nil {
 		t.Fatal(err)
 	}
 	snap, _ = svc.GetContent(ctx, "key1")
@@ -1019,7 +1020,12 @@ func TestRestore_EmptyBackupRefreshesRender(t *testing.T) {
 
 	history, _ := svc.ListHistory(ctx, "key1")
 	emptyID := history[len(history)-1].ID
-	if _, err := svc.RestoreHistory(ctx, "key1", emptyID); err != nil {
+	// the full upload is current: its etag is the precondition the restore has to satisfy
+	current, err := svc.GetContent(ctx, "key1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RestoreHistory(ctx, "key1", emptyID, current.ETag); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1033,6 +1039,85 @@ func TestRestore_EmptyBackupRefreshesRender(t *testing.T) {
 	v1snap, _ := svc.GetContent(ctx, "key1")
 	if !bytes.Equal(v1snap.Data, empty) {
 		t.Error("v1 get did not serve the restored empty payload")
+	}
+}
+
+// readMangaItems reads manga rows through a fresh read transaction, so the assertion sees
+// what is stored rather than what a service call computed.
+func readMangaItems(t *testing.T, store domain.SyncStore, apiKey string, keys ...string) map[string]*merge.Item {
+	t.Helper()
+	ctx := context.Background()
+	var found map[string]*merge.Item
+	if err := store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
+		var err error
+		found, err = tx.GetItems(ctx, merge.KindManga, keys)
+		return err
+	}); err != nil {
+		t.Fatalf("read items: %v", err)
+	}
+	return found
+}
+
+// A restore clears the store before it re-applies the payload, so a retry of a restore whose
+// response the client never saw used to wipe everything another device wrote in between. The
+// If-Match precondition makes the replay fail without touching the store.
+func TestRestore_ReplayWithStaleEtagIsRejected(t *testing.T) {
+	svc, db := newTestService(t)
+	ctx := context.Background()
+
+	before, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/before", 1, true)}})
+	if _, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", before); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := svc.GetContent(ctx, "key1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := snap.ETag
+
+	history, _ := svc.ListHistory(ctx, "key1")
+	var restoreID int
+	for _, h := range history {
+		if h.ETag == held {
+			restoreID = h.ID
+		}
+	}
+	if restoreID == 0 {
+		t.Fatalf("current payload not in history: %v", history)
+	}
+
+	// the restore commits but the client never receives the response, so it retries later
+	if _, err := svc.RestoreHistory(ctx, "key1", restoreID, held); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	// in the meantime another device writes an item the restore knows nothing about
+	sync2(t, svc, "B", 0, false, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/after-restore", 1, true)}})
+
+	// the retry still holds the pre-restore etag: it must not clear the newer write
+	if _, err := svc.RestoreHistory(ctx, "key1", restoreID, held); !errors.Is(err, ErrPreconditionFailed) {
+		t.Fatalf("replayed restore err = %v, want ErrPreconditionFailed", err)
+	}
+	store := database.NewSyncStore(logger.Mock(), db, 3)
+	if items := readMangaItems(t, store, "key1", "1|/after-restore"); items["1|/after-restore"] == nil {
+		t.Fatal("the rejected retry cleared the item another device wrote after the restore")
+	}
+
+	// with the etag the payload has now the same restore is accepted and does replace it
+	current, err := svc.GetContent(ctx, "key1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.ETag == held {
+		t.Fatalf("etag did not move after another device wrote: %q", held)
+	}
+	if _, err := svc.RestoreHistory(ctx, "key1", restoreID, current.ETag); err != nil {
+		t.Fatalf("restore with the current etag: %v", err)
+	}
+	if items := readMangaItems(t, store, "key1", "1|/after-restore"); items["1|/after-restore"] != nil {
+		t.Error("accepted restore left the newer item behind")
+	}
+	if items := readMangaItems(t, store, "key1", "1|/before"); items["1|/before"] == nil {
+		t.Error("accepted restore did not re-apply the payload")
 	}
 }
 

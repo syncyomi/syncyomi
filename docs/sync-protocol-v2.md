@@ -225,6 +225,11 @@ flowchart TD
 
 - Retrying a request is safe: identical items produce no writes and the cursor does not move,
   and `/v2/deletions` tombstones are idempotent.
+- A server-side restore is the exception, because it clears the store before re-applying the
+  payload: the admin restore endpoint requires `If-Match` with the ETag the content GET
+  serves, compares it with the current one inside the transaction that clears, and answers
+  `412` when it no longer matches. A retried restore therefore fails instead of wiping what
+  another device wrote after the first attempt.
 - Merges for one API key run one at a time (in-process lock plus a row lock on Postgres).
 - A cursor ahead of the server's (database restored from an older backup) is treated as 0
   and `X-Sync-Full-Requested` is returned.

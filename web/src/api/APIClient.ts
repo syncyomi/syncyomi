@@ -132,12 +132,20 @@ export const APIClient = {
       appClient.Get<SyncDevice[]>(`api/sync/admin/${key}/devices`),
     history: (key: string) =>
       appClient.Get<SyncHistoryEntry[]>(`api/sync/admin/${key}/history`),
-    restore: (key: string, id: number) =>
-      appClient.Post<{ etag: string }>(
+    restore: (key: string, id: number, etag: string) =>
+      HttpClient<{ etag: string }>(
         `api/sync/admin/${key}/history/${id}/restore`,
+        "POST",
+        // the restore replaces the payload only if it is still the one the caller saw
+        { headers: { "If-Match": etag } },
       ),
-    deleteDevice: (key: string, id: number) =>
-      appClient.Delete(`api/sync/admin/${key}/devices/${id}`),
+    // the etag a restore has to send: the payload the server would serve right now
+    contentEtag: (key: string) =>
+      appClient.Get<{ etag: string }>(`api/sync/admin/${key}/content-etag`),
+    deleteDevice: (key: string, id: number, deviceId: string) =>
+      appClient.Delete(
+        `api/sync/admin/${key}/devices/${id}?device_id=${encodeURIComponent(deviceId)}`,
+      ),
     downloadHistoryUrl: (key: string, id: number) =>
       `${baseUrl()}api/sync/admin/${key}/history/${id}/download`,
   },
