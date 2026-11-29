@@ -120,7 +120,11 @@ func (h syncHandler) putContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	etag, err := h.syncService.PutContent(r.Context(), apiKey, deviceFromRequest(r), r.Header.Get("If-Match"), requestData)
+	// the upload is complete, so it must be stored even if the client stops waiting
+	writeCtx, cancel := detachedWriteContext(r.Context())
+	defer cancel()
+
+	etag, err := h.syncService.PutContent(writeCtx, apiKey, deviceFromRequest(r), r.Header.Get("If-Match"), requestData)
 	if err != nil {
 		if errors.Is(err, sync.ErrPreconditionFailed) {
 			// see: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/If-Match
@@ -263,7 +267,10 @@ func (h syncHandler) deleteDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.syncService.DeleteDevice(r.Context(), chi.URLParam(r, "apikey"), id); err != nil {
+	writeCtx, cancel := detachedWriteContext(r.Context())
+	defer cancel()
+
+	if err := h.syncService.DeleteDevice(writeCtx, chi.URLParam(r, "apikey"), id); err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			h.encoder.StatusNotFound(r.Context(), w)
 			return
@@ -314,7 +321,10 @@ func (h syncHandler) restoreHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	etag, err := h.syncService.RestoreHistory(r.Context(), chi.URLParam(r, "apikey"), id)
+	writeCtx, cancel := detachedWriteContext(r.Context())
+	defer cancel()
+
+	etag, err := h.syncService.RestoreHistory(writeCtx, chi.URLParam(r, "apikey"), id)
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrNotFound):

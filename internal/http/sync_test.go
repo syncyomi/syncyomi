@@ -54,9 +54,36 @@ type mockSyncService struct {
 	deletedID   int
 	status      *domain.SyncStatus
 	restoreEtag *string
+
+	// the context each method was handed, sampled at call time: a handler cancels its
+	// detached context when it returns, so a test cannot inspect the live context later
+	mergeCtx        ctxSnapshot
+	deleteItemsCtx  ctxSnapshot
+	snapshotCtx     ctxSnapshot
+	getContentCtx   ctxSnapshot
+	putCtx          ctxSnapshot
+	restoreCtx      ctxSnapshot
+	deleteDeviceCtx ctxSnapshot
+}
+
+// ctxSnapshot is how one service method saw its context: called, the error at call time and
+// whether it carried a deadline.
+type ctxSnapshot struct {
+	called   bool
+	err      error
+	deadline bool
+}
+
+func snapshotCtx(ctx context.Context) ctxSnapshot {
+	if ctx == nil {
+		return ctxSnapshot{}
+	}
+	_, hasDeadline := ctx.Deadline()
+	return ctxSnapshot{called: true, err: ctx.Err(), deadline: hasDeadline}
 }
 
 func (m *mockSyncService) Merge(ctx context.Context, req sync.MergeRequest) (*sync.MergeResponse, error) {
+	m.mergeCtx = snapshotCtx(ctx)
 	m.mergeReq = &req
 	if m.mergeErr != nil {
 		return nil, m.mergeErr
@@ -65,6 +92,7 @@ func (m *mockSyncService) Merge(ctx context.Context, req sync.MergeRequest) (*sy
 }
 
 func (m *mockSyncService) DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error) {
+	m.deleteItemsCtx = snapshotCtx(ctx)
 	m.deleteReq, m.deleteDevice, m.deleteAPIKey = tombstones, dev, apiKey
 	if m.deleteErr != nil {
 		return 0, m.deleteErr
@@ -73,6 +101,7 @@ func (m *mockSyncService) DeleteItems(ctx context.Context, apiKey string, dev do
 }
 
 func (m *mockSyncService) Snapshot(ctx context.Context, apiKey string, cursor int64) (*sync.Snapshot, error) {
+	m.snapshotCtx = snapshotCtx(ctx)
 	if m.snapshotErr != nil {
 		return nil, m.snapshotErr
 	}
@@ -80,10 +109,12 @@ func (m *mockSyncService) Snapshot(ctx context.Context, apiKey string, cursor in
 }
 
 func (m *mockSyncService) GetContent(ctx context.Context, apiKey string) (*sync.Snapshot, error) {
+	m.getContentCtx = snapshotCtx(ctx)
 	return m.Snapshot(ctx, apiKey, 0)
 }
 
 func (m *mockSyncService) PutContent(ctx context.Context, apiKey string, dev domain.DeviceInfo, ifMatch string, data []byte) (string, error) {
+	m.putCtx = snapshotCtx(ctx)
 	m.putData, m.putIfMatch, m.putDevice = data, ifMatch, dev
 	if m.putErr != nil {
 		return "", m.putErr
@@ -108,6 +139,7 @@ func (m *mockSyncService) ListHistory(ctx context.Context, apiKey string) ([]dom
 }
 
 func (m *mockSyncService) RestoreHistory(ctx context.Context, apiKey string, id int) (*string, error) {
+	m.restoreCtx = snapshotCtx(ctx)
 	if m.adminErr != nil {
 		return nil, m.adminErr
 	}
@@ -122,6 +154,7 @@ func (m *mockSyncService) ListDevices(ctx context.Context, apiKey string) ([]dom
 }
 
 func (m *mockSyncService) DeleteDevice(ctx context.Context, apiKey string, id int) error {
+	m.deleteDeviceCtx = snapshotCtx(ctx)
 	if m.adminErr != nil {
 		return m.adminErr
 	}

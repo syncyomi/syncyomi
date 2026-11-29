@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
@@ -25,6 +26,15 @@ const (
 	maxDeviceIDLen          = 128
 	maxDeletionKeyLen       = 4096
 )
+
+// detachedWriteContext is the context of a write that outlives the request. Once the body
+// has been read, a client or proxy that hangs up must not roll the write back: the render
+// cache alone can take long enough for a mobile client to give up, and a merge that is
+// cancelled mid-transaction is retried from scratch forever. The request values are kept
+// (context.WithoutCancel), and the write stays bounded by requestTimeout.
+func detachedWriteContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)
+}
 
 type deletionsRequest struct {
 	Items             []deletionItem `json:"items"`
@@ -112,7 +122,11 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := h.syncService.Merge(ctx, sync.MergeRequest{
+	// the body is decoded, so the merge must survive a client that gives up mid-request
+	writeCtx, cancel := detachedWriteContext(ctx)
+	defer cancel()
+
+	resp, err := h.syncService.Merge(writeCtx, sync.MergeRequest{
 		APIKey:            r.Header.Get("X-API-Token"),
 		Device:            dev,
 		Cursor:            cursor,
@@ -215,8 +229,10 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 
 	applied := 0
 	if len(tombstones) > 0 {
+		writeCtx, cancel := detachedWriteContext(ctx)
+		defer cancel()
 		var err error
-		applied, err = h.syncService.DeleteItems(ctx, r.Header.Get("X-API-Token"), dev, tombstones)
+		applied, err = h.syncService.DeleteItems(writeCtx, r.Header.Get("X-API-Token"), dev, tombstones)
 		if err != nil {
 			h.log.Error().Err(err).Msg("deletions failed")
 			h.encoder.StatusInternalError(w)
