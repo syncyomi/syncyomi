@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
@@ -112,7 +113,13 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := h.syncService.Merge(ctx, sync.MergeRequest{
+	// The request context is detached so a client that gives up mid-merge does
+	// not roll back work the server has already applied; the same reasoning as
+	// the v1 bookkeeping writes.
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)
+	defer cancel()
+
+	resp, err := h.syncService.Merge(writeCtx, sync.MergeRequest{
 		APIKey:            r.Header.Get("X-API-Token"),
 		Device:            dev,
 		Cursor:            cursor,

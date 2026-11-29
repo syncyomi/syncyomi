@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SyncYomi/SyncYomi/internal/backup"
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
@@ -33,6 +34,8 @@ type mockSyncService struct {
 	mergeResp      *sync.MergeResponse
 	mergeErr       error
 	mergeReq       *sync.MergeRequest
+	mergeCtx       context.Context
+	mergeCtxErr    error
 	reportEventErr error
 
 	deleteReq     []merge.Tombstone
@@ -57,7 +60,7 @@ type mockSyncService struct {
 }
 
 func (m *mockSyncService) Merge(ctx context.Context, req sync.MergeRequest) (*sync.MergeResponse, error) {
-	m.mergeReq = &req
+	m.mergeReq, m.mergeCtx, m.mergeCtxErr = &req, ctx, ctx.Err()
 	if m.mergeErr != nil {
 		return nil, m.mergeErr
 	}
@@ -457,6 +460,24 @@ func TestSyncHandler_adminRoutes(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestSyncHandler_mergeDetachesWriteContext(t *testing.T) {
+	mock := &mockSyncService{mergeResp: &sync.MergeResponse{Backup: &pb.Backup{}}}
+	req := httptest.NewRequest(http.MethodPost, "/v2/merge", bytes.NewReader(encodedBackup(t, "/m")))
+	req.Header.Set("X-API-Token", "key1")
+	req.Header.Set("X-Device-ID", "d")
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	rec := httptest.NewRecorder()
+	newRouter(mock, 0).ServeHTTP(rec, req.WithContext(cancelled))
+
+	if rec.Code != http.StatusOK || mock.mergeCtxErr != nil {
+		t.Fatalf("status = %v, merge context err = %v", rec.Code, mock.mergeCtxErr)
+	}
+	if d, ok := mock.mergeCtx.Deadline(); !ok || time.Until(d) > requestTimeout {
+		t.Errorf("merge deadline = %v ok = %v, want one no later than %v", d, ok, requestTimeout)
+	}
 }
 
 func gzipBytes(t *testing.T, data []byte) []byte {
