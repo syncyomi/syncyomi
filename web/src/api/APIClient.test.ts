@@ -136,3 +136,50 @@ describe("APIClient.auth.changePassword", () => {
     ).rejects.toThrow("Current password is incorrect");
   });
 });
+
+describe("APIClient.sync", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.stubGlobal("window", {
+      APP: { baseUrl: "/" },
+      fetch: vi.fn(),
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the etag of the payload being replaced when restoring history", async () => {
+    window.fetch = vi
+      .fn()
+      .mockResolvedValue(
+        mockResponse({ ok: true, status: 200, json: { etag: "uuid=restored" } })
+      );
+
+    await expect(APIClient.sync.restore("key1", 7, "seq=12")).resolves.toEqual({
+      etag: "uuid=restored",
+    });
+
+    expect(window.fetch).toHaveBeenCalledWith(
+      "/api/sync/admin/key1/history/7/restore",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "If-Match": "seq=12" },
+      })
+    );
+  });
+
+  it("binds a device delete to the device_id as well as the row id", async () => {
+    window.fetch = vi
+      .fn()
+      .mockResolvedValue(mockResponse({ ok: true, status: 204 }));
+
+    await APIClient.sync.deleteDevice("key1", 1, "dev a/b");
+
+    expect(window.fetch).toHaveBeenCalledWith(
+      "/api/sync/admin/key1/devices/1?device_id=dev%20a%2Fb",
+      expect.objectContaining({ method: "DELETE" })
+    );
+  });
+});

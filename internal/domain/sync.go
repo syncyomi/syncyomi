@@ -120,6 +120,11 @@ type SyncStoreTx interface {
 	Seq() int64
 	// Exists reports whether the item store has ever been written for this key.
 	Exists() bool
+	// EnsureState makes sure the key has a sync_state row, so that a precondition checked in
+	// this transaction is serialised against other instances (Postgres locks that row FOR
+	// UPDATE). Needed for a key that was never written, which has no row to lock. It does
+	// not make Exists report a written store.
+	EnsureState(ctx context.Context) error
 	GetItems(ctx context.Context, kind merge.Kind, keys []string) (map[string]*merge.Item, error)
 	// Categories returns every category item, tombstoned ones included.
 	Categories(ctx context.Context) ([]*merge.Item, error)

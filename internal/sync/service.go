@@ -42,7 +42,9 @@ type Service interface {
 	// GetHistoryData returns the stored payload of a history entry. domain.ErrNotFound if id is unknown.
 	GetHistoryData(ctx context.Context, apiKey string, id int) ([]byte, error)
 	ListDevices(ctx context.Context, apiKey string) ([]domain.SyncDevice, error)
-	// DeleteDevice removes a device row. domain.ErrNotFound if id is unknown for the key.
+	// DeleteDevice removes the device row identified by id and deviceID for the key.
+	// domain.ErrNotFound when no row has both: the id alone is not enough, because SQLite
+	// hands a freed rowid to the next device that registers.
 	DeleteDevice(ctx context.Context, apiKey string, id int, deviceID string) error
 	GetStatus(ctx context.Context, apiKey string) (*domain.SyncStatus, error)
 	DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error)

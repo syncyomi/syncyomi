@@ -871,6 +871,75 @@ func TestSyncStore_DeviceCursor(t *testing.T) {
 	}
 }
 
+// EnsureState gives a transaction on an unwritten key a sync_state row to lock, without
+// pretending the store has data.
+func TestSyncStore_EnsureState(t *testing.T) {
+	store, db := newTestStore(t)
+	ctx := context.Background()
+
+	stateRows := func() int {
+		t.Helper()
+		var n int
+		if err := db.handler.QueryRow(`SELECT COUNT(*) FROM sync_state WHERE user_api_key = 'key1'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if got := stateRows(); got != 0 {
+		t.Fatalf("sync_state rows before = %d, want 0", got)
+	}
+
+	err := store.Tx(ctx, "key1", func(tx domain.SyncStoreTx) error {
+		if err := tx.EnsureState(ctx); err != nil {
+			return err
+		}
+		// the row is what Postgres locks; it is not evidence of a written store
+		if tx.Exists() {
+			t.Error("EnsureState made Exists report a written store")
+		}
+		if tx.Seq() != 0 {
+			t.Errorf("seq after EnsureState = %d, want 0", tx.Seq())
+		}
+		// a second call is a no-op
+		if err := tx.EnsureState(ctx); err != nil {
+			return err
+		}
+		if tx.Exists() || tx.Seq() != 0 {
+			t.Errorf("repeated EnsureState: exists=%v seq=%d, want false and 0", tx.Exists(), tx.Seq())
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stateRows(); got != 1 {
+		t.Errorf("sync_state rows after commit = %d, want 1", got)
+	}
+
+	// an existing, written store keeps its seq
+	err = store.Tx(ctx, "key1", func(tx domain.SyncStoreTx) error {
+		if _, _, err := tx.Apply(ctx, write(&merge.Item{Kind: merge.KindManga, Key: "1|/m", Payload: []byte("m")}), "A"); err != nil {
+			return err
+		}
+		return tx.EnsureState(ctx)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = store.Tx(ctx, "key1", func(tx domain.SyncStoreTx) error {
+		if err := tx.EnsureState(ctx); err != nil {
+			return err
+		}
+		if !tx.Exists() || tx.Seq() != 1 {
+			t.Errorf("EnsureState on a written store: exists=%v seq=%d, want true and 1", tx.Exists(), tx.Seq())
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSyncStore_RollbackOnError(t *testing.T) {
 	store, _ := newTestStore(t)
 	ctx := context.Background()

@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { flushPromises, mount } from "@vue/test-utils";
+import { defineComponent, h } from "vue";
+import { flushPromises, mount, VueWrapper } from "@vue/test-utils";
 import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import { vuetify } from "@/test/setup";
+import { ApiError } from "@/api/ApiError";
 import SyncKeyDetails from "./SyncKeyDetails.vue";
 
 const { sync } = vi.hoisted(() => ({
@@ -20,6 +22,22 @@ const { sync } = vi.hoisted(() => ({
 
 vi.mock("@/api/APIClient", () => ({ APIClient: { sync } }));
 
+// The real modal renders through a teleported v-dialog; this stub keeps the modal in place
+// and gives the component the showModal it calls, so a test can confirm through it.
+const ConfirmationModalStub = defineComponent({
+  name: "ConfirmationModal",
+  props: {
+    title: { type: String, default: "" },
+    message: { type: String, default: "" },
+    confirmLabel: { type: String, default: "" },
+  },
+  emits: ["confirmed", "canceled"],
+  setup() {
+    return { showModal: () => {} };
+  },
+  render: () => h("div"),
+});
+
 const mountDetails = async () => {
   const wrapper = mount(SyncKeyDetails, {
     props: { apiKey: "key1" },
@@ -28,7 +46,7 @@ const mountDetails = async () => {
         vuetify,
         [VueQueryPlugin, { queryClient: new QueryClient() }],
       ],
-      stubs: { ConfirmationModal: true },
+      stubs: { ConfirmationModal: ConfirmationModalStub },
     },
   });
   await flushPromises();
@@ -238,5 +256,155 @@ describe("SyncKeyDetails", () => {
     expect(wrapper.text()).toContain("No devices seen yet.");
     expect(wrapper.text()).toContain("No previous payloads kept.");
     expect(wrapper.text()).not.toContain("Legacy sync protocol in use");
+  });
+});
+
+// The panel's two destructive actions depend on values that are easy to wire wrongly: a
+// restore only goes through with the etag the panel read (not with any payload), and a
+// device delete has to send the device_id it rendered next to the rowid.
+const statusFixture = {
+  last_synced_at: "2026-08-30T15:04:27Z",
+  last_event_at: "2026-08-30T15:04:27Z",
+  last_event: "SYNC_SUCCESS",
+  last_status: "success",
+  last_device: "Phone",
+  last_message: "",
+  last_protocol: "v2",
+  data_size: 5033164,
+  data_updated_at: "2026-08-30T15:04:27Z",
+  seq: 12,
+};
+
+const devicesFixture = [
+  {
+    id: 1,
+    device_id: "dev-a",
+    device_name: "Phone",
+    last_seen: "2026-08-30T15:04:27Z",
+    last_event: "SYNC_SUCCESS",
+    last_status: "success",
+    last_message: "",
+    protocol: "v2",
+    cursor: 12,
+    created_at: "2026-08-30T15:04:27Z",
+  },
+];
+
+const historyFixture = [
+  { id: 10, etag: "seq=12", size: 5033164, created_at: "2026-08-30T15:04:27Z" },
+  { id: 9, etag: "seq=11", size: 5033000, created_at: "2026-08-30T15:00:00Z" },
+];
+
+// primeDetails resets every call-tracking mock, so an assertion about what was (not) called
+// sees only this test
+const primeDetails = () => {
+  sync.status.mockResolvedValue(statusFixture);
+  sync.devices.mockResolvedValue(devicesFixture);
+  sync.history.mockResolvedValue(historyFixture);
+  sync.restore.mockReset();
+  sync.deleteDevice.mockReset();
+  sync.contentEtag.mockReset();
+  sync.contentEtag.mockResolvedValue({ etag: "seq=12" });
+  sync.devices.mockClear();
+};
+
+const restoreButton = (wrapper: VueWrapper) =>
+  wrapper.findAll("button").find((b) => b.text() === "Restore");
+
+// confirmRestore clicks the second history row's Restore and confirms the modal
+const confirmRestore = async (wrapper: VueWrapper) => {
+  const button = restoreButton(wrapper);
+  if (!button) throw new Error("no Restore button rendered");
+  await button.trigger("click");
+  wrapper.findAllComponents(ConfirmationModalStub)[0].vm.$emit("confirmed");
+  await flushPromises();
+};
+
+const confirmForget = async (wrapper: VueWrapper) => {
+  const row = wrapper.findAll("table")[1].findAll("tbody tr")[0];
+  await row.findAll("button")[0].trigger("click");
+  wrapper.findAllComponents(ConfirmationModalStub)[1].vm.$emit("confirmed");
+  await flushPromises();
+};
+
+describe("SyncKeyDetails destructive actions", () => {
+  it("restores with the etag it read and the row's own id", async () => {
+    primeDetails();
+    sync.restore.mockResolvedValue({ etag: "uuid=restored" });
+
+    const wrapper = await mountDetails();
+    await confirmRestore(wrapper);
+
+    // the etag is the one contentEtag reported, the id the row that was clicked
+    expect(sync.restore).toHaveBeenCalledTimes(1);
+    expect(sync.restore).toHaveBeenCalledWith("key1", 9, "seq=12");
+    expect(wrapper.emitted("error")).toBeUndefined();
+  });
+
+  it("tells the user to reload when the restore is refused as stale", async () => {
+    primeDetails();
+    sync.restore.mockRejectedValue(new ApiError("precondition failed", 412));
+
+    const wrapper = await mountDetails();
+    await confirmRestore(wrapper);
+
+    expect(wrapper.emitted("error")?.[0]).toEqual([
+      "The sync data changed since this page was opened, so nothing was restored. Reload and check the history again.",
+    ]);
+  });
+
+  it("refuses a restore when the key has no payload to pin it to", async () => {
+    primeDetails();
+    sync.contentEtag.mockResolvedValue({ etag: "" });
+
+    const wrapper = await mountDetails();
+    await confirmRestore(wrapper);
+
+    expect(sync.restore).not.toHaveBeenCalled();
+    expect(wrapper.emitted("error")?.[0]).toEqual([
+      "Could not read the current sync data ETag. Reload and try again.",
+    ]);
+  });
+
+  it("cannot ask for a restore while the etag is still loading", async () => {
+    primeDetails();
+    // the etag query never settles
+    sync.contentEtag.mockReturnValue(new Promise(() => {}));
+
+    const wrapper = await mountDetails();
+    const button = restoreButton(wrapper);
+
+    // confirming anyway must not be reported as an unreadable etag
+    await confirmRestore(wrapper);
+    expect(wrapper.emitted("error")).toBeUndefined();
+    expect(sync.restore).not.toHaveBeenCalled();
+    // and the action is not offered while the etag is still on its way
+    expect(button?.attributes("disabled")).toBeDefined();
+  });
+
+  it("forgets the device with both its row id and its device_id", async () => {
+    primeDetails();
+
+    const wrapper = await mountDetails();
+    await confirmForget(wrapper);
+
+    // id and device_id are distinct in the fixture, so swapping them is visible
+    expect(sync.deleteDevice).toHaveBeenCalledWith("key1", 1, "dev-a");
+  });
+
+  it("reports a replayed device delete as already done and refreshes the list", async () => {
+    primeDetails();
+    // a 404 from a delete that already went through; the server sends no message body here
+    sync.deleteDevice.mockRejectedValue(new ApiError("", 404));
+
+    const wrapper = await mountDetails();
+    expect(sync.devices).toHaveBeenCalledTimes(1);
+    await confirmForget(wrapper);
+
+    expect(wrapper.emitted("error")?.[0]).toEqual([
+      "This device was already forgotten. The list has been refreshed.",
+    ]);
+    // the row is gone on the server, so the list has to be read again to drop it
+    expect(sync.devices).toHaveBeenCalledTimes(2);
   });
 });

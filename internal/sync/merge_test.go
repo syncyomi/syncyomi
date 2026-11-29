@@ -37,6 +37,13 @@ func (fakeNotifier) Test(context.Context, domain.Notification) error           {
 
 func newTestService(t testing.TB) (*service, *database.DB) {
 	t.Helper()
+	return newTestServiceWithStore(t, nil)
+}
+
+// newTestServiceWithStore is newTestService with a wrapper in front of the item store, so a
+// test can observe what the service asks of it without replacing it.
+func newTestServiceWithStore(t testing.TB, wrap func(domain.SyncStore) domain.SyncStore) (*service, *database.DB) {
+	t.Helper()
 	dir := t.TempDir()
 	log := logger.Mock()
 	db, err := database.NewDB(&domain.Config{DatabaseType: "sqlite", ConfigPath: dir}, log)
@@ -52,7 +59,11 @@ func newTestService(t testing.TB) (*service, *database.DB) {
 	if err := apiRepo.Store(context.Background(), &domain.APIKey{Name: "t", Key: "key1", Scopes: []string{}}); err != nil {
 		t.Fatal(err)
 	}
-	svc := NewService(log, database.NewSyncRepo(log, db, 3), database.NewSyncStore(log, db, 3), fakeNotifier{}, apiRepo).(*service)
+	var store domain.SyncStore = database.NewSyncStore(log, db, 3)
+	if wrap != nil {
+		store = wrap(store)
+	}
+	svc := NewService(log, database.NewSyncRepo(log, db, 3), store, fakeNotifier{}, apiRepo).(*service)
 	svc.scheduleImport = func(apiKey string) {
 		if _, err := svc.ImportPending(context.Background(), apiKey); err != nil {
 			t.Errorf("inline import: %v", err)
@@ -1118,6 +1129,173 @@ func TestRestore_ReplayWithStaleEtagIsRejected(t *testing.T) {
 	}
 	if items := readMangaItems(t, store, "key1", "1|/before"); items["1|/before"] == nil {
 		t.Error("accepted restore did not re-apply the payload")
+	}
+}
+
+// A key that only ever saw a v1 upload has a raw blob but no sync_state row, because the
+// upload writes no items. The restore precondition relies on locking that row, so the
+// handler must create it before the check or the check is not serialised on Postgres.
+func TestRestore_LocksStateRowOfV1OnlyKey(t *testing.T) {
+	store := &ensureRecordingStore{}
+	svc, db := newTestServiceWithStore(t, func(s domain.SyncStore) domain.SyncStore {
+		store.SyncStore = s
+		return store
+	})
+	ctx := context.Background()
+	// keep the upload pending, so nothing is imported and no state row is created
+	svc.scheduleImport = func(string) {}
+
+	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}})
+	if _, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", blob); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.NewSyncStore(logger.Mock(), db, 3).Tx(ctx, "key1", func(tx domain.SyncStoreTx) error {
+		if tx.Exists() {
+			t.Error("the v1-only key already has a sync_state row, so this test proves nothing")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	current, err := svc.ContentETag(ctx, "key1")
+	if err != nil || current == "" {
+		t.Fatalf("content etag = %q, %v", current, err)
+	}
+	history, err := svc.ListHistory(ctx, "key1")
+	if err != nil || len(history) == 0 {
+		t.Fatalf("history = %v, %v", history, err)
+	}
+	if _, err := svc.RestoreHistory(ctx, "key1", history[0].ID, current); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if store.calls == 0 {
+		t.Error("RestoreHistory compared the etag without EnsureState: on Postgres the key has no sync_state row to lock")
+	}
+}
+
+// ensureRecordingStore counts EnsureState calls reaching the real store, so a test can prove
+// the restore takes the lock instead of trusting that it does.
+type ensureRecordingStore struct {
+	domain.SyncStore
+	calls int
+}
+
+func (s *ensureRecordingStore) Tx(ctx context.Context, key string, fn func(domain.SyncStoreTx) error) error {
+	return s.SyncStore.Tx(ctx, key, func(tx domain.SyncStoreTx) error {
+		return fn(ensureRecordingTx{SyncStoreTx: tx, calls: &s.calls})
+	})
+}
+
+type ensureRecordingTx struct {
+	domain.SyncStoreTx
+	calls *int
+}
+
+func (t ensureRecordingTx) EnsureState(ctx context.Context) error {
+	*t.calls++
+	return t.SyncStoreTx.EnsureState(ctx)
+}
+
+// A restore sends the etag ContentETag reports, so it has to be exactly the etag GetContent
+// serves for the same store state: a branch GetContent takes that v1ETag does not would make
+// every restore answer 412 forever.
+func TestContentETag_MatchesServedETag(t *testing.T) {
+	svc, db := newTestService(t)
+	ctx := context.Background()
+
+	// check returns the etag both sides agree on
+	check := func(name string) string {
+		t.Helper()
+		want, err := svc.ContentETag(ctx, "key1")
+		if err != nil {
+			t.Fatalf("%s: content etag: %v", name, err)
+		}
+		snap, err := svc.GetContent(ctx, "key1")
+		if err != nil {
+			t.Fatalf("%s: get content: %v", name, err)
+		}
+		if want != snap.ETag {
+			t.Errorf("%s: ContentETag = %q but GetContent serves %q", name, want, snap.ETag)
+		}
+		return want
+	}
+
+	// nothing stored: no etag to hold, and nothing to get
+	if etag, err := svc.ContentETag(ctx, "key1"); err != nil || etag != "" {
+		t.Fatalf("empty key ContentETag = %q, %v, want \"\"", etag, err)
+	}
+	if _, err := svc.GetContent(ctx, "key1"); !errors.Is(err, ErrNoData) {
+		t.Fatalf("empty key GetContent err = %v, want ErrNoData", err)
+	}
+
+	// the v1 upload is current, so the GET echoes it
+	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}})
+	putETag, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", blob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := check("raw current"); got != putETag || !strings.HasPrefix(got, "uuid=") {
+		t.Errorf("raw current etag = %q, want the upload's %q", got, putETag)
+	}
+
+	// a v2 write makes the raw blob stale, so the GET serves the render
+	sync2(t, svc, "B", 0, false, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(2, "/b", 1, true)}})
+	render := check("render current")
+	if !strings.HasPrefix(render, "seq=") {
+		t.Errorf("render current etag = %q, want a render etag", render)
+	}
+	if snap, err := svc.Snapshot(ctx, "key1", 0); err != nil || snap.ETag != render {
+		t.Errorf("Snapshot etag = %v, %v, want the same %q", snap, err, render)
+	}
+
+	// a v1 upload that adds nothing lands at the seq the render cache already covers: the
+	// GET must still prefer the raw blob, so a cached-render shortcut (which Snapshot has)
+	// would answer a different etag here than the one this reports
+	noop, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true), mangaOf(2, "/b", 1, true)}})
+	noopETag, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", noop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rawBesideRender bool
+	if err := database.NewSyncStore(logger.Mock(), db, 3).ReadTx(ctx, "key1", func(tx domain.SyncStoreReader) error {
+		raw, err := tx.RawBlob(ctx)
+		if err != nil {
+			return err
+		}
+		rc, err := tx.RenderCache(ctx)
+		if err != nil {
+			return err
+		}
+		rawBesideRender = raw != nil && raw.Seq == tx.Seq() && rc != nil && rc.RenderedSeq != nil && *rc.RenderedSeq == tx.Seq()
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !rawBesideRender {
+		t.Fatal("fixture did not produce a current raw blob beside a render of the same seq")
+	}
+	if got := check("raw current beside a render of the same seq"); got != noopETag || !strings.HasPrefix(got, "uuid=") {
+		t.Errorf("etag beside a render of the same seq = %q, want the upload's %q", got, noopETag)
+	}
+
+	// every item deleted: the store exists, but what it renders is empty
+	if _, err := svc.DeleteItems(ctx, "key1", domain.DeviceInfo{ID: "C"}, []merge.Tombstone{
+		{Kind: merge.KindManga, Key: "1|/m"},
+		{Kind: merge.KindManga, Key: "2|/b"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	empty := check("empty render")
+	if !strings.HasPrefix(empty, "seq=") {
+		t.Errorf("empty render etag = %q, want a render etag", empty)
+	}
+	snap, err := svc.GetContent(ctx, "key1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := backup.Decode(snap.Data); err != nil || len(got.BackupManga) != 0 {
+		t.Errorf("empty render payload = %v, %v, want no manga", got, err)
 	}
 }
 

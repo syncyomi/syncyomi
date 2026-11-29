@@ -293,7 +293,8 @@ func (h syncHandler) deleteDevice(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.syncService.DeleteDevice(writeCtx, chi.URLParam(r, "apikey"), id, deviceID); err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			h.encoder.StatusNotFound(r.Context(), w)
+			// the web UI has no reason to show the device any more: it is already gone
+			h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "no device with this id and device_id"}, http.StatusNotFound)
 			return
 		}
 		h.log.Error().Err(err).Msg("failed to delete device")
@@ -357,7 +358,7 @@ func (h syncHandler) restoreHistory(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrNotFound):
-			h.encoder.StatusNotFound(r.Context(), w)
+			h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "unknown history entry"}, http.StatusNotFound)
 		case errors.Is(err, sync.ErrPreconditionFailed):
 			// see: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/If-Match
 			h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "sync data changed since the ETag was read"}, http.StatusPreconditionFailed)

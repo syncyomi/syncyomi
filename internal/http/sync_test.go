@@ -443,15 +443,16 @@ func TestSyncHandler_adminRoutes(t *testing.T) {
 
 	t.Run("delete device", func(t *testing.T) {
 		for _, tc := range []struct {
-			path string
-			mock *mockSyncService
-			want int
+			path     string
+			mock     *mockSyncService
+			want     int
+			wantBody string
 		}{
-			{"/key1/devices/3", &mockSyncService{}, http.StatusBadRequest},
-			{"/key1/devices/3?device_id=", &mockSyncService{}, http.StatusBadRequest},
-			{"/key1/devices/abc?device_id=d1", &mockSyncService{}, http.StatusBadRequest},
-			{"/key1/devices/3?device_id=d1", &mockSyncService{}, http.StatusNoContent},
-			{"/key1/devices/9?device_id=d1", &mockSyncService{adminErr: domain.ErrNotFound}, http.StatusNotFound},
+			{"/key1/devices/3", &mockSyncService{}, http.StatusBadRequest, "device_id is required"},
+			{"/key1/devices/3?device_id=", &mockSyncService{}, http.StatusBadRequest, "device_id is required"},
+			{"/key1/devices/abc?device_id=d1", &mockSyncService{}, http.StatusBadRequest, "invalid device id"},
+			{"/key1/devices/3?device_id=d1", &mockSyncService{}, http.StatusNoContent, ""},
+			{"/key1/devices/9?device_id=d1", &mockSyncService{adminErr: domain.ErrNotFound}, http.StatusNotFound, "no device with this id and device_id"},
 		} {
 			rec := httptest.NewRecorder()
 			newAdmin(tc.mock).ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, tc.path, nil))
@@ -460,6 +461,10 @@ func TestSyncHandler_adminRoutes(t *testing.T) {
 			}
 			if tc.want == http.StatusNoContent && tc.mock.deletedDeviceID != "d1" {
 				t.Errorf("%s deleted device_id = %q, want d1", tc.path, tc.mock.deletedDeviceID)
+			}
+			// every refusal carries a message: the UI shows it instead of a generic restore error
+			if tc.wantBody != "" && !strings.Contains(rec.Body.String(), tc.wantBody) {
+				t.Errorf("%s body = %q, want it to contain %q", tc.path, rec.Body.String(), tc.wantBody)
 			}
 		}
 	})
@@ -503,18 +508,19 @@ func TestSyncHandler_adminRoutes(t *testing.T) {
 	t.Run("restore", func(t *testing.T) {
 		const etag = "seq=8"
 		for _, tc := range []struct {
-			path    string
-			ifMatch string
-			mock    *mockSyncService
-			want    int
-			wantFwd string
+			path     string
+			ifMatch  string
+			mock     *mockSyncService
+			want     int
+			wantFwd  string
+			wantBody string
 		}{
-			{"/key1/history/1/restore", "", &mockSyncService{}, http.StatusBadRequest, ""},
-			{"/key1/history/1/restore", etag, &mockSyncService{}, http.StatusNotFound, ""},
-			{"/key1/history/abc/restore", etag, &mockSyncService{}, http.StatusBadRequest, ""},
-			{"/key1/history/1/restore", etag, &mockSyncService{restoreEtag: strPtr("seq=9")}, http.StatusOK, etag},
-			{"/key1/history/1/restore", etag, &mockSyncService{adminErr: sync.ErrPreconditionFailed}, http.StatusPreconditionFailed, ""},
-			{"/key1/history/1/restore", etag, &mockSyncService{adminErr: sync.ErrBadPayload}, http.StatusUnprocessableEntity, ""},
+			{"/key1/history/1/restore", "", &mockSyncService{}, http.StatusBadRequest, "", "If-Match"},
+			{"/key1/history/1/restore", etag, &mockSyncService{}, http.StatusNotFound, "", "unknown history entry"},
+			{"/key1/history/abc/restore", etag, &mockSyncService{}, http.StatusBadRequest, "", "invalid history id"},
+			{"/key1/history/1/restore", etag, &mockSyncService{restoreEtag: strPtr("seq=9")}, http.StatusOK, etag, ""},
+			{"/key1/history/1/restore", etag, &mockSyncService{adminErr: sync.ErrPreconditionFailed}, http.StatusPreconditionFailed, "", "sync data changed"},
+			{"/key1/history/1/restore", etag, &mockSyncService{adminErr: sync.ErrBadPayload}, http.StatusUnprocessableEntity, "", "not a valid backup"},
 		} {
 			req := httptest.NewRequest(http.MethodPost, tc.path, nil)
 			if tc.ifMatch != "" {
@@ -527,6 +533,9 @@ func TestSyncHandler_adminRoutes(t *testing.T) {
 			}
 			if tc.wantFwd != "" && tc.mock.restoreIfMatch != tc.wantFwd {
 				t.Errorf("%s forwarded If-Match = %q, want %q", tc.path, tc.mock.restoreIfMatch, tc.wantFwd)
+			}
+			if tc.wantBody != "" && !strings.Contains(rec.Body.String(), tc.wantBody) {
+				t.Errorf("%s body = %q, want it to contain %q", tc.path, rec.Body.String(), tc.wantBody)
 			}
 		}
 	})

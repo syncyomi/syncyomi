@@ -239,6 +239,10 @@ func (s *service) Snapshot(ctx context.Context, apiKey string, cursor int64) (*S
 // has written since; only then does it fall back to the rendered backup. v1 clients merge
 // remote and local state themselves, so fidelity of the stored bytes matters more than
 // server-side merging. ErrNoData when nothing was ever stored.
+//
+// Whatever ETag this returns for a store state, v1ETag must return the same one for it: a
+// restore accepts only that value, so a branch here that v1ETag does not share would make
+// every restore answer 412. TestContentETag_MatchesServedETag pins the two together.
 func (s *service) GetContent(ctx context.Context, apiKey string) (*Snapshot, error) {
 	if snap, err := s.currentRaw(ctx, apiKey); err != nil || snap != nil {
 		return snap, err
@@ -320,6 +324,12 @@ func (s *service) cachedRender(ctx context.Context, apiKey string) (*Snapshot, e
 }
 
 // v1ETag is the etag a v1 GET would return right now, "" when there is no data yet.
+//
+// It has to answer exactly what GetContent serves for the same store state — raw blob
+// while it is current, otherwise the render, ErrNoData when nothing was stored — because a
+// restore requires this value in If-Match. If GetContent ever gains a shortcut (it has none
+// today; Snapshot's cachedRender fast path is one v1ETag must not silently miss), restores
+// would answer 412 forever. TestContentETag_MatchesServedETag pins the two together.
 func (s *service) v1ETag(ctx context.Context, tx domain.SyncStoreTx) (string, error) {
 	raw, err := tx.RawBlob(ctx)
 	if err != nil {
@@ -417,6 +427,11 @@ func (s *service) RestoreHistory(ctx context.Context, apiKey string, id int, ifM
 
 	var etag string
 	err = s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
+		// a key whose item store was never written has no sync_state row, and without one the
+		// check below is not serialised against other instances; create it before the check
+		if err := tx.EnsureState(ctx); err != nil {
+			return err
+		}
 		// check and clear in the same transaction: a merge that commits after the check but
 		// before the clear would be wiped without ever being seen by the caller
 		if err := s.promoteLegacy(ctx, tx); err != nil {
@@ -427,6 +442,8 @@ func (s *service) RestoreHistory(ctx context.Context, apiKey string, id int, ifM
 			return err
 		}
 		if current == "" || current != ifMatch {
+			// current is "" only for a key with no payload at all, and a restorable history
+			// row cannot exist without one, so the empty check is defensive
 			return ErrPreconditionFailed
 		}
 		startSeq := tx.Seq()

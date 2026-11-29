@@ -357,6 +357,36 @@ func uniqueItems(items []*merge.Item) []*merge.Item {
 	return out
 }
 
+// EnsureState creates the key's sync_state row when it does not exist yet, so that a
+// transaction that only reads the state before it writes still holds the row Postgres locks
+// with FOR UPDATE. Without it a key whose store was never written has no row to lock, and a
+// check-and-clear inside the transaction is only serialised in-process.
+func (t *syncStoreTx) EnsureState(ctx context.Context) error {
+	if t.exists || t.readOnly {
+		return nil
+	}
+	seqBefore := t.seq
+	now := time.Now().UTC()
+	_, err := t.repo.db.squirrel.
+		Insert("sync_state").
+		Columns("user_api_key", "seq", "created_at", "updated_at").
+		Values(t.apiKey, t.seq, now, now).
+		Suffix("ON CONFLICT (user_api_key) DO NOTHING").
+		RunWith(t.tx).
+		ExecContext(ctx)
+	if err != nil {
+		return errors.Wrap(err, "error creating sync state")
+	}
+	// re-read: an insert that lost the race to another instance never locked its row. The row
+	// existing is still not the same as the store having been written — only a seq above ours
+	// means another writer got there first.
+	if err := t.loadState(ctx); err != nil {
+		return err
+	}
+	t.exists = t.seq > seqBefore
+	return nil
+}
+
 func (t *syncStoreTx) ensureState(ctx context.Context) error {
 	if t.exists {
 		return nil

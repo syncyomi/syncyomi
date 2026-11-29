@@ -210,6 +210,7 @@
                   v-else
                   size="small"
                   variant="text"
+                  :disabled="contentEtagQuery.isPending.value"
                   :loading="restore.isPending.value && restoringId === item.id"
                   @click="askRestore(item.id)"
                 >
@@ -296,6 +297,8 @@ const contentEtagQuery = useQuery({
   retry: false,
   refetchOnWindowFocus: false,
 });
+// "" means "no etag", which the query reports both while it is still loading and when it
+// failed, so the two cases are told apart by the query state rather than by the value
 const contentEtag = computed(() => contentEtagQuery.data.value?.etag ?? "");
 
 const restore = useMutation({
@@ -330,7 +333,12 @@ const askRestore = (id: number) => {
 
 const confirmedRestore = () => {
   if (restoringId.value === null) return;
-  if (!contentEtag.value) {
+  if (contentEtagQuery.isPending.value) {
+    // still reading the etag: nothing is wrong yet, so this is not an error to report
+    restoringId.value = null;
+    return;
+  }
+  if (contentEtagQuery.isError.value || !contentEtag.value) {
     restoringId.value = null;
     emit("error", "Could not read the current sync data ETag. Reload and try again.");
     return;
@@ -344,7 +352,16 @@ const forgetDevice = useMutation({
   onSuccess: () => {
     queryClient.invalidateQueries({ queryKey: ["syncDevices", props.apiKey] });
   },
-  onError: (error: Error) => emit("error", error.message),
+  onError: (error: Error) => {
+    // the delete may have gone through even though the caller saw a failure (a replay
+    // answers 404), so refresh the list instead of leaving a device on screen that is gone
+    queryClient.invalidateQueries({ queryKey: ["syncDevices", props.apiKey] });
+    if (error instanceof ApiError && error.status === 404) {
+      emit("error", "This device was already forgotten. The list has been refreshed.");
+      return;
+    }
+    emit("error", error.message || "Could not forget this device.");
+  },
   onSettled: () => {
     forgotDevice.value = null;
   },
