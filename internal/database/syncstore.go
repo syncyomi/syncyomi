@@ -220,7 +220,7 @@ func (t *syncStoreTx) queryItems(ctx context.Context, where sq.Sqlizer) ([]*merg
 func (t *syncStoreTx) Apply(ctx context.Context, res *merge.Result, device string) (int64, int, error) {
 	if len(res.Writes) == 0 && len(res.Tombstones) == 0 {
 		if !t.exists {
-			if err := t.ensureState(ctx); err != nil {
+			if err := t.ensureStateForWrite(ctx); err != nil {
 				return 0, 0, err
 			}
 		}
@@ -263,14 +263,14 @@ func (t *syncStoreTx) Apply(ctx context.Context, res *merge.Result, device strin
 
 	if !applied {
 		if !t.exists {
-			if err := t.ensureState(ctx); err != nil {
+			if err := t.ensureStateForWrite(ctx); err != nil {
 				return 0, 0, err
 			}
 		}
 		return t.seq, appliedTombstones, nil
 	}
 
-	if err := t.ensureState(ctx); err != nil {
+	if err := t.ensureStateForWrite(ctx); err != nil {
 		return 0, 0, err
 	}
 	_, err := t.repo.db.squirrel.
@@ -361,6 +361,10 @@ func uniqueItems(items []*merge.Item) []*merge.Item {
 // transaction that only reads the state before it writes still holds the row Postgres locks
 // with FOR UPDATE. Without it a key whose store was never written has no row to lock, and a
 // check-and-clear inside the transaction is only serialised in-process.
+//
+// It exists only for that lock: it leaves Exists reporting an unwritten store. Apply is the
+// write path and creates the row through ensureStateForWrite, which does mark the store
+// written; the two are deliberately named apart because their Exists() effects are opposite.
 func (t *syncStoreTx) EnsureState(ctx context.Context) error {
 	if t.exists || t.readOnly {
 		return nil
@@ -387,7 +391,11 @@ func (t *syncStoreTx) EnsureState(ctx context.Context) error {
 	return nil
 }
 
-func (t *syncStoreTx) ensureState(ctx context.Context) error {
+// ensureStateForWrite creates the key's sync_state row for Apply, the write path: afterwards
+// Exists reports a written store even when the merge had nothing to write, because the
+// caller's seq becomes the store's seq. It is not EnsureState (which creates the same row and
+// leaves Exists false), and it is unexported so it cannot be mistaken for it at a call site.
+func (t *syncStoreTx) ensureStateForWrite(ctx context.Context) error {
 	if t.exists {
 		return nil
 	}

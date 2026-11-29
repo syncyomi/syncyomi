@@ -123,7 +123,8 @@ type SyncStoreTx interface {
 	// EnsureState makes sure the key has a sync_state row, so that a precondition checked in
 	// this transaction is serialised against other instances (Postgres locks that row FOR
 	// UPDATE). Needed for a key that was never written, which has no row to lock. It does
-	// not make Exists report a written store.
+	// not make Exists report a written store: Apply creates the same row through the store's
+	// own write-path helper, and that one does.
 	EnsureState(ctx context.Context) error
 	GetItems(ctx context.Context, kind merge.Kind, keys []string) (map[string]*merge.Item, error)
 	// Categories returns every category item, tombstoned ones included.

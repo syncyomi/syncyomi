@@ -1069,6 +1069,61 @@ func readMangaItems(t *testing.T, store domain.SyncStore, apiKey string, keys ..
 	return found
 }
 
+// countSyncStateRows counts the key's sync_state rows straight from the table, so an
+// assertion sees what was committed and not what a transaction wrote on its way to a refusal.
+func countSyncStateRows(t *testing.T, db *database.DB, apiKey string) int {
+	t.Helper()
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("begin tx: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var n int
+	if err := tx.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM sync_state WHERE user_api_key = $1`, apiKey).Scan(&n); err != nil {
+		t.Fatalf("count sync_state: %v", err)
+	}
+	return n
+}
+
+// servedRow is the sync_data content a v1 client is served, read straight from the table: the
+// raw upload a restore rewrites, and the render cache a v2 read would be served.
+type servedRow struct {
+	rawData  []byte
+	rawETag  string
+	rawSeq   int64
+	data     []byte
+	dataETag string
+}
+
+func readServedRow(t *testing.T, db *database.DB, apiKey string) servedRow {
+	t.Helper()
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("begin tx: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var r servedRow
+	err = tx.QueryRowContext(context.Background(),
+		`SELECT raw_data, COALESCE(raw_etag, ''), COALESCE(raw_seq, -1), data, COALESCE(data_etag, '') FROM sync_data WHERE user_api_key = $1`,
+		apiKey).Scan(&r.rawData, &r.rawETag, &r.rawSeq, &r.data, &r.dataETag)
+	if err != nil {
+		t.Fatalf("read sync_data: %v", err)
+	}
+	return r
+}
+
+func (r servedRow) String() string {
+	return fmt.Sprintf("raw_etag=%q raw_seq=%d raw_bytes=%d data_etag=%q data_bytes=%d",
+		r.rawETag, r.rawSeq, len(r.rawData), r.dataETag, len(r.data))
+}
+
+func (r servedRow) same(o servedRow) bool {
+	return r.rawETag == o.rawETag && r.rawSeq == o.rawSeq && bytes.Equal(r.rawData, o.rawData) &&
+		r.dataETag == o.dataETag && bytes.Equal(r.data, o.data)
+}
+
 // A restore clears the store before it re-applies the payload, so a retry of a restore whose
 // response the client never saw used to wipe everything another device wrote in between. The
 // If-Match precondition makes the replay fail without touching the store.
@@ -1104,6 +1159,10 @@ func TestRestore_ReplayWithStaleEtagIsRejected(t *testing.T) {
 	// in the meantime another device writes an item the restore knows nothing about
 	sync2(t, svc, "B", 0, false, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/after-restore", 1, true)}})
 
+	// what the store holds when the stale retry arrives, read from the tables themselves
+	payloadBefore := readServedRow(t, db, "key1")
+	stateRowsBefore := countSyncStateRows(t, db, "key1")
+
 	// the retry still holds the pre-restore etag: it must not clear the newer write
 	if _, err := svc.RestoreHistory(ctx, "key1", restoreID, held); !errors.Is(err, ErrPreconditionFailed) {
 		t.Fatalf("replayed restore err = %v, want ErrPreconditionFailed", err)
@@ -1111,6 +1170,14 @@ func TestRestore_ReplayWithStaleEtagIsRejected(t *testing.T) {
 	store := database.NewSyncStore(logger.Mock(), db, 3)
 	if items := readMangaItems(t, store, "key1", "1|/after-restore"); items["1|/after-restore"] == nil {
 		t.Fatal("the rejected retry cleared the item another device wrote after the restore")
+	}
+	// a 412 wrote nothing: the served payload is byte-for-byte what it was, and the restore's
+	// EnsureState left no sync_state row behind either
+	if payloadAfter := readServedRow(t, db, "key1"); !payloadAfter.same(payloadBefore) {
+		t.Errorf("rejected retry changed sync_data: before %s, after %s", payloadBefore, payloadAfter)
+	}
+	if n := countSyncStateRows(t, db, "key1"); n != stateRowsBefore {
+		t.Errorf("sync_state rows after the rejected retry = %d, want %d", n, stateRowsBefore)
 	}
 
 	// with the etag the payload has now the same restore is accepted and does replace it
@@ -1129,6 +1196,11 @@ func TestRestore_ReplayWithStaleEtagIsRejected(t *testing.T) {
 	}
 	if items := readMangaItems(t, store, "key1", "1|/before"); items["1|/before"] == nil {
 		t.Error("accepted restore did not re-apply the payload")
+	}
+	// the same read does report a change for the accepted restore, so the assertion above is
+	// not blind to a rewritten sync_data
+	if payloadAfter := readServedRow(t, db, "key1"); payloadAfter.same(payloadBefore) {
+		t.Error("accepted restore left sync_data exactly as it was, so the row read above proves nothing")
 	}
 }
 
@@ -1166,35 +1238,116 @@ func TestRestore_LocksStateRowOfV1OnlyKey(t *testing.T) {
 	if err != nil || len(history) == 0 {
 		t.Fatalf("history = %v, %v", history, err)
 	}
+	// the reads above ran without a state row; only the restore's own transaction counts
+	store.reset()
 	if _, err := svc.RestoreHistory(ctx, "key1", history[0].ID, current); err != nil {
 		t.Fatalf("restore: %v", err)
 	}
 	if store.calls == 0 {
 		t.Error("RestoreHistory compared the etag without EnsureState: on Postgres the key has no sync_state row to lock")
 	}
+	if store.readBeforeEnsure {
+		t.Error("RestoreHistory read the item store before EnsureState: the etag check is not serialised by the row lock")
+	}
+}
+
+// EnsureState runs before the restore's precondition so a key that was never written has a row
+// Postgres can lock. A refusal must not commit that row: the next merge on the key would then
+// believe the store was written at seq 0. The whole transaction, the row included, rolls back,
+// and sync_data keeps the payload the client is still holding.
+func TestRestore_RefusedOnUnwrittenKeyLeavesNoStateRow(t *testing.T) {
+	store := &ensureRecordingStore{}
+	svc, db := newTestServiceWithStore(t, func(s domain.SyncStore) domain.SyncStore {
+		store.SyncStore = s
+		return store
+	})
+	ctx := context.Background()
+	// keep the upload pending, so the store has a v1 payload but no items and no state row
+	svc.scheduleImport = func(string) {}
+
+	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}})
+	if _, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", blob); err != nil {
+		t.Fatal(err)
+	}
+	if n := countSyncStateRows(t, db, "key1"); n != 0 {
+		t.Fatalf("sync_state rows before the restore = %d, want 0", n)
+	}
+
+	held, err := svc.ContentETag(ctx, "key1")
+	if err != nil || held == "" {
+		t.Fatalf("content etag = %q, %v", held, err)
+	}
+	history, err := svc.ListHistory(ctx, "key1")
+	if err != nil || len(history) == 0 {
+		t.Fatalf("history = %v, %v", history, err)
+	}
+	var restoreID int
+	for _, h := range history {
+		if h.ETag == held {
+			restoreID = h.ID
+		}
+	}
+	if restoreID == 0 {
+		t.Fatalf("current payload not in history: %v", history)
+	}
+	payloadBefore := readServedRow(t, db, "key1")
+
+	store.reset()
+	if _, err := svc.RestoreHistory(ctx, "key1", restoreID, "uuid=stale"); !errors.Is(err, ErrPreconditionFailed) {
+		t.Fatalf("restore with a stale etag err = %v, want ErrPreconditionFailed", err)
+	}
+	if store.calls == 0 {
+		t.Fatal("the restore never called EnsureState, so this test proves nothing about its row")
+	}
+	if store.readBeforeEnsure {
+		t.Error("the restore read the item store before EnsureState: the etag check is not serialised by the row lock")
+	}
+	if n := countSyncStateRows(t, db, "key1"); n != 0 {
+		t.Errorf("the refused restore committed %d sync_state row(s), want 0: the row EnsureState creates has to roll back", n)
+	}
+	if payloadAfter := readServedRow(t, db, "key1"); !payloadAfter.same(payloadBefore) {
+		t.Errorf("the refused restore changed sync_data: before %s, after %s", payloadBefore, payloadAfter)
+	}
 }
 
 // ensureRecordingStore counts EnsureState calls reaching the real store, so a test can prove
-// the restore takes the lock instead of trusting that it does.
+// the restore takes the lock instead of trusting that it does, and records whether the
+// transaction read the item store before EnsureState ran.
 type ensureRecordingStore struct {
 	domain.SyncStore
-	calls int
+	calls            int
+	ensured          bool
+	readBeforeEnsure bool
+}
+
+// reset forgets what earlier transactions recorded, so the next one is judged alone.
+func (s *ensureRecordingStore) reset() {
+	s.ensured, s.readBeforeEnsure = false, false
 }
 
 func (s *ensureRecordingStore) Tx(ctx context.Context, key string, fn func(domain.SyncStoreTx) error) error {
 	return s.SyncStore.Tx(ctx, key, func(tx domain.SyncStoreTx) error {
-		return fn(ensureRecordingTx{SyncStoreTx: tx, calls: &s.calls})
+		return fn(&ensureRecordingTx{SyncStoreTx: tx, store: s})
 	})
 }
 
 type ensureRecordingTx struct {
 	domain.SyncStoreTx
-	calls *int
+	store *ensureRecordingStore
 }
 
-func (t ensureRecordingTx) EnsureState(ctx context.Context) error {
-	*t.calls++
+func (t *ensureRecordingTx) EnsureState(ctx context.Context) error {
+	t.store.calls++
+	t.store.ensured = true
 	return t.SyncStoreTx.EnsureState(ctx)
+}
+
+// RawBlob is the first item-store read before the restore compares the etag.
+func (t *ensureRecordingTx) RawBlob(ctx context.Context) (*domain.RawBlob, error) {
+	if !t.store.ensured {
+		t.store.readBeforeEnsure = true
+	}
+	return t.SyncStoreTx.RawBlob(ctx)
 }
 
 // A restore sends the etag ContentETag reports, so it has to be exactly the etag GetContent
