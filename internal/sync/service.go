@@ -37,7 +37,7 @@ type Service interface {
 
 const (
 	importDelay        = 20 * time.Second
-	importTimeout      = 10 * time.Minute
+	backgroundTimeout  = 10 * time.Minute
 	snapshotInterval   = 15 * time.Minute
 	bookkeepingTimeout = 5 * time.Second
 	bookkeepingQueue   = 1024
@@ -125,7 +125,7 @@ func (t *snapshotThrottle) schedule(apiKey string) {
 }
 
 func (s *service) runSnapshot(apiKey string) {
-	ctx, cancel := context.WithTimeout(context.Background(), importTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), backgroundTimeout)
 	defer cancel()
 	if err := s.renderSnapshot(ctx, apiKey); err != nil {
 		s.log.Error().Err(err).Msg("rendering the scheduled snapshot failed; the next change schedules another")
@@ -133,26 +133,17 @@ func (s *service) runSnapshot(apiKey string) {
 }
 
 func (s *service) renderSnapshot(ctx context.Context, apiKey string) error {
-	unlock, err := s.locks.lock(ctx, apiKey)
-	if err != nil {
+	if _, err := s.ImportPending(ctx, apiKey); err != nil {
 		return err
 	}
-	defer unlock()
-
-	return s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
-		if _, err := s.importPending(ctx, tx); err != nil {
-			return err
-		}
-		if !tx.Exists() {
-			return nil
-		}
-		_, err := s.currentRender(ctx, tx)
+	if _, err := s.Snapshot(ctx, apiKey, 0); err != nil && !errors.Is(err, ErrNoData) {
 		return err
-	})
+	}
+	return nil
 }
 
 func (s *service) runImport(apiKey string) {
-	ctx, cancel := context.WithTimeout(context.Background(), importTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), backgroundTimeout)
 	defer cancel()
 	if _, err := s.ImportPending(ctx, apiKey); err != nil {
 		s.log.Error().Err(err).Msg("importing the v1 upload into the item store failed; retrying on the next sync")
@@ -209,7 +200,7 @@ func (s *service) GetStatus(ctx context.Context, apiKey string) (*domain.SyncSta
 	return s.repo.GetStatus(ctx, apiKey)
 }
 
-// bookkeep runs device and status writes off the request path because v1 clients hang up after 10 s while the SQLite write lock can be held longer.
+// bookkeep exists because v1 clients hang up after 10 s, which a held SQLite write lock can exceed.
 func (s *service) bookkeep(ctx context.Context, fn func(ctx context.Context)) {
 	s.bg.Add(1)
 	ctx = context.WithoutCancel(ctx)
