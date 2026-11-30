@@ -141,12 +141,16 @@ func (h authHandler) onboard(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, message, http.StatusBadRequest)
 		return
 	}
-	if errors.Is(err, auth.ErrBusy) {
-		writeBusy(w)
+	if errors.Is(err, auth.ErrEmptyCredentials) {
+		http.Error(w, "Username and password are required", http.StatusBadRequest)
+		return
+	}
+	if errors.Is(err, domain.ErrUserExists) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 	if err != nil {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		h.writeAuthFailure(w, err, "onboarding failed")
 		return
 	}
 

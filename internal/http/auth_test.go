@@ -865,7 +865,9 @@ func TestAuthHandler_onboard(t *testing.T) {
 	}{
 		{"creates the account", &mockAuthService{}, http.StatusNoContent},
 		{"rejects a password that breaks the policy", &mockAuthService{createErr: auth.ErrPasswordTooShort}, http.StatusBadRequest},
-		{"refuses a second account", &mockAuthService{createErr: errTest}, http.StatusForbidden},
+		{"refuses a second account", &mockAuthService{createErr: domain.ErrUserExists}, http.StatusForbidden},
+		{"rejects empty credentials", &mockAuthService{createErr: auth.ErrEmptyCredentials}, http.StatusBadRequest},
+		{"reports a storage failure as 500", &mockAuthService{createErr: errTest}, http.StatusInternalServerError},
 		{"reports a busy server as 503", &mockAuthService{createErr: auth.ErrBusy}, http.StatusServiceUnavailable},
 	}
 	for _, tt := range tests {
