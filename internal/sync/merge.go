@@ -324,19 +324,6 @@ func (s *service) respondMerge(ctx context.Context, req MergeRequest, prepared *
 	return resp, err
 }
 
-func (s *service) SuggestedParts(ctx context.Context, apiKey string) (int, error) {
-	var chapters int
-	err := s.store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
-		var err error
-		chapters, err = tx.CountOfKind(ctx, merge.KindChapter)
-		return err
-	})
-	if err != nil {
-		return 0, err
-	}
-	return partCountFor(chapters), nil
-}
-
 func holdsImportedV1Upload(ctx context.Context, tx domain.SyncStoreReader) (bool, error) {
 	raw, err := tx.RawState(ctx)
 	return raw != nil && !raw.Pending, err
@@ -823,7 +810,7 @@ func (s *service) delta(ctx context.Context, tx domain.SyncStoreReader, cursor i
 		switch {
 		case it.Kind == merge.KindCategory:
 			want.add(it)
-			if categoryChangedForClient(it, cursor, device) {
+			if changedByAnotherDevice(it, cursor, device) {
 				changed = true
 			}
 		case it.OriginDevice == device:

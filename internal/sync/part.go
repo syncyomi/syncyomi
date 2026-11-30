@@ -1,11 +1,15 @@
 package sync
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"hash/crc32"
 	"strconv"
 	"strings"
+
+	"github.com/SyncYomi/SyncYomi/internal/domain"
+	"github.com/SyncYomi/SyncYomi/internal/merge"
 )
 
 const FeatureParts = "parts"
@@ -54,4 +58,17 @@ func (p Part) contains(mangaKey string) bool {
 
 func partCountFor(storedChapters int) int {
 	return min(max((storedChapters+chaptersPerPart-1)/chaptersPerPart, 1), maxParts)
+}
+
+func (s *service) SuggestedParts(ctx context.Context, apiKey string) (int, error) {
+	var chapters int
+	err := s.store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
+		var err error
+		chapters, err = tx.CountOfKind(ctx, merge.KindChapter)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return partCountFor(chapters), nil
 }

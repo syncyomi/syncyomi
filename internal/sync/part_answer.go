@@ -47,7 +47,7 @@ func partAnswer(ctx context.Context, tx domain.SyncStoreReader, q partQuery) (*p
 	}
 	for _, c := range categories {
 		want.addLiveCategory(c)
-		if categoryChangedForClient(c, q.cursor, q.device) {
+		if changedByAnotherDevice(c, q.cursor, q.device) {
 			changed = true
 		}
 	}
@@ -153,14 +153,10 @@ func addSettings(ctx context.Context, tx domain.SyncStoreReader, q partQuery, wa
 			return err
 		}
 		for _, it := range stored {
-			if it.Deleted && isTombstoneForClient(it, q) || !it.Deleted && !q.body.has(kind, it.Key) {
+			if it.Deleted && changedByAnotherDevice(it, q.cursor, q.device) || !it.Deleted && !q.body.has(kind, it.Key) {
 				want.add(it)
 			}
 		}
 	}
 	return nil
-}
-
-func isTombstoneForClient(it *merge.Item, q partQuery) bool {
-	return it.Seq > q.cursor && it.OriginDevice != q.device
 }

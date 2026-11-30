@@ -46,8 +46,8 @@ func (s itemSet) addReturned(ctx context.Context, tx domain.SyncStoreReader, res
 	return nil
 }
 
-func categoryChangedForClient(c *merge.Item, cursor int64, device string) bool {
-	return c.Seq > cursor && c.OriginDevice != device
+func changedByAnotherDevice(it *merge.Item, cursor int64, device string) bool {
+	return it.Seq > cursor && it.OriginDevice != device
 }
 
 func (s itemSet) has(kind merge.Kind, key string) bool {
