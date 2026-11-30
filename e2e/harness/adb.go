@@ -66,7 +66,7 @@ func (e *Emulator) WriteSyncPrefs(ctx context.Context, p SyncPrefs) error {
 }
 
 func (e *Emulator) AdbShellStdin(ctx context.Context, stdin, command string) (string, error) {
-	return e.adbRetryingTransportDrop(ctx, stdin, "shell", command)
+	return e.adbRepeatable(ctx, []byte(stdin), "shell", command)
 }
 
 func (e *Emulator) LaunchApp(ctx context.Context) error {
@@ -160,7 +160,7 @@ func (e *Emulator) pullAppDBFiles(ctx context.Context, destDir string) (string, 
 }
 
 func (e *Emulator) ReadSyncPrefs(ctx context.Context) (string, error) {
-	return e.Adb(ctx, "shell", "run-as", AppPackage, "cat", "shared_prefs/"+prefsFile)
+	return e.adbRepeatable(ctx, nil, "shell", "run-as", AppPackage, "cat", "shared_prefs/"+prefsFile)
 }
 
 func (e *Emulator) LastSyncTimestamp(ctx context.Context) (int64, error) {

@@ -7,55 +7,132 @@ import (
 	"testing"
 )
 
-const adbDroppingTheFirstShellCommand = `#!/bin/sh
-case "$*" in
+const fakeAdbRecovery = `case "$*" in
   *wait-for-device*) exit 0 ;;
   *get-state*) echo device; exit 0 ;;
   *"shell true"*) exit 0 ;;
 esac
-attempts="$(dirname "$0")/attempts"
-echo attempt >> "$attempts"
-if [ "$(wc -l < "$attempts")" -eq 1 ]; then
+dir="$(dirname "$0")"
+echo "$*" >> "$dir/commands"
+`
+
+const adbReportingTheDeviceOfflineOnce = "#!/bin/sh\n" + fakeAdbRecovery + `if [ "$(wc -l < "$dir/commands")" -eq 1 ]; then
   echo "error: device offline" >&2
+  exit 1
+fi
+printf 'stdin=%s' "$(cat)"
+`
+
+const adbDroppingMidCommandOnce = "#!/bin/sh\n" + fakeAdbRecovery + `if [ "$(wc -l < "$dir/commands")" -eq 1 ]; then
   exit 255
 fi
 printf 'stdin=%s' "$(cat)"
 `
 
-func fakeAdb(t *testing.T, script string) (attempts func() int) {
+const adbEchoingItsInput = "#!/bin/sh\n" + fakeAdbRecovery + `printf 'stdin=%s' "$(cat)"
+`
+
+func fakeAdb(t *testing.T, script string) (commands func() []string) {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "adb"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return func() int {
-		data, _ := os.ReadFile(filepath.Join(dir, "attempts"))
-		return strings.Count(string(data), "\n")
+	return func() []string {
+		data, _ := os.ReadFile(filepath.Join(dir, "commands"))
+		return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	}
 }
 
+func testEmulator() *Emulator {
+	return &Emulator{Serial: "emulator-5554", AVD: "syncE2E-b"}
+}
+
 func TestAdbShellStdinRetriesAfterATransportDrop(t *testing.T) {
-	attempts := fakeAdb(t, adbDroppingTheFirstShellCommand)
-	emulator := &Emulator{Serial: "emulator-5554", AVD: "syncE2E-b"}
-
-	out, err := emulator.AdbShellStdin(t.Context(), "payload", "dumpsys notification --noredact")
-
-	if err != nil || out != "stdin=payload" {
-		t.Fatalf("AdbShellStdin() = %q, %v, want the retried command's output with its stdin resent", out, err)
+	drops := map[string]string{
+		"the device reported offline before the command ran": adbReportingTheDeviceOfflineOnce,
+		"the connection dropped while the command ran":       adbDroppingMidCommandOnce,
 	}
-	if got := attempts(); got != 2 {
-		t.Errorf("shell command ran %d times, want one retry", got)
+	for name, script := range drops {
+		t.Run(name, func(t *testing.T) {
+			commands := fakeAdb(t, script)
+
+			out, err := testEmulator().AdbShellStdin(t.Context(), "payload", "cat > prefs.xml")
+
+			if err != nil || out != "stdin=payload" {
+				t.Fatalf("AdbShellStdin() = %q, %v, want the retried command's output with its input resent", out, err)
+			}
+			if got := len(commands()); got != 2 {
+				t.Errorf("shell command ran %d times, want one retry", got)
+			}
+		})
+	}
+}
+
+func TestAdbDoesNotRepeatACommandThatDroppedMidRun(t *testing.T) {
+	commands := fakeAdb(t, adbDroppingMidCommandOnce)
+
+	_, err := testEmulator().Adb(t.Context(), "shell", "am", "broadcast", "-a", "TRIGGER_SYNC")
+
+	if err == nil {
+		t.Fatal("Adb() error = nil, want the dropped command reported")
+	}
+	if got := len(commands()); got != 1 {
+		t.Errorf("command ran %d times, want it sent once: it may already have taken effect", got)
+	}
+}
+
+func TestAdbRetriesACommandTheDeviceNeverReceived(t *testing.T) {
+	commands := fakeAdb(t, adbReportingTheDeviceOfflineOnce)
+
+	_, err := testEmulator().Adb(t.Context(), "shell", "am", "broadcast", "-a", "TRIGGER_SYNC")
+
+	if err != nil || len(commands()) != 2 {
+		t.Errorf("Adb() error = %v after %d runs, want it retried once and succeed", err, len(commands()))
+	}
+}
+
+func TestAdbPassesEveryArgumentToTheCommand(t *testing.T) {
+	const wantCommand = "-s emulator-5554 shell getprop sys.boot_completed"
+	sent := map[string]func(*Emulator) (string, error){
+		"Adb": func(e *Emulator) (string, error) { return e.Adb(t.Context(), "shell", "getprop", "sys.boot_completed") },
+		"adbOnce": func(e *Emulator) (string, error) {
+			return e.adbOnce(t.Context(), "shell", "getprop", "sys.boot_completed")
+		},
+	}
+	for name, send := range sent {
+		t.Run(name, func(t *testing.T) {
+			commands := fakeAdb(t, adbEchoingItsInput)
+
+			out, err := send(testEmulator())
+
+			if err != nil || out != "stdin=" {
+				t.Fatalf("%s() = %q, %v, want it to run without input", name, out, err)
+			}
+			if got := commands(); len(got) != 1 || got[0] != wantCommand {
+				t.Errorf("adb received %q, want [%q]", got, wantCommand)
+			}
+		})
 	}
 }
 
 func TestAdbShellStdinNamesTheCommandThatFailed(t *testing.T) {
 	fakeAdb(t, "#!/bin/sh\necho 'run-as: package not debuggable' >&2\nexit 1\n")
-	emulator := &Emulator{Serial: "emulator-5554", AVD: "syncE2E-b"}
 
-	_, err := emulator.AdbShellStdin(t.Context(), "", "dumpsys notification --noredact")
+	_, err := testEmulator().AdbShellStdin(t.Context(), "", "dumpsys notification --noredact")
 
 	if err == nil || !strings.Contains(err.Error(), "dumpsys notification") || !strings.Contains(err.Error(), "package not debuggable") {
 		t.Errorf("AdbShellStdin() error = %v, want the command and adb's output", err)
+	}
+}
+
+func TestNotificationDumpRetriesAfterAMidCommandDrop(t *testing.T) {
+	commands := fakeAdb(t, adbDroppingMidCommandOnce)
+
+	_, err := testEmulator().notificationDump(t.Context())
+
+	if err != nil || len(commands()) != 2 {
+		t.Errorf("notificationDump() error = %v after %d runs, want it retried once and succeed", err, len(commands()))
 	}
 }

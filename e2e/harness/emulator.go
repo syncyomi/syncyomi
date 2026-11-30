@@ -1,7 +1,9 @@
 package harness
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -102,23 +104,31 @@ func adbCommand(ctx context.Context, serial string, args ...string) *exec.Cmd {
 }
 
 func (e *Emulator) Adb(ctx context.Context, args ...string) (string, error) {
-	return e.adbRetryingTransportDrop(ctx, "", args...)
+	return e.adbRetrying(ctx, e.neverReachedDevice, nil, args...)
 }
 
-func (e *Emulator) adbRetryingTransportDrop(ctx context.Context, stdin string, args ...string) (string, error) {
-	out, err := e.adbOnce(ctx, stdin, args...)
-	if err != nil && e.isTransportError(out) {
+func (e *Emulator) adbRepeatable(ctx context.Context, input []byte, args ...string) (string, error) {
+	return e.adbRetrying(ctx, e.lostTransport, input, args...)
+}
+
+func (e *Emulator) adbRetrying(ctx context.Context, retryable func(out string, err error) bool, input []byte, args ...string) (string, error) {
+	out, err := e.adbRun(ctx, input, args...)
+	if err != nil && retryable(out, err) {
 		if werr := e.WaitForDevice(ctx); werr == nil {
-			out, err = e.adbOnce(ctx, stdin, args...)
+			out, err = e.adbRun(ctx, input, args...)
 		}
 	}
 	return out, err
 }
 
-func (e *Emulator) adbOnce(ctx context.Context, stdin string, args ...string) (string, error) {
+func (e *Emulator) adbOnce(ctx context.Context, args ...string) (string, error) {
+	return e.adbRun(ctx, nil, args...)
+}
+
+func (e *Emulator) adbRun(ctx context.Context, input []byte, args ...string) (string, error) {
 	cmd := adbCommand(ctx, e.Serial, args...)
-	if stdin != "" {
-		cmd.Stdin = strings.NewReader(stdin)
+	if input != nil {
+		cmd.Stdin = bytes.NewReader(input)
 	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -127,9 +137,21 @@ func (e *Emulator) adbOnce(ctx context.Context, stdin string, args ...string) (s
 	return string(out), nil
 }
 
-func (e *Emulator) isTransportError(out string) bool {
+func (e *Emulator) neverReachedDevice(out string, _ error) bool {
 	return strings.Contains(out, "device offline") ||
+		strings.Contains(out, "error: closed") ||
 		strings.Contains(out, fmt.Sprintf("device '%s' not found", e.Serial))
+}
+
+// adbDisconnectedMidCommand is the exit code adb returns, with no message, when the connection drops after the command started.
+const adbDisconnectedMidCommand = 255
+
+func (e *Emulator) lostTransport(out string, err error) bool {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == adbDisconnectedMidCommand {
+		return true
+	}
+	return e.neverReachedDevice(out, err)
 }
 
 const deviceReadyTimeout = 30 * time.Second
