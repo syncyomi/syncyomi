@@ -110,6 +110,20 @@ func TestScaling_AOneChapterDeltaOnAnImportedV1KeyLoadsNoBlobBytes(t *testing.T)
 	}
 }
 
+func TestScaling_AFirstSyncOnAnImportedV1KeyLoadsNoRawBytes(t *testing.T) {
+	svc, _, _ := importedV1Library(t)
+	rec := recordStore(svc)
+
+	resp := sync2(t, svc, "B", 0, false, &pb.Backup{})
+
+	if !resp.FullRequested {
+		t.Error("full sync not requested for a key holding an imported v1 upload")
+	}
+	if got := rec.rawBytesReturned(); got != 0 {
+		t.Errorf("raw upload bytes loaded by a first sync = %d, want 0", got)
+	}
+}
+
 func TestScaling_AV1PutWithIfMatchLoadsNoBlobBytes(t *testing.T) {
 	svc, lib, etag := importedV1Library(t)
 	rec := recordStore(svc)
