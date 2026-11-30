@@ -17,7 +17,6 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// errTest stands in for any service-layer failure.
 var errTest = errors.New("test error")
 
 type mockAuthService struct {
@@ -77,8 +76,6 @@ func (m *mockAuthService) CreateUser(ctx context.Context, username, password str
 	return m.createErr
 }
 
-// newTestAuthRouter wires a real chi router around an authHandler, using the same
-// newCookieStore the server does, so Set-Cookie is produced exactly as in production.
 func newTestAuthRouter(cfg *domain.Config, svc authService) (chi.Router, *sessions.CookieStore) {
 	return newTestAuthRouterWithLog(cfg, svc, zerolog.Nop())
 }
@@ -168,7 +165,6 @@ func TestAuthHandler_loginCookieFlags(t *testing.T) {
 			if !strings.Contains(cookie, "HttpOnly") {
 				t.Errorf("login() cookie = %q, want HttpOnly", cookie)
 			}
-			// Without Max-Age the cookie dies on browser close.
 			if !strings.Contains(cookie, "Max-Age=") {
 				t.Errorf("login() cookie = %q, want Max-Age", cookie)
 			}
@@ -176,27 +172,22 @@ func TestAuthHandler_loginCookieFlags(t *testing.T) {
 	}
 }
 
-// Regression: cookie options used to be written to the shared cookieStore, so a
-// single proxied HTTPS request flipped Secure on for every later plain-HTTP client.
 func TestAuthHandler_loginDoesNotLeakSchemeBetweenClients(t *testing.T) {
 	cfg := &domain.Config{BaseURL: "/", SecureCookie: false}
 	r, store := newTestAuthRouter(cfg, &mockAuthService{loginUser: &domain.User{Username: "u"}})
 
-	// A client behind an HTTPS-terminating proxy logs in first.
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, loginRequest("https"))
 	if got := rec.Header().Get("Set-Cookie"); !strings.Contains(got, "; Secure") {
 		t.Fatalf("https login cookie = %q, want Secure", got)
 	}
 
-	// A plain-HTTP client logs in immediately afterwards against the same server.
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, loginRequest(""))
 	if got := rec.Header().Get("Set-Cookie"); strings.Contains(got, "; Secure") {
 		t.Errorf("plain http login cookie = %q, want no Secure (the https request leaked onto it)", got)
 	}
 
-	// The shared store itself must be untouched by either request.
 	if store.Options.Secure {
 		t.Error("store.Options.Secure = true, want false (handler mutated shared state)")
 	}
@@ -262,7 +253,6 @@ func TestAuthHandler_login(t *testing.T) {
 			if rec.Code != tt.wantStatus {
 				t.Errorf("login() status = %v, want %v", rec.Code, tt.wantStatus)
 			}
-			// Only a successful login may hand out a session.
 			if gotCookie := rec.Header().Get("Set-Cookie") != ""; gotCookie != (tt.wantStatus == http.StatusNoContent) {
 				t.Errorf("login() set cookie = %v, want %v", gotCookie, tt.wantStatus == http.StatusNoContent)
 			}
@@ -270,9 +260,6 @@ func TestAuthHandler_login(t *testing.T) {
 	}
 }
 
-// logout sets no session options of its own, so it inherits the store baseline.
-// If that baseline is wrong the browser drops the cookie over plain HTTP and the
-// session is never cleared, so this is what guards newCookieStore.
 func TestAuthHandler_logout(t *testing.T) {
 	cfg := &domain.Config{BaseURL: "/"}
 	r, _ := newTestAuthRouter(cfg, &mockAuthService{})

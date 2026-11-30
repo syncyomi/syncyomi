@@ -114,7 +114,6 @@ func (h authHandler) logout(w http.ResponseWriter, r *http.Request) {
 
 	session, _ := h.cookieStore.Get(r, sessionName)
 
-	// Revoke users authentication
 	session.Values[sessionAuthenticatedKey] = false
 	session.Save(r, w)
 
@@ -125,7 +124,6 @@ func (h authHandler) onboard(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	session, _ := h.cookieStore.Get(r, sessionName)
 
-	// Don't proceed if user is authenticated
 	if _, ok := session.Values[sessionAuthenticatedKey].(bool); ok {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
@@ -154,7 +152,6 @@ func (h authHandler) onboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// send empty response as ok
 	h.encoder.StatusResponse(ctx, w, nil, http.StatusNoContent)
 }
 
@@ -168,13 +165,10 @@ func (h authHandler) canOnboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if userCount > 0 {
-		// send 503 service onboarding unavailable
 		http.Error(w, "Onboarding unavailable", http.StatusForbidden)
 		return
 	}
 
-	// send empty response as ok
-	// (client can proceed with redirection to onboarding page)
 	h.encoder.StatusResponse(ctx, w, nil, http.StatusNoContent)
 }
 
