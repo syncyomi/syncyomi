@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"testing"
+
+	sq "github.com/Masterminds/squirrel"
+	"github.com/rs/zerolog"
 )
 
 func TestSQLiteWritersQueueForThirtySeconds(t *testing.T) {
@@ -54,6 +57,37 @@ func TestSQLiteEveryPooledConnectionGetsTheTunedPragmas(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSQLiteUsesFullSynchronousWhenWALIsRefused(t *testing.T) {
+	databaseDriver = "sqlite"
+	db := &DB{
+		squirrel: sq.StatementBuilder.PlaceholderFormat(sq.Dollar),
+		log:      zerolog.Nop(),
+		Driver:   "sqlite",
+		DSN:      ":memory:",
+	}
+	db.ctx, db.cancel = context.WithCancel(context.Background())
+	if err := db.openSQLite(); err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	var journalMode string
+	if err := db.handler.QueryRow(`PRAGMA journal_mode`).Scan(&journalMode); err != nil {
+		t.Fatal(err)
+	}
+	var synchronous int64
+	if err := db.handler.QueryRow(`PRAGMA synchronous`).Scan(&synchronous); err != nil {
+		t.Fatal(err)
+	}
+
+	if journalMode == "wal" {
+		t.Fatalf("journal_mode = wal, want a database that refuses WAL")
+	}
+	if want := int64(2); synchronous != want {
+		t.Errorf("PRAGMA synchronous = %d without WAL, want %d (FULL)", synchronous, want)
 	}
 }
 
