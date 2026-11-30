@@ -140,7 +140,7 @@ func (s *Suwayomi) waitReady(ctx context.Context) error {
 		if err := s.GraphQL(ctx, `{ aboutServer { version } }`, nil, &out); err == nil && out.Data.AboutServer.Version != "" {
 			return nil
 		}
-		if cause, crashed := s.startupCrash(); crashed {
+		if cause, crashed := suwayomiStartupCrash(s.log()); crashed {
 			return fmt.Errorf("suwayomi crashed during startup: %s (log: %s)", cause, s.LogPath)
 		}
 		time.Sleep(time.Second)
@@ -376,11 +376,7 @@ func (s *Suwayomi) ChapterCount(ctx context.Context, mangaID int) (int, error) {
 }
 
 func (s *Suwayomi) OOMCount() int {
-	data, err := os.ReadFile(s.LogPath)
-	if err != nil {
-		return 0
-	}
-	return strings.Count(string(data), "OutOfMemoryError")
+	return strings.Count(s.log(), "OutOfMemoryError")
 }
 
 func (s *Suwayomi) LibraryTitles(ctx context.Context) ([]string, error) {
@@ -576,22 +572,25 @@ func (s *Suwayomi) Stop() {
 	}
 }
 
-const suwayomiUnhandledStartupException = "ServerSetup -- unhandled exception"
+// suwayomiMainThreadCrash is logged by Suwayomi's uncaught-exception handler when startup dies on the main thread while a non-daemon looper thread keeps the JVM alive.
+const suwayomiMainThreadCrash = "[main] ERROR suwayomi.tachidesk.server.ServerSetup -- unhandled exception\n"
 
 func suwayomiStartupCrash(log string) (cause string, crashed bool) {
-	_, afterMarker, crashed := strings.Cut(log, suwayomiUnhandledStartupException)
-	if !crashed {
+	_, afterMarker, found := strings.Cut(log, suwayomiMainThreadCrash)
+	if !found {
 		return "", false
 	}
-	_, exception, _ := strings.Cut(afterMarker, "\n")
-	cause, _, _ = strings.Cut(exception, "\n")
-	return strings.TrimSpace(cause), true
+	exception, _, written := strings.Cut(afterMarker, "\n")
+	if !written {
+		return "", false
+	}
+	return strings.TrimSpace(exception), true
 }
 
-func (s *Suwayomi) startupCrash() (cause string, crashed bool) {
-	log, err := os.ReadFile(s.LogPath)
+func (s *Suwayomi) log() string {
+	data, err := os.ReadFile(s.LogPath)
 	if err != nil {
-		return "", false
+		return ""
 	}
-	return suwayomiStartupCrash(string(log))
+	return string(data)
 }
