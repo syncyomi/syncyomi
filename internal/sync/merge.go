@@ -130,19 +130,26 @@ func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx contex
 	return err
 }
 
-func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, error) {
+func (s *service) Merge(ctx context.Context, req MergeRequest) (resp *MergeResponse, err error) {
+	trace := startMergeTrace(req)
+	defer func() { trace.emit(s.log, resp, err) }()
+
 	items, err := splitBackup(req.Backup)
 	if err != nil {
 		return nil, err
 	}
+	trace.uploadedItems = len(items)
 
+	trace.restartLap()
 	ctx, unlock, err := s.locks.lockForWrite(ctx, req.APIKey)
+	trace.lap(&trace.lockWait)
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
 
 	importMoved, err := s.settleLegacy(ctx, req.APIKey)
+	trace.lap(&trace.settle)
 	if importMoved {
 		s.scheduleSnapshot(req.APIKey)
 	}
@@ -150,17 +157,22 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, 
 		return nil, err
 	}
 	prepared, err := s.prepareMerge(ctx, req, items)
+	trace.lap(&trace.prepare)
 	if err != nil {
 		return nil, err
 	}
 	applied, storeMoved, err := s.writeMerge(ctx, req, prepared)
+	trace.lap(&trace.write)
 	if storeMoved {
 		s.scheduleSnapshot(req.APIKey)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return s.respondMerge(ctx, req, prepared.seq, applied)
+	trace.written, trace.tombstones = len(applied.Writes), len(applied.Tombstones)
+	resp, err = s.respondMerge(ctx, req, prepared.seq, applied)
+	trace.lap(&trace.respond)
+	return resp, err
 }
 
 type legacyState struct {
