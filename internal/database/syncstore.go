@@ -142,6 +142,68 @@ func (t *syncStoreTx) CountOfKind(ctx context.Context, kind merge.Kind) (int, er
 	return n, nil
 }
 
+func (t *syncStoreTx) CountLiveOfKind(ctx context.Context, kind merge.Kind) (int, error) {
+	var n int
+	err := t.repo.db.squirrel.
+		Select("COUNT(*)").
+		From("sync_item").
+		Where(sq.Eq{"user_api_key": t.apiKey, "kind": string(kind), "deleted": false}).
+		RunWith(t.tx).
+		QueryRowContext(ctx).
+		Scan(&n)
+	if err != nil {
+		return 0, errors.Wrap(err, "error counting live sync items")
+	}
+	return n, nil
+}
+
+func (t *syncStoreTx) ItemRefsOfKind(ctx context.Context, kind merge.Kind) ([]domain.ItemRef, error) {
+	return t.queryRefs(ctx, sq.Eq{"user_api_key": t.apiKey, "kind": string(kind)})
+}
+
+func (t *syncStoreTx) ChildRefsOf(ctx context.Context, mangaKeys []string) ([]domain.ItemRef, error) {
+	var out []domain.ItemRef
+	for start := 0; start < len(mangaKeys); start += sqlBatchSize {
+		end := min(start+sqlBatchSize, len(mangaKeys))
+		refs, err := t.queryRefs(ctx, sq.And{
+			sq.Eq{"user_api_key": t.apiKey, "kind": []string{string(merge.KindChapter), string(merge.KindHistory)}},
+			sq.Eq{"parent_key": mangaKeys[start:end]},
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, refs...)
+	}
+	return out, nil
+}
+
+func (t *syncStoreTx) queryRefs(ctx context.Context, where sq.Sqlizer) ([]domain.ItemRef, error) {
+	rows, err := t.repo.db.squirrel.
+		Select("kind", "key", "parent_key", "seq", "deleted").
+		From("sync_item").
+		Where(where).
+		RunWith(t.tx).
+		QueryContext(ctx)
+	if err != nil {
+		return nil, errors.Wrap(err, "error querying sync item refs")
+	}
+	defer rows.Close()
+
+	var refs []domain.ItemRef
+	for rows.Next() {
+		var (
+			ref  domain.ItemRef
+			kind string
+		)
+		if err := rows.Scan(&kind, &ref.Key, &ref.ParentKey, &ref.Seq, &ref.Deleted); err != nil {
+			return nil, errors.Wrap(err, "error scanning sync item ref")
+		}
+		ref.Kind = merge.Kind(kind)
+		refs = append(refs, ref)
+	}
+	return refs, rows.Err()
+}
+
 func (t *syncStoreTx) ItemsOfKind(ctx context.Context, kind merge.Kind) ([]*merge.Item, error) {
 	return t.queryItems(ctx, sq.Eq{"user_api_key": t.apiKey, "kind": string(kind)})
 }
