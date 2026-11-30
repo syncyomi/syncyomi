@@ -11,7 +11,9 @@ import (
 
 	"github.com/SyncYomi/SyncYomi/internal/backup"
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
+	"github.com/SyncYomi/SyncYomi/internal/database"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
+	"github.com/SyncYomi/SyncYomi/internal/logger"
 	"github.com/SyncYomi/SyncYomi/internal/merge"
 	"google.golang.org/protobuf/proto"
 )
@@ -701,5 +703,26 @@ func TestMerge_SchedulesNoSnapshotForAnImportThatWroteNothing(t *testing.T) {
 
 	if len(scheduled) != 0 {
 		t.Errorf("scheduled snapshots = %v, want none: nothing changed in the store", scheduled)
+	}
+}
+
+func TestMerge_FirstRequestOnAPre13PayloadPromotesAndImportsIt(t *testing.T) {
+	svc, db := newTestService(t)
+	svc.scheduleImport = func(string) {}
+	legacy, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/legacy", 1, true)}})
+	if _, err := database.NewSyncRepo(logger.Mock(), db, 3).SetSyncData(context.Background(), "key1", legacy); err != nil {
+		t.Fatal(err)
+	}
+
+	resp := sync2(t, svc, "N", 0, false, &pb.Backup{})
+
+	if urls(resp.Backup)["/legacy"] == nil {
+		t.Errorf("response manga = %v, want the pre-1.3 payload's /legacy", resp.Backup.BackupManga)
+	}
+	if !resp.FullRequested {
+		t.Error("full sync not requested after importing a pre-1.3 payload")
+	}
+	if pending, _, exists := rawState(t, svc); pending || !exists {
+		t.Errorf("after the merge: pending=%v exists=%v, want the payload imported", pending, exists)
 	}
 }
