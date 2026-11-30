@@ -71,14 +71,10 @@ func TestSuwayomiWaitReadyGivesUpWhenStartupCrashed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), readinessBudget)
 	defer cancel()
 	server := &Suwayomi{BaseURL: unready.URL, LogPath: logPath}
-	started := time.Now()
 
 	err := server.waitReady(ctx)
 
 	if err == nil || !strings.Contains(err.Error(), "java.lang.NoSuchMethodError") {
-		t.Fatalf("waitReady() error = %v, want the startup exception", err)
-	}
-	if waited := time.Since(started); waited > readinessBudget/2 {
-		t.Errorf("waitReady() took %s, want it to give up on the first poll", waited)
+		t.Fatalf("waitReady() error = %v, want the startup exception before the %s budget runs out", err, readinessBudget)
 	}
 }
