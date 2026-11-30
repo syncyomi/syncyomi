@@ -455,22 +455,55 @@ func (t *syncStoreTx) RawBlob(ctx context.Context) (*domain.RawBlob, error) {
 	return &rb, nil
 }
 
-func (t *syncStoreTx) RawETag(ctx context.Context) (string, error) {
-	var etag sql.NullString
+func (t *syncStoreTx) RawState(ctx context.Context) (*domain.RawState, error) {
+	var (
+		st   domain.RawState
+		etag sql.NullString
+		seq  sql.NullInt64
+	)
 	err := t.repo.db.squirrel.
-		Select("raw_etag").
+		Select("raw_etag", "raw_seq", "raw_pending").
 		From("sync_data").
 		Where(sq.Eq{"user_api_key": t.apiKey}).
 		RunWith(t.tx).
 		QueryRowContext(ctx).
-		Scan(&etag)
+		Scan(&etag, &seq, &st.Pending)
 	if err != nil {
 		if stderrors.Is(err, sql.ErrNoRows) {
-			return "", nil
+			return nil, nil
 		}
-		return "", errors.Wrap(err, "error reading raw etag")
+		return nil, errors.Wrap(err, "error reading raw state")
 	}
-	return etag.String, nil
+	if !seq.Valid {
+		return nil, nil
+	}
+	st.ETag = etag.String
+	st.Seq = seq.Int64
+	return &st, nil
+}
+
+func (t *syncStoreTx) RenderState(ctx context.Context) (*domain.RenderState, error) {
+	var (
+		st  domain.RenderState
+		seq sql.NullInt64
+	)
+	err := t.repo.db.squirrel.
+		Select("data_etag", "rendered_seq").
+		From("sync_data").
+		Where(sq.Eq{"user_api_key": t.apiKey}).
+		RunWith(t.tx).
+		QueryRowContext(ctx).
+		Scan(&st.ETag, &seq)
+	if err != nil {
+		if stderrors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, errors.Wrap(err, "error reading render state")
+	}
+	if seq.Valid {
+		st.RenderedSeq = &seq.Int64
+	}
+	return &st, nil
 }
 
 func (t *syncStoreTx) SetRawBlob(ctx context.Context, data []byte, etag string, seq int64, pending bool) error {

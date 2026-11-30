@@ -773,25 +773,61 @@ func TestSyncStore_RenderCacheAndHistory(t *testing.T) {
 	}
 }
 
-func TestSyncStore_RawETag(t *testing.T) {
+func TestSyncStore_RawState(t *testing.T) {
 	store, _ := newTestStore(t)
 	ctx := context.Background()
 
 	err := store.Tx(ctx, "key1", func(tx domain.SyncStoreTx) error {
-		if etag, err := tx.RawETag(ctx); err != nil || etag != "" {
-			t.Errorf("etag without a raw blob = %q, %v", etag, err)
+		if st, err := tx.RawState(ctx); err != nil || st != nil {
+			t.Errorf("state without a raw blob = %+v, %v", st, err)
 		}
 		if err := tx.SetRawBlob(ctx, []byte("client bytes"), "uuid=a", 2, true); err != nil {
 			return err
 		}
-		if etag, err := tx.RawETag(ctx); err != nil || etag != "uuid=a" {
-			t.Errorf("etag after a raw write = %q, %v", etag, err)
+		want := domain.RawState{ETag: "uuid=a", Seq: 2, Pending: true}
+		if st, err := tx.RawState(ctx); err != nil || st == nil || *st != want {
+			t.Errorf("state after a raw write = %+v, %v, want %+v", st, err, want)
 		}
 		if err := tx.SetRenderCache(ctx, []byte("rendered"), "seq=3", 3); err != nil {
 			return err
 		}
-		if etag, err := tx.RawETag(ctx); err != nil || etag != "uuid=a" {
-			t.Errorf("etag after a render = %q, %v", etag, err)
+		if st, err := tx.RawState(ctx); err != nil || st == nil || *st != want {
+			t.Errorf("state after a render = %+v, %v, want %+v", st, err, want)
+		}
+		if err := tx.MarkRawCurrent(ctx, 3); err != nil {
+			return err
+		}
+		want = domain.RawState{ETag: "uuid=a", Seq: 3}
+		if st, err := tx.RawState(ctx); err != nil || st == nil || *st != want {
+			t.Errorf("state after marking current = %+v, %v, want %+v", st, err, want)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSyncStore_RenderState(t *testing.T) {
+	store, _ := newTestStore(t)
+	ctx := context.Background()
+
+	err := store.Tx(ctx, "key1", func(tx domain.SyncStoreTx) error {
+		if st, err := tx.RenderState(ctx); err != nil || st != nil {
+			t.Errorf("state without a row = %+v, %v", st, err)
+		}
+		if err := tx.SetRawBlob(ctx, []byte("client bytes"), "uuid=a", 2, true); err != nil {
+			return err
+		}
+		if st, err := tx.RenderState(ctx); err != nil || st == nil || st.RenderedSeq != nil {
+			t.Errorf("state with only a raw blob = %+v, %v, want no rendered seq", st, err)
+		}
+		if err := tx.SetRenderCache(ctx, []byte("rendered"), "seq=3", 3); err != nil {
+			return err
+		}
+		st, err := tx.RenderState(ctx)
+		if err != nil || st == nil || st.ETag != "seq=3" || st.RenderedSeq == nil || *st.RenderedSeq != 3 {
+			t.Errorf("state after a render = %+v, %v, want seq=3 rendered at 3", st, err)
 		}
 		return nil
 	})
