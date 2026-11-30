@@ -3,6 +3,7 @@ package backup
 import (
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
 
@@ -12,18 +13,29 @@ import (
 
 var gzipMagic = []byte{0x1f, 0x8b}
 
-// Decode parses a Tachiyomi backup, transparently inflating gzip (.tachibk files are gzipped,
-// sync payloads are raw).
-func Decode(data []byte) (*pb.Backup, error) {
+const NoLimit int64 = 0
+
+var ErrTooLarge = errors.New("backup too large")
+
+// Decode inflates gzip transparently because .tachibk files are gzipped while sync payloads are raw.
+func Decode(data []byte, maxInflatedBytes int64) (*pb.Backup, error) {
+	return decode(data, maxInflatedBytes, recordBudget(maxInflatedBytes))
+}
+
+func decode(data []byte, maxInflatedBytes, maxRecords int64) (*pb.Backup, error) {
 	if bytes.HasPrefix(data, gzipMagic) {
 		gz, err := gzip.NewReader(bytes.NewReader(data))
 		if err != nil {
 			return nil, fmt.Errorf("gunzip backup: %w", err)
 		}
 		defer gz.Close()
-		if data, err = io.ReadAll(gz); err != nil {
+		if data, err = inflate(gz, maxInflatedBytes); err != nil {
 			return nil, fmt.Errorf("gunzip backup: %w", err)
 		}
+	}
+
+	if err := checkRecordBudget(data, maxRecords); err != nil {
+		return nil, fmt.Errorf("decode backup: %w", err)
 	}
 
 	b := &pb.Backup{}
@@ -31,6 +43,17 @@ func Decode(data []byte) (*pb.Backup, error) {
 		return nil, fmt.Errorf("decode backup: %w", err)
 	}
 	return b, nil
+}
+
+func inflate(gz io.Reader, maxBytes int64) ([]byte, error) {
+	if maxBytes <= 0 {
+		return io.ReadAll(gz)
+	}
+	data, err := io.ReadAll(io.LimitReader(gz, maxBytes+1))
+	if err == nil && int64(len(data)) > maxBytes {
+		return nil, ErrTooLarge
+	}
+	return data, err
 }
 
 func Encode(b *pb.Backup) ([]byte, error) {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,15 +22,13 @@ import (
 )
 
 type mockSyncService struct {
-	// v1
-	snapshot    *sync.Snapshot
-	snapshotErr error
-	putEtag     string
-	putErr      error
-	putData     []byte
-	putIfMatch  string
-	putDevice   domain.DeviceInfo
-	// v2
+	snapshot       *sync.Snapshot
+	snapshotErr    error
+	putEtag        string
+	putErr         error
+	putData        []byte
+	putIfMatch     string
+	putDevice      domain.DeviceInfo
 	mergeResp      *sync.MergeResponse
 	mergeErr       error
 	mergeReq       *sync.MergeRequest
@@ -146,9 +145,13 @@ func (m *mockSyncService) GetStatus(ctx context.Context, apiKey string) (*domain
 func (m *mockSyncService) Flush() {}
 
 func newRouter(mock *mockSyncService, maxBody int64) *chi.Mux {
+	return newRouterWithInflatedLimit(mock, maxBody, 0)
+}
+
+func newRouterWithInflatedLimit(mock *mockSyncService, maxBody, maxInflated int64) *chi.Mux {
 	r := chi.NewRouter()
 	r.Route("/", func(r chi.Router) {
-		newSyncHandler(encoder{}, zerolog.Nop(), mock, maxBody).Routes(r)
+		newSyncHandler(encoder{}, zerolog.Nop(), mock, maxBody, maxInflated).Routes(r)
 	})
 	return r
 }
@@ -360,7 +363,7 @@ func TestSyncHandler_adminRoutes(t *testing.T) {
 	newAdmin := func(mock *mockSyncService) *chi.Mux {
 		r := chi.NewRouter()
 		r.Route("/", func(r chi.Router) {
-			newSyncHandler(encoder{}, zerolog.Nop(), mock, 0).AdminRoutes(r)
+			newSyncHandler(encoder{}, zerolog.Nop(), mock, 0, 0).AdminRoutes(r)
 		})
 		return r
 	}
@@ -457,6 +460,22 @@ func TestSyncHandler_adminRoutes(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestSyncHandler_restoreOversizedHistoryEntry(t *testing.T) {
+	mock := &mockSyncService{adminErr: fmt.Errorf("%w: %w", sync.ErrBadPayload, backup.ErrTooLarge)}
+	r := chi.NewRouter()
+	newSyncHandler(encoder{}, zerolog.Nop(), mock, 0, 0).AdminRoutes(r)
+	rec := httptest.NewRecorder()
+
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/key1/history/1/restore", nil))
+
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %v, want 422", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "history entry is larger than the configured sync limit") {
+		t.Errorf("body = %s", rec.Body.String())
+	}
 }
 
 func gzipBytes(t *testing.T, data []byte) []byte {

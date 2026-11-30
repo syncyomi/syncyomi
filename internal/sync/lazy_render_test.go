@@ -75,7 +75,7 @@ func readFirstChapter(t *testing.T, svc *service, cursor int64) *MergeResponse {
 
 func chapterReadStates(t *testing.T, data []byte) map[string]bool {
 	t.Helper()
-	b, err := backup.Decode(data)
+	b, err := backup.Decode(data, backup.NoLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestDeleteItems_RenderIsServedLazily(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b, err := backup.Decode(snap.Data); err != nil || len(b.BackupManga) != 0 {
+	if b, err := backup.Decode(snap.Data, backup.NoLimit); err != nil || len(b.BackupManga) != 0 {
 		t.Errorf("deleted manga still served: %v (err %v)", b.GetBackupManga(), err)
 	}
 	if snap.ETag != etagFor(state.seq) {

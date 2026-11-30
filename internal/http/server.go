@@ -49,10 +49,7 @@ type Server struct {
 	streamRecheckInterval time.Duration
 }
 
-// newCookieStore builds the session store with an explicit baseline.
-// gorilla/sessions v1.4.0 defaults to Secure+SameSite=None, which browsers drop
-// over plain HTTP on anything but localhost, so its defaults can't be relied on.
-// Handlers that don't set their own options inherit these.
+// newCookieStore sets an explicit baseline because gorilla/sessions v1.4.0 defaults to Secure+SameSite=None, which browsers drop over plain HTTP outside localhost.
 func newCookieStore(cfg *domain.Config) *sessions.CookieStore {
 	store := sessions.NewCookieStore([]byte(cfg.SessionSecret))
 	store.Options.Path = cfg.BaseURL
@@ -168,7 +165,7 @@ func (s Server) Handler() http.Handler {
 	r.Use(newCORS(s.config.Config.CorsAllowedOrigins))
 
 	encoder := encoder{}
-	syncHandler := newSyncHandler(encoder, s.log, s.syncService, s.config.Config.SyncMaxBodyBytes())
+	syncHandler := newSyncHandler(encoder, s.log, s.syncService, s.config.Config.SyncMaxBodyBytes(), s.config.Config.SyncMaxInflatedBytes())
 
 	r.Route("/api", func(r chi.Router) {
 		authHandler := newAuthHandler(encoder, s.log, s.config.Config, s.cookieStore, s.authService)
@@ -221,7 +218,6 @@ func (s Server) Handler() http.Handler {
 		})
 	})
 
-	// serve the web
 	web.RegisterHandler(r, s.version, s.config.Config.BaseURL)
 
 	return r

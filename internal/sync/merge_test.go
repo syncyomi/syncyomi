@@ -3,6 +3,7 @@ package sync
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/SyncYomi/SyncYomi/internal/logger"
 	"github.com/SyncYomi/SyncYomi/internal/merge"
+	"github.com/rs/zerolog"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -51,7 +53,7 @@ func newTestService(t testing.TB) (*service, *database.DB) {
 	if err := apiRepo.Store(context.Background(), &domain.APIKey{Name: "t", Key: "key1", Scopes: []string{}}); err != nil {
 		t.Fatal(err)
 	}
-	svc := NewService(log, database.NewSyncRepo(log, db, 3), database.NewSyncStore(log, db, 3), fakeNotifier{}, apiRepo).(*service)
+	svc := NewService(log, database.NewSyncRepo(log, db, 3), database.NewSyncStore(log, db, 3), fakeNotifier{}, apiRepo, backup.NoLimit).(*service)
 	svc.scheduleImport = func(apiKey string) {
 		if _, err := svc.ImportPending(context.Background(), apiKey); err != nil {
 			t.Errorf("inline import: %v", err)
@@ -121,7 +123,7 @@ func TestMerge_TwoDeviceRace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	full, _ := backup.Decode(snap.Data)
+	full, _ := backup.Decode(snap.Data, backup.NoLimit)
 	if len(full.BackupManga) != 2 {
 		t.Errorf("store has %d manga, want 2", len(full.BackupManga))
 	}
@@ -378,7 +380,7 @@ func TestDeleteItemsAppliesAllKinds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rendered, err := backup.Decode(snap.Data)
+	rendered, err := backup.Decode(snap.Data, backup.NoLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +425,7 @@ func TestMerge_ChapterDeletePropagates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sb, err := backup.Decode(snap.Data)
+	sb, err := backup.Decode(snap.Data, backup.NoLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,7 +444,7 @@ func TestMerge_ChapterDeletePropagates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sb, err = backup.Decode(snap.Data)
+	sb, err = backup.Decode(snap.Data, backup.NoLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -634,7 +636,7 @@ func TestMerge_FullResponseCarriesNoDeletions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := backup.Decode(snap.Data)
+	b, err := backup.Decode(snap.Data, backup.NoLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -775,7 +777,7 @@ func TestMerge_LegacyImportAndV1(t *testing.T) {
 	if !strings.HasPrefix(snap.ETag, "seq=") {
 		t.Errorf("render fallback etag = %q", snap.ETag)
 	}
-	got, _ := backup.Decode(snap.Data)
+	got, _ := backup.Decode(snap.Data, backup.NoLimit)
 	if len(got.BackupManga) != 2 {
 		t.Fatalf("render fallback manga = %v", got.BackupManga)
 	}
@@ -818,7 +820,7 @@ func TestMerge_LegacyImportAndV1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v2got, _ := backup.Decode(v2snap.Data); len(v2got.BackupManga) != 3 {
+	if v2got, _ := backup.Decode(v2snap.Data, backup.NoLimit); len(v2got.BackupManga) != 3 {
 		t.Errorf("garbage leaked into the item store: %v", v2got.BackupManga)
 	}
 
@@ -886,6 +888,91 @@ func TestV1_UndecodableLegacyPreserved(t *testing.T) {
 	}
 }
 
+func oversizedGzipUpload(t *testing.T) (blob []byte, inflated int64) {
+	t.Helper()
+	b := &pb.Backup{BackupManga: []*pb.BackupManga{{Source: 1, Url: "/big", Title: strings.Repeat("t", 4096)}}}
+	raw, err := backup.Encode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blob, err = backup.EncodeGzip(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return blob, int64(len(raw))
+}
+
+func TestV1_OversizedUploadServedVerbatimNotImported(t *testing.T) {
+	svc, _ := newTestService(t)
+	ctx := context.Background()
+	blob, inflated := oversizedGzipUpload(t)
+	svc.maxInflatedBytes = inflated - 1
+
+	etag, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", blob)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	snap, err := svc.GetContent(ctx, "key1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(snap.Data, blob) || snap.ETag != etag {
+		t.Error("oversized upload not served verbatim under its etag")
+	}
+	if _, err := svc.Snapshot(ctx, "key1", 0); err != ErrNoData {
+		t.Errorf("oversized upload was imported: snapshot err = %v, want ErrNoData", err)
+	}
+	if imported, err := svc.ImportPending(ctx, "key1"); err != nil || imported {
+		t.Errorf("oversized upload still pending: imported = %v err = %v", imported, err)
+	}
+}
+
+func TestV1_OversizedUploadLogNamesTheLimit(t *testing.T) {
+	svc, _ := newTestService(t)
+	var logs bytes.Buffer
+	svc.log = zerolog.New(&logs)
+	blob, inflated := oversizedGzipUpload(t)
+	svc.maxInflatedBytes = inflated - 1
+
+	if _, err := svc.PutContent(context.Background(), "key1", domain.DeviceInfo{}, "", blob); err != nil {
+		t.Fatal(err)
+	}
+
+	got := logs.String()
+	if !strings.Contains(got, `"level":"error"`) || !strings.Contains(got, "syncMaxBodySizeMB") {
+		t.Errorf("log = %s, want an error naming syncMaxBodySizeMB", got)
+	}
+	if strings.Contains(got, "/big") || strings.Contains(got, "key1") {
+		t.Errorf("log leaks payload or key data: %s", got)
+	}
+}
+
+func TestRestoreHistory_OversizedPayload(t *testing.T) {
+	svc, _ := newTestService(t)
+	ctx := context.Background()
+	blob, inflated := oversizedGzipUpload(t)
+	etag, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", blob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := svc.ListHistory(ctx, "key1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := slices.IndexFunc(history, func(h domain.SyncHistoryEntry) bool { return h.ETag == etag })
+	if entry < 0 {
+		t.Fatalf("upload not in history: %v", history)
+	}
+	svc.maxInflatedBytes = inflated - 1
+
+	_, err = svc.RestoreHistory(ctx, "key1", history[entry].ID)
+
+	if !errors.Is(err, ErrBadPayload) || !errors.Is(err, backup.ErrTooLarge) {
+		t.Errorf("err = %v, want ErrBadPayload wrapping backup.ErrTooLarge", err)
+	}
+}
+
 func TestV1_V2Interplay(t *testing.T) {
 	svc, _ := newTestService(t)
 	ctx := context.Background()
@@ -918,7 +1005,7 @@ func TestV1_V2Interplay(t *testing.T) {
 	if !strings.HasPrefix(snap.ETag, "seq=") {
 		t.Errorf("etag after v2 write = %q, want render fallback", snap.ETag)
 	}
-	if got, _ := backup.Decode(snap.Data); len(got.BackupManga) != 2 {
+	if got, _ := backup.Decode(snap.Data, backup.NoLimit); len(got.BackupManga) != 2 {
 		t.Errorf("render fallback = %v", got.BackupManga)
 	}
 	etag2, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, snap.ETag, blob)
@@ -945,7 +1032,7 @@ func TestRestore_EmptyBackupRefreshesRender(t *testing.T) {
 	}
 	if snap, err := svc.Snapshot(ctx, "key1", 0); err != nil {
 		t.Fatal(err)
-	} else if got, _ := backup.Decode(snap.Data); len(got.BackupManga) != 1 {
+	} else if got, _ := backup.Decode(snap.Data, backup.NoLimit); len(got.BackupManga) != 1 {
 		t.Fatalf("pre-restore snapshot = %v", got.BackupManga)
 	}
 
@@ -959,7 +1046,7 @@ func TestRestore_EmptyBackupRefreshesRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := backup.Decode(snap.Data); len(got.BackupManga) != 0 {
+	if got, _ := backup.Decode(snap.Data, backup.NoLimit); len(got.BackupManga) != 0 {
 		t.Errorf("v2 snapshot after empty restore still has %v", got.BackupManga)
 	}
 	v1snap, _ := svc.GetContent(ctx, "key1")
@@ -1047,7 +1134,7 @@ func TestMerge_FixtureRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, _ := backup.Decode(snap.Data)
+	got, _ := backup.Decode(snap.Data, backup.NoLimit)
 	if !proto.Equal(sortBackup(fixture), sortBackup(got)) {
 		t.Error("snapshot differs from the uploaded fixture")
 	}
@@ -1103,7 +1190,7 @@ func TestV1_PutDefersImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := backup.Decode(v2.Data); len(got.BackupManga) != 1 || len(got.BackupManga[0].Chapters) != 1 {
+	if got, _ := backup.Decode(v2.Data, backup.NoLimit); len(got.BackupManga) != 1 || len(got.BackupManga[0].Chapters) != 1 {
 		t.Errorf("snapshot after import = %v", got.BackupManga)
 	}
 	snap, _ = svc.GetContent(ctx, "key1")
@@ -1134,7 +1221,7 @@ func TestV1_SecondPutSupersedesPending(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := backup.Decode(v2.Data); len(got.BackupManga) != 1 || got.BackupManga[0].Url != "/b" {
+	if got, _ := backup.Decode(v2.Data, backup.NoLimit); len(got.BackupManga) != 1 || got.BackupManga[0].Url != "/b" {
 		t.Errorf("store after two uploads = %v", got.BackupManga)
 	}
 	history, _ := svc.ListHistory(ctx, "key1")
@@ -1342,7 +1429,7 @@ func TestSnapshot_FastPathMatchesLockedPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := backup.Decode(third.Data); len(got.BackupManga) != 2 {
+	if got, _ := backup.Decode(third.Data, backup.NoLimit); len(got.BackupManga) != 2 {
 		t.Errorf("snapshot after a pending upload = %v", got.BackupManga)
 	}
 }

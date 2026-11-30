@@ -2,8 +2,10 @@ package backup
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
@@ -12,7 +14,6 @@ import (
 )
 
 func TestDecodeFavoriteDefault(t *testing.T) {
-	// kotlinx omits favorite=true (the default) and writes 100:0 for false
 	var absent []byte
 	absent = protowire.AppendTag(absent, 2, protowire.BytesType)
 	absent = protowire.AppendString(absent, "/m/1")
@@ -52,16 +53,16 @@ func TestDecodeCategoriesPackedOrNot(t *testing.T) {
 	packed = protowire.AppendBytes(packed, []byte{1, 3})
 
 	for name, raw := range map[string][]byte{"unpacked": unpacked, "packed": packed} {
-		m := &pb.BackupManga{}
-		if err := proto.Unmarshal(raw, m); err != nil {
+		b, err := Decode(backupWithManga(raw), NoLimit)
+		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
+		m := b.BackupManga[0]
 		if len(m.Categories) != 2 || m.Categories[0] != 1 || m.Categories[1] != 3 {
 			t.Errorf("%s: categories = %v", name, m.Categories)
 		}
 	}
 
-	// and we write them unpacked, like kotlinx
 	enc, err := Encode(&pb.Backup{BackupManga: []*pb.BackupManga{{Url: "/m", Categories: []int64{1, 3}}}})
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +83,7 @@ func TestDecodeGzipAndRaw(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, data := range map[string][]byte{"raw": raw, "gzip": gz} {
-		got, err := Decode(data)
+		got, err := Decode(data, NoLimit)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -90,8 +91,46 @@ func TestDecodeGzipAndRaw(t *testing.T) {
 			t.Errorf("%s: round trip mismatch", name)
 		}
 	}
-	if _, err := Decode([]byte{0x1f, 0x8b, 0xff}); err == nil {
+	if _, err := Decode([]byte{0x1f, 0x8b, 0xff}, NoLimit); err == nil {
 		t.Error("corrupt gzip accepted")
+	}
+}
+
+func TestDecodeInflatedLimit(t *testing.T) {
+	b := &pb.Backup{BackupManga: []*pb.BackupManga{{Source: 1, Url: "/m/1", Title: strings.Repeat("t", 4096)}}}
+	raw, err := Encode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz, err := EncodeGzip(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inflated := int64(len(raw))
+
+	tests := []struct {
+		name    string
+		data    []byte
+		limit   int64
+		wantErr error
+	}{
+		{name: "rejects a gzip payload inflating past the limit", data: gz, limit: inflated - 1, wantErr: ErrTooLarge},
+		{name: "accepts a gzip payload inflating exactly to the limit", data: gz, limit: inflated},
+		{name: "ignores the byte limit for raw protobuf", data: raw, limit: inflated - 1},
+		{name: "treats zero as unlimited", data: gz, limit: 0},
+		{name: "treats a negative limit as unlimited", data: gz, limit: -1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Decode(tt.data, tt.limit)
+
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+			if tt.wantErr == nil && !proto.Equal(got, b) {
+				t.Error("round trip mismatch")
+			}
+		})
 	}
 }
 
@@ -99,7 +138,7 @@ func TestUnknownFieldsSurvive(t *testing.T) {
 	var raw []byte
 	raw = protowire.AppendTag(raw, 2, protowire.BytesType)
 	raw = protowire.AppendString(raw, "/m/1")
-	raw = protowire.AppendTag(raw, 9000, protowire.BytesType) // Suwayomi-style extra field
+	raw = protowire.AppendTag(raw, 9000, protowire.BytesType)
 	raw = protowire.AppendString(raw, "extra")
 
 	m := &pb.BackupManga{}
@@ -121,7 +160,7 @@ func loadFixture(t *testing.T) *pb.Backup {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := Decode(raw)
+	b, err := Decode(raw, NoLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +176,7 @@ func TestFixtureRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := Decode(enc)
+	again, err := Decode(enc, NoLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +185,6 @@ func TestFixtureRoundTrip(t *testing.T) {
 	}
 }
 
-// Runs only when a real backup is present locally; it must never be committed.
 func TestPrivateFixtureRoundTrip(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join("testdata", "private", "*.tachibk"))
 	if len(files) == 0 {
@@ -157,7 +195,7 @@ func TestPrivateFixtureRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		b, err := Decode(raw)
+		b, err := Decode(raw, NoLimit)
 		if err != nil {
 			t.Fatalf("%s: %v", f, err)
 		}
@@ -165,7 +203,7 @@ func TestPrivateFixtureRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		again, err := Decode(enc)
+		again, err := Decode(enc, NoLimit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -192,7 +230,7 @@ func TestScrubRemovesText(t *testing.T) {
 		BackupCategories:  []*pb.BackupCategory{{Name: "My Category", Order: 2, Uid: 11}},
 		BackupPreferences: []*pb.BackupPreference{{Key: "theme", Value: &pb.PreferenceValue{Type: "StringPreferenceValue", Value: []byte("\x0a\x05dark!")}}},
 	}
-	b.BackupManga[0].ProtoReflect().SetUnknown([]byte{0xc2, 0x3e, 0x01, 0x41}) // field 1000, bytes "A"
+	b.BackupManga[0].ProtoReflect().SetUnknown([]byte{0xc2, 0x3e, 0x01, 0x41})
 
 	s := Scrub(b)
 	enc, _ := Encode(s)
@@ -219,14 +257,13 @@ func TestScrubRemovesText(t *testing.T) {
 	}
 }
 
-// kotlinx always writes the polymorphic preference payload, even when empty; a client
-// cannot decode a preference whose payload went missing on the server.
+// kotlinx always writes the polymorphic preference payload, even when empty.
 func TestEmptyPreferencePayloadIsPreserved(t *testing.T) {
 	var value []byte
 	value = protowire.AppendTag(value, 1, protowire.BytesType)
 	value = protowire.AppendString(value, "eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue")
 	value = protowire.AppendTag(value, 2, protowire.BytesType)
-	value = protowire.AppendBytes(value, nil) // 12 00
+	value = protowire.AppendBytes(value, nil)
 
 	var pref []byte
 	pref = protowire.AppendTag(pref, 1, protowire.BytesType)
@@ -238,7 +275,7 @@ func TestEmptyPreferencePayloadIsPreserved(t *testing.T) {
 	raw = protowire.AppendTag(raw, 104, protowire.BytesType)
 	raw = protowire.AppendBytes(raw, pref)
 
-	b, err := Decode(raw)
+	b, err := Decode(raw, NoLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +304,6 @@ func TestEmptyPreferencePayloadIsPreserved(t *testing.T) {
 	}
 	check("split+render", rendered)
 
-	// scrubbing rewrites string payloads, but must keep the element present
 	if Scrub(b).BackupPreferences[0].Value.Value == nil {
 		t.Error("scrub dropped the preference payload")
 	}
@@ -304,7 +340,7 @@ func TestDecodeSplitManga(t *testing.T) {
 	}
 	split = append(split, rest...)
 
-	got, err := Decode(split)
+	got, err := Decode(split, NoLimit)
 	if err != nil {
 		t.Fatal(err)
 	}

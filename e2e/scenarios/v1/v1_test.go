@@ -186,7 +186,7 @@ func TestV1_MixedFleet(t *testing.T) {
 	if gotTag == etag || !strings.HasPrefix(gotTag, "seq=") {
 		t.Fatalf("etag after v2 write = %q, want a fresh seq= render", gotTag)
 	}
-	render, err := backup.Decode(data)
+	render, err := backup.Decode(data, backup.NoLimit)
 	if err != nil {
 		t.Fatalf("render fallback does not decode: %v", err)
 	}
@@ -312,7 +312,7 @@ func TestV1_LargeLibraryUnderTimeout(t *testing.T) {
 		if err != nil || status != http.StatusOK || !strings.HasPrefix(tag, "seq=") {
 			t.Fatalf("get after v2 write = %d %q, %v", status, tag, err)
 		}
-		if render, err := backup.Decode(data); err != nil || len(render.BackupManga) != 3601 {
+		if render, err := backup.Decode(data, backup.NoLimit); err != nil || len(render.BackupManga) != 3601 {
 			t.Fatalf("render fallback = %d manga, %v", len(render.BackupManga), err)
 		}
 	})
@@ -453,7 +453,7 @@ func TestV1_ResponsiveDuringImport(t *testing.T) {
 		if err != nil || status != http.StatusOK || !strings.HasPrefix(tag, "seq=") {
 			t.Fatalf("get after import = %d %q, %v", status, tag, err)
 		}
-		if render, err := backup.Decode(data); err != nil || len(render.BackupManga) != 3601 {
+		if render, err := backup.Decode(data, backup.NoLimit); err != nil || len(render.BackupManga) != 3601 {
 			t.Fatalf("render = %d manga, %v", len(render.BackupManga), err)
 		}
 	})
