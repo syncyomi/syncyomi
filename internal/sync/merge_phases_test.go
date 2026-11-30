@@ -649,3 +649,57 @@ func mangaUrls(t *testing.T, data []byte) []string {
 	}
 	return out
 }
+
+func TestDeleteItems_ImportsAPendingUploadOutsideTheWriteTransaction(t *testing.T) {
+	svc, _ := newTestService(t)
+	svc.scheduleImport = func(string) {}
+	var scheduled []string
+	svc.scheduleSnapshot = func(apiKey string) { scheduled = append(scheduled, apiKey) }
+	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/v1", 1, true)}})
+	if _, err := svc.PutContent(context.Background(), "key1", domain.DeviceInfo{}, "", blob); err != nil {
+		t.Fatal(err)
+	}
+	rec := recordStore(svc)
+
+	applied, err := svc.DeleteItems(context.Background(), "key1", domain.DeviceInfo{ID: "N"}, []merge.Tombstone{{Kind: merge.KindManga, Key: "1|/v1"}})
+
+	if err != nil || applied != 1 {
+		t.Fatalf("delete: applied = %d, err = %v, want the imported manga deleted", applied, err)
+	}
+	if len(rec.writes) < 2 {
+		t.Fatalf("write transactions = %d, want the import and the deletion", len(rec.writes))
+	}
+	allowed := []string{"Seq", "Exists", "Apply", "SetDeviceCursor"}
+	for _, call := range rec.writes[0] {
+		if !slices.Contains(allowed, call) {
+			t.Errorf("import transaction called %s, want only %v (calls: %v)", call, allowed, rec.writes[0])
+		}
+	}
+	for i, calls := range rec.writes {
+		if slices.Contains(calls, "RawBlob") {
+			t.Errorf("write transaction %d read the raw upload: %v", i, calls)
+		}
+	}
+	if !slices.Equal(scheduled, []string{"key1", "key1"}) {
+		t.Errorf("scheduled snapshots = %v, want one for the import and one for the deletion", scheduled)
+	}
+}
+
+func TestMerge_SchedulesNoSnapshotForAnImportThatWroteNothing(t *testing.T) {
+	svc, _ := newTestService(t)
+	svc.scheduleImport = func(string) {}
+	same := &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}}
+	first := sync2(t, svc, "A", 0, true, same)
+	blob, _ := backup.Encode(same)
+	if _, err := svc.PutContent(context.Background(), "key1", domain.DeviceInfo{}, "", blob); err != nil {
+		t.Fatal(err)
+	}
+	var scheduled []string
+	svc.scheduleSnapshot = func(apiKey string) { scheduled = append(scheduled, apiKey) }
+
+	sync2(t, svc, "A", first.Cursor, false, &pb.Backup{})
+
+	if len(scheduled) != 0 {
+		t.Errorf("scheduled snapshots = %v, want none: nothing changed in the store", scheduled)
+	}
+}

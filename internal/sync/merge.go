@@ -107,15 +107,17 @@ func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx contex
 	}
 	defer unlock()
 
+	importMoved, err := s.settleLegacy(ctx, apiKey)
+	if importMoved {
+		s.scheduleSnapshot(apiKey)
+	}
+	if err != nil {
+		return err
+	}
+
 	var seqBefore, seqAfter int64
 	err = s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
 		seqBefore = tx.Seq()
-		if err := s.promoteLegacy(ctx, tx); err != nil {
-			return err
-		}
-		if _, err := s.importPending(ctx, tx); err != nil {
-			return err
-		}
 		if err := fn(ctx, tx); err != nil {
 			return err
 		}
@@ -140,8 +142,8 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, 
 	}
 	defer unlock()
 
-	settled, err := s.settleLegacy(ctx, req.APIKey)
-	if settled.seqMoved {
+	importMoved, err := s.settleLegacy(ctx, req.APIKey)
+	if importMoved {
 		s.scheduleSnapshot(req.APIKey)
 	}
 	if err != nil {
@@ -161,27 +163,20 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, 
 	return s.respondMerge(ctx, req, prepared.seq, applied)
 }
 
-type legacySettlement struct {
-	seqMoved bool
-}
-
 type legacyState struct {
 	promotable bool
 	pending    bool
 }
 
-func (s *service) settleLegacy(ctx context.Context, apiKey string) (legacySettlement, error) {
-	var (
-		settlement legacySettlement
-		state      legacyState
-	)
-	err := s.store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
+func (s *service) settleLegacy(ctx context.Context, apiKey string) (seqMoved bool, err error) {
+	var state legacyState
+	err = s.store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
 		var err error
 		state, err = s.legacyStateOf(ctx, tx)
 		return err
 	})
 	if err != nil || !state.promotable && !state.pending {
-		return settlement, err
+		return false, err
 	}
 
 	if state.promotable {
@@ -189,11 +184,11 @@ func (s *service) settleLegacy(ctx context.Context, apiKey string) (legacySettle
 			return s.promoteLegacy(ctx, tx)
 		})
 		if err != nil {
-			return settlement, err
+			return false, err
 		}
 	}
-	settlement.seqMoved, err = s.importPendingLocked(ctx, apiKey)
-	return settlement, err
+	_, seqMoved, err = s.importPendingLocked(ctx, apiKey)
+	return seqMoved, err
 }
 
 func (s *service) legacyStateOf(ctx context.Context, tx domain.SyncStoreReader) (legacyState, error) {
