@@ -17,7 +17,7 @@ See [sync-protocol-v2.md](sync-protocol-v2.md) for the protocol.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /sync/v2/capabilities` | `200 {"version":2,"merge":…,"deletions":…,"snapshot":…,"features":["parts"],"fullSync":{"parts":n}}`; `n` is the suggested part count for the key (stored chapters / 10000, rounded up); old servers answer `404`, servers without parts omit `features` and `fullSync` |
+| `GET /sync/v2/capabilities` | `200 {"version":2,"merge":…,"deletions":…,"snapshot":…,"features":["parts"],"fullSync":{"parts":n}}`; `n` is the suggested part count for the key (stored chapters of the key, tombstones included, / 10000, rounded up); old servers answer `404`, servers without parts omit `features` and `fullSync` |
 | `POST /sync/v2/merge` | merge the uploaded backup, receive what the client lacks (`X-Device-ID` required; `X-Sync-Cursor`, `X-Sync-Full`, `X-Sync-Part`, `X-Sync-Deleted-Categories`; responds with `X-Sync-Cursor`, `X-Sync-Changed`, `X-Sync-Full-Requested`, and `X-Sync-Part` when it answered in part mode) |
 | `POST /sync/v2/deletions` | tombstone deletions of any of the ten item kinds (`{"items":[{"kind":…,"key":…,"at":…}]}` plus the legacy `deletedChapters`/`deletedCategories` shapes); responds `{"acknowledged":n,"applied":m}`. Idempotent; an entry the server cannot apply (unknown kind, empty or oversized key, or one a newer stored copy supersedes) is acknowledged but not applied |
 | `GET /sync/v2/snapshot` | the whole merged library; `304` when `X-Sync-Cursor` is current |

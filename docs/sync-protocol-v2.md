@@ -247,7 +247,7 @@ merge, as for any merge. `X-Sync-Full-Requested` keeps its meaning. The response
 ### Choosing the count
 
 `GET /api/sync/v2/capabilities` carries `"features": ["parts"]` and `"fullSync": {"parts": n}`,
-where `n` is ceil(stored chapters of the key / 10000), at least 1 and at most 1024, and 1 when the
+where `n` is ceil(stored chapters of the key, tombstones included, / 10000), at least 1 and at most 1024, and 1 when the
 key holds nothing. A client may use another count within 1 to 1024.
 
 ### Compatibility
