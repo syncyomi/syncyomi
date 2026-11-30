@@ -284,3 +284,27 @@ func TestMerge_FirstSyncOnPendingV1UploadImportsAndAsksForFull(t *testing.T) {
 		t.Errorf("after the merge: pending=%v exists=%v", pending, exists)
 	}
 }
+
+func TestMerge_ImportsAPendingUploadOutsideTheWriteTransaction(t *testing.T) {
+	svc, _ := newTestService(t)
+	svc.scheduleImport = func(string) {}
+	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/v1", 1, true, chapterOf("/c1", 1, true))}})
+	if _, err := svc.PutContent(context.Background(), "key1", domain.DeviceInfo{}, "", blob); err != nil {
+		t.Fatal(err)
+	}
+	rec := recordStore(svc)
+
+	sync2(t, svc, "N", 0, false, &pb.Backup{})
+
+	if len(rec.writes) < 2 {
+		t.Fatalf("write transactions = %d, want the import and the merge", len(rec.writes))
+	}
+	allowed := []string{"Seq", "Exists", "Apply", "SetDeviceCursor"}
+	for i, calls := range rec.writes {
+		for _, call := range calls {
+			if !slices.Contains(allowed, call) {
+				t.Errorf("write transaction %d called %s, want only %v (calls: %v)", i, call, allowed, calls)
+			}
+		}
+	}
+}

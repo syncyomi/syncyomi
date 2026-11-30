@@ -157,8 +157,12 @@ func (s *service) ImportPending(ctx context.Context, apiKey string) (bool, error
 	}
 	defer unlock()
 
+	return s.importPendingLocked(ctx, apiKey)
+}
+
+func (s *service) importPendingLocked(ctx context.Context, apiKey string) (bool, error) {
 	var prepared *preparedImport
-	err = s.store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
+	err := s.store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
 		var err error
 		prepared, err = s.prepareImport(ctx, tx)
 		return err

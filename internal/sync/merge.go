@@ -151,47 +151,49 @@ type legacySettlement struct {
 	seqMoved            bool
 }
 
+type legacyState struct {
+	promotable bool
+	pending    bool
+}
+
 func (s *service) settleLegacy(ctx context.Context, apiKey string) (legacySettlement, error) {
 	var (
 		settlement legacySettlement
-		needed     bool
+		state      legacyState
 	)
 	err := s.store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
 		settlement.existedBeforeImport = tx.Exists()
 		var err error
-		needed, err = s.hasLegacyState(ctx, tx)
+		state, err = s.legacyStateOf(ctx, tx)
 		return err
 	})
-	if err != nil || !needed {
+	if err != nil || !state.promotable && !state.pending {
 		return settlement, err
 	}
 
-	err = s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
-		seqBefore := tx.Seq()
-		if err := s.promoteLegacy(ctx, tx); err != nil {
-			return err
+	if state.promotable {
+		err = s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
+			return s.promoteLegacy(ctx, tx)
+		})
+		if err != nil {
+			return settlement, err
 		}
-		settlement.existedBeforeImport = tx.Exists()
-		var err error
-		if settlement.importedLegacy, err = s.importPending(ctx, tx); err != nil {
-			return err
-		}
-		settlement.seqMoved = tx.Seq() != seqBefore
-		return nil
-	})
+	}
+	settlement.importedLegacy, err = s.importPendingLocked(ctx, apiKey)
+	settlement.seqMoved = settlement.importedLegacy
 	return settlement, err
 }
 
-func (s *service) hasLegacyState(ctx context.Context, tx domain.SyncStoreReader) (bool, error) {
+func (s *service) legacyStateOf(ctx context.Context, tx domain.SyncStoreReader) (legacyState, error) {
 	raw, err := tx.RawBlob(ctx)
 	if err != nil {
-		return false, err
-	}
-	if raw != nil && raw.Pending {
-		return true, nil
+		return legacyState{}, err
 	}
 	rc, err := promotablePayload(ctx, tx, raw)
-	return rc != nil, err
+	if err != nil {
+		return legacyState{}, err
+	}
+	return legacyState{promotable: rc != nil, pending: raw != nil && raw.Pending}, nil
 }
 
 func promotablePayload(ctx context.Context, tx domain.SyncStoreReader, raw *domain.RawBlob) (*domain.RenderCache, error) {
