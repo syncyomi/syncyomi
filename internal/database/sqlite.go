@@ -3,9 +3,17 @@ package database
 import (
 	"database/sql"
 	"fmt"
+	"time"
+
 	"github.com/SyncYomi/SyncYomi/pkg/errors"
 	_ "modernc.org/sqlite"
 )
+
+const sqliteBusyTimeout = 30 * time.Second
+
+func sqliteDSN(base string) string {
+	return fmt.Sprintf("%s?_pragma=busy_timeout%%3d%d&_txlock=immediate", base, sqliteBusyTimeout.Milliseconds())
+}
 
 func (db *DB) openSQLite() error {
 	if db.DSN == "" {
@@ -16,7 +24,7 @@ func (db *DB) openSQLite() error {
 
 	// _txlock=immediate takes the write lock at BEGIN so concurrent merges queue instead of
 	// failing with SQLITE_BUSY after having read.
-	if db.handler, err = sql.Open("sqlite", db.DSN+"?_pragma=busy_timeout%3d5000&_txlock=immediate"); err != nil {
+	if db.handler, err = sql.Open("sqlite", sqliteDSN(db.DSN)); err != nil {
 		db.log.Fatal().Err(err).Msg("could not open db connection")
 		return err
 	}
