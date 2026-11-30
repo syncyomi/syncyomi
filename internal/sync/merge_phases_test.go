@@ -594,3 +594,58 @@ func TestKeyLocks_TakeAFreeLockEvenWhenTheContextIsDone(t *testing.T) {
 		unlock()
 	}
 }
+
+func TestMerge_ImportFollowsAnUploadStoredAfterItWasPrepared(t *testing.T) {
+	svc, _ := newTestService(t)
+	svc.scheduleImport = func(string) {}
+	ctx := context.Background()
+	first, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/first", 1, true)}})
+	second, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/second", 1, true)}})
+	if _, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", first); err != nil {
+		t.Fatal(err)
+	}
+	plain := svc.store
+	rec := recordStore(svc)
+	fired := false
+	rec.afterRead = func(calls []string) {
+		if fired || !slices.Contains(calls, "Categories") {
+			return
+		}
+		fired = true
+		err := plain.Tx(ctx, "key1", func(tx domain.SyncStoreTx) error {
+			return tx.SetRawBlob(ctx, second, "uuid=second", tx.Seq(), true)
+		})
+		if err != nil {
+			t.Error(err)
+		}
+	}
+
+	sync2(t, svc, "N", 0, false, &pb.Backup{})
+
+	if !fired {
+		t.Fatal("the import never prepared against a read transaction")
+	}
+	if pending, _, _ := rawState(t, svc); pending {
+		t.Error("the replaced upload is still pending")
+	}
+	snap, err := svc.Snapshot(ctx, "key1", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mangaUrls(t, snap.Data); !slices.Contains(got, "/second") {
+		t.Errorf("stored manga = %v, want the second upload's /second", got)
+	}
+}
+
+func mangaUrls(t *testing.T, data []byte) []string {
+	t.Helper()
+	b, err := backup.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, m := range b.BackupManga {
+		out = append(out, m.Url)
+	}
+	return out
+}

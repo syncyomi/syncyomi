@@ -773,6 +773,33 @@ func TestSyncStore_RenderCacheAndHistory(t *testing.T) {
 	}
 }
 
+func TestSyncStore_RawETag(t *testing.T) {
+	store, _ := newTestStore(t)
+	ctx := context.Background()
+
+	err := store.Tx(ctx, "key1", func(tx domain.SyncStoreTx) error {
+		if etag, err := tx.RawETag(ctx); err != nil || etag != "" {
+			t.Errorf("etag without a raw blob = %q, %v", etag, err)
+		}
+		if err := tx.SetRawBlob(ctx, []byte("client bytes"), "uuid=a", 2, true); err != nil {
+			return err
+		}
+		if etag, err := tx.RawETag(ctx); err != nil || etag != "uuid=a" {
+			t.Errorf("etag after a raw write = %q, %v", etag, err)
+		}
+		if err := tx.SetRenderCache(ctx, []byte("rendered"), "seq=3", 3); err != nil {
+			return err
+		}
+		if etag, err := tx.RawETag(ctx); err != nil || etag != "uuid=a" {
+			t.Errorf("etag after a render = %q, %v", etag, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSyncStore_RawBlob(t *testing.T) {
 	store, db := newTestStore(t)
 	ctx := context.Background()

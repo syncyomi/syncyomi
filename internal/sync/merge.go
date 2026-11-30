@@ -567,6 +567,7 @@ func (s *service) importPending(ctx context.Context, tx domain.SyncStoreTx) (boo
 
 type preparedImport struct {
 	seq         int64
+	rawETag     string
 	start       time.Time
 	backup      *pb.Backup
 	items       []*merge.Item
@@ -580,7 +581,7 @@ func (s *service) prepareImport(ctx context.Context, tx domain.SyncStoreReader) 
 		return nil, err
 	}
 
-	p := &preparedImport{seq: tx.Seq(), start: time.Now()}
+	p := &preparedImport{seq: tx.Seq(), rawETag: raw.ETag, start: time.Now()}
 	p.backup, err = backup.Decode(raw.Data)
 	if err == nil {
 		p.items, err = splitBackup(p.backup)

@@ -173,8 +173,11 @@ func (s *service) importPendingLocked(ctx context.Context, apiKey string) (bool,
 
 	var imported bool
 	err = s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
-		var err error
-		if tx.Seq() != prepared.seq {
+		rawETag, err := tx.RawETag(ctx)
+		if err != nil {
+			return err
+		}
+		if tx.Seq() != prepared.seq || rawETag != prepared.rawETag {
 			imported, err = s.importPending(ctx, tx)
 			return err
 		}

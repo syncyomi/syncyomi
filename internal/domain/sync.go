@@ -110,6 +110,7 @@ type SyncStoreReader interface {
 	Seq() int64
 	Exists() bool
 	RawBlob(ctx context.Context) (*RawBlob, error)
+	RawETag(ctx context.Context) (string, error)
 	RenderCache(ctx context.Context) (*RenderCache, error)
 	GetItems(ctx context.Context, kind merge.Kind, keys []string) (map[string]*merge.Item, error)
 	Categories(ctx context.Context) ([]*merge.Item, error)
