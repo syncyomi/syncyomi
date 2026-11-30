@@ -30,7 +30,7 @@ func (e *Emulator) LastRestoreCompleteNotification(ctx context.Context) (int64, 
 }
 
 func (e *Emulator) notificationDump(ctx context.Context) (string, error) {
-	return e.AdbShellStdin(ctx, "", "dumpsys notification --noredact")
+	return e.adbRepeatable(ctx, nil, "shell", "dumpsys notification --noredact")
 }
 
 func splitNotificationRecords(dump string) []string {

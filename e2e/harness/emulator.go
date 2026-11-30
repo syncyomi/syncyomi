@@ -1,7 +1,9 @@
 package harness
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -102,26 +104,54 @@ func adbCommand(ctx context.Context, serial string, args ...string) *exec.Cmd {
 }
 
 func (e *Emulator) Adb(ctx context.Context, args ...string) (string, error) {
-	out, err := e.adbOnce(ctx, args...)
-	if err != nil && e.isTransportError(out) {
+	return e.adbRetrying(ctx, e.neverReachedDevice, nil, args...)
+}
+
+func (e *Emulator) adbRepeatable(ctx context.Context, input []byte, args ...string) (string, error) {
+	return e.adbRetrying(ctx, e.lostTransport, input, args...)
+}
+
+func (e *Emulator) adbRetrying(ctx context.Context, retryable func(out string, err error) bool, input []byte, args ...string) (string, error) {
+	out, err := e.adbRun(ctx, input, args...)
+	if err != nil && retryable(out, err) {
 		if werr := e.WaitForDevice(ctx); werr == nil {
-			out, err = e.adbOnce(ctx, args...)
+			out, err = e.adbRun(ctx, input, args...)
 		}
 	}
 	return out, err
 }
 
 func (e *Emulator) adbOnce(ctx context.Context, args ...string) (string, error) {
-	out, err := adbCommand(ctx, e.Serial, args...).CombinedOutput()
+	return e.adbRun(ctx, nil, args...)
+}
+
+func (e *Emulator) adbRun(ctx context.Context, input []byte, args ...string) (string, error) {
+	cmd := adbCommand(ctx, e.Serial, args...)
+	if input != nil {
+		cmd.Stdin = bytes.NewReader(input)
+	}
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("adb %s: %w: %s", strings.Join(args, " "), err, out)
 	}
 	return string(out), nil
 }
 
-func (e *Emulator) isTransportError(out string) bool {
+func (e *Emulator) neverReachedDevice(out string, _ error) bool {
 	return strings.Contains(out, "device offline") ||
+		strings.Contains(out, "error: closed") ||
 		strings.Contains(out, fmt.Sprintf("device '%s' not found", e.Serial))
+}
+
+// adbDisconnectedMidCommand is the exit code adb returns, with no message, when the connection drops after the command started.
+const adbDisconnectedMidCommand = 255
+
+func (e *Emulator) lostTransport(out string, err error) bool {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == adbDisconnectedMidCommand {
+		return true
+	}
+	return e.neverReachedDevice(out, err)
 }
 
 const deviceReadyTimeout = 30 * time.Second
