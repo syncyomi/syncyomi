@@ -140,6 +140,9 @@ func (s *Suwayomi) waitReady(ctx context.Context) error {
 		if err := s.GraphQL(ctx, `{ aboutServer { version } }`, nil, &out); err == nil && out.Data.AboutServer.Version != "" {
 			return nil
 		}
+		if cause, crashed := s.startupCrash(); crashed {
+			return fmt.Errorf("suwayomi crashed during startup: %s (log: %s)", cause, s.LogPath)
+		}
 		time.Sleep(time.Second)
 	}
 	return fmt.Errorf("suwayomi not ready (log: %s)", s.LogPath)
@@ -571,4 +574,24 @@ func (s *Suwayomi) Stop() {
 	if s.logFile != nil {
 		s.logFile.Close()
 	}
+}
+
+const suwayomiUnhandledStartupException = "ServerSetup -- unhandled exception"
+
+func suwayomiStartupCrash(log string) (cause string, crashed bool) {
+	_, afterMarker, crashed := strings.Cut(log, suwayomiUnhandledStartupException)
+	if !crashed {
+		return "", false
+	}
+	_, exception, _ := strings.Cut(afterMarker, "\n")
+	cause, _, _ = strings.Cut(exception, "\n")
+	return strings.TrimSpace(cause), true
+}
+
+func (s *Suwayomi) startupCrash() (cause string, crashed bool) {
+	log, err := os.ReadFile(s.LogPath)
+	if err != nil {
+		return "", false
+	}
+	return suwayomiStartupCrash(string(log))
 }
