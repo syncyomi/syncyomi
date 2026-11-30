@@ -159,6 +159,10 @@ type SyncStoreReader interface {
 	Categories(ctx context.Context) ([]*merge.Item, error)
 	CountOfKind(ctx context.Context, kind merge.Kind) (int, error)
 	ItemsOfKind(ctx context.Context, kind merge.Kind) ([]*merge.Item, error)
+	AllItems(ctx context.Context) ([]*merge.Item, error)
+	ItemsSince(ctx context.Context, seq int64) ([]*merge.Item, error)
+	ItemsByKeys(ctx context.Context, keys map[merge.Kind][]string) ([]*merge.Item, error)
+	ChildrenOf(ctx context.Context, mangaKeys []string) ([]*merge.Item, error)
 }
 
 type SyncStore interface {
