@@ -78,13 +78,30 @@ func (k *keyLocks) lock(ctx context.Context, key string) (func(), error) {
 	select {
 	case ch <- struct{}{}:
 		return func() { <-ch }, nil
+	default:
+	}
+	select {
+	case ch <- struct{}{}:
+		return func() { <-ch }, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
 }
 
+func (k *keyLocks) lockForWrite(ctx context.Context, key string) (context.Context, func(), error) {
+	unlock, err := k.lock(ctx, key)
+	if err != nil {
+		return nil, nil, err
+	}
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), backgroundTimeout)
+	return writeCtx, func() {
+		cancel()
+		unlock()
+	}, nil
+}
+
 func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx context.Context, tx domain.SyncStoreTx) error) error {
-	unlock, err := s.locks.lock(ctx, apiKey)
+	ctx, unlock, err := s.locks.lockForWrite(ctx, apiKey)
 	if err != nil {
 		return err
 	}
@@ -117,7 +134,7 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, 
 		return nil, err
 	}
 
-	unlock, err := s.locks.lock(ctx, req.APIKey)
+	ctx, unlock, err := s.locks.lockForWrite(ctx, req.APIKey)
 	if err != nil {
 		return nil, err
 	}
@@ -443,7 +460,7 @@ func (s *service) PutContent(ctx context.Context, apiKey string, dev domain.Devi
 }
 
 func (s *service) storeRaw(ctx context.Context, apiKey string, dev domain.DeviceInfo, ifMatch string, data []byte) (string, error) {
-	unlock, err := s.locks.lock(ctx, apiKey)
+	ctx, unlock, err := s.locks.lockForWrite(ctx, apiKey)
 	if err != nil {
 		return "", err
 	}

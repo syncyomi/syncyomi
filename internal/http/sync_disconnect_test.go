@@ -3,9 +3,9 @@ package http
 import (
 	"bytes"
 	"context"
-	"io"
 	"net/http"
 	"net/http/httptest"
+	gosync "sync"
 	"testing"
 
 	"github.com/SyncYomi/SyncYomi/internal/backup"
@@ -21,20 +21,39 @@ import (
 
 type silentNotifier struct{ notification.Service }
 
-type cancelOnEOF struct {
-	io.Reader
+type cancelingStore struct {
+	domain.SyncStore
+	mu     gosync.Mutex
 	cancel context.CancelFunc
 }
 
-func (c cancelOnEOF) Read(p []byte) (int, error) {
-	n, err := c.Reader.Read(p)
-	if err == io.EOF {
-		c.cancel()
-	}
-	return n, err
+func (c *cancelingStore) armWith(cancel context.CancelFunc) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.cancel = cancel
 }
 
-func newRealSyncRouter(t *testing.T) (*chi.Mux, sync.Service) {
+func (c *cancelingStore) fire() {
+	c.mu.Lock()
+	cancel := c.cancel
+	c.cancel = nil
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (c *cancelingStore) Tx(ctx context.Context, apiKey string, fn func(tx domain.SyncStoreTx) error) error {
+	c.fire()
+	return c.SyncStore.Tx(ctx, apiKey, fn)
+}
+
+func (c *cancelingStore) ReadTx(ctx context.Context, apiKey string, fn func(tx domain.SyncStoreReader) error) error {
+	c.fire()
+	return c.SyncStore.ReadTx(ctx, apiKey, fn)
+}
+
+func newRealSyncRouter(t *testing.T) (*chi.Mux, sync.Service, *cancelingStore) {
 	t.Helper()
 	log := logger.Mock()
 	db, err := database.NewDB(&domain.Config{DatabaseType: "sqlite", ConfigPath: t.TempDir()}, log)
@@ -49,21 +68,23 @@ func newRealSyncRouter(t *testing.T) (*chi.Mux, sync.Service) {
 	if err := apiRepo.Store(context.Background(), &domain.APIKey{Name: "t", Key: "key1", Scopes: []string{}}); err != nil {
 		t.Fatal(err)
 	}
-	svc := sync.NewService(log, database.NewSyncRepo(log, db, 3), database.NewSyncStore(log, db, 3), silentNotifier{}, apiRepo)
+	store := &cancelingStore{SyncStore: database.NewSyncStore(log, db, 3)}
+	svc := sync.NewService(log, database.NewSyncRepo(log, db, 3), store, silentNotifier{}, apiRepo)
 	t.Cleanup(svc.Flush)
 
 	r := chi.NewRouter()
 	r.Route("/", func(r chi.Router) {
 		newSyncHandler(encoder{}, zerolog.Nop(), svc, 0).Routes(r)
 	})
-	return r, svc
+	return r, svc, store
 }
 
-func disconnectingRequest(t *testing.T, method, target string, body []byte) *http.Request {
+func disconnectingRequest(t *testing.T, store *cancelingStore, method, target string, body []byte) *http.Request {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	req := httptest.NewRequestWithContext(ctx, method, target, cancelOnEOF{Reader: bytes.NewReader(body), cancel: cancel})
+	store.armWith(cancel)
+	req := httptest.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
 	req.Header.Set("X-API-Token", "key1")
 	req.Header.Set("X-Device-ID", "phone")
 	return req
@@ -83,8 +104,8 @@ func mangaUrls(t *testing.T, data []byte) []string {
 }
 
 func TestMerge_CommitsAfterTheClientDisconnects(t *testing.T) {
-	router, svc := newRealSyncRouter(t)
-	req := disconnectingRequest(t, http.MethodPost, "/v2/merge", encodedBackup(t, "/m"))
+	router, svc, store := newRealSyncRouter(t)
+	req := disconnectingRequest(t, store, http.MethodPost, "/v2/merge", encodedBackup(t, "/m"))
 	req.Header.Set("X-Sync-Full", "true")
 
 	router.ServeHTTP(httptest.NewRecorder(), req)
@@ -99,13 +120,13 @@ func TestMerge_CommitsAfterTheClientDisconnects(t *testing.T) {
 }
 
 func TestDeletions_CommitAfterTheClientDisconnects(t *testing.T) {
-	router, svc := newRealSyncRouter(t)
+	router, svc, store := newRealSyncRouter(t)
 	if _, err := svc.Merge(context.Background(), sync.MergeRequest{
 		APIKey: "key1", Device: domain.DeviceInfo{ID: "other"}, Full: true, Backup: mustDecode(t, encodedBackup(t, "/m")),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	req := disconnectingRequest(t, http.MethodPost, "/v2/deletions", []byte(`{"items":[{"kind":"manga","key":"1|/m"}]}`))
+	req := disconnectingRequest(t, store, http.MethodPost, "/v2/deletions", []byte(`{"items":[{"kind":"manga","key":"1|/m"}]}`))
 
 	router.ServeHTTP(httptest.NewRecorder(), req)
 
@@ -119,9 +140,9 @@ func TestDeletions_CommitAfterTheClientDisconnects(t *testing.T) {
 }
 
 func TestPutContent_StoresAfterTheClientDisconnects(t *testing.T) {
-	router, svc := newRealSyncRouter(t)
+	router, svc, store := newRealSyncRouter(t)
 	blob := encodedBackup(t, "/m")
-	req := disconnectingRequest(t, http.MethodPut, "/content", blob)
+	req := disconnectingRequest(t, store, http.MethodPut, "/content", blob)
 
 	router.ServeHTTP(httptest.NewRecorder(), req)
 

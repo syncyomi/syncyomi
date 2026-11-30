@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -22,9 +23,21 @@ type recordingStore struct {
 	reads     [][]string
 	afterRead func(calls []string)
 	failRead  func(writesDone int) error
+
+	firstCall   gosync.Once
+	onFirstCall func()
+}
+
+func (r *recordingStore) enter() {
+	r.firstCall.Do(func() {
+		if r.onFirstCall != nil {
+			r.onFirstCall()
+		}
+	})
 }
 
 func (r *recordingStore) Tx(ctx context.Context, apiKey string, fn func(tx domain.SyncStoreTx) error) error {
+	r.enter()
 	calls := &callLog{}
 	err := r.SyncStore.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
 		return fn(&recordingTx{SyncStoreTx: tx, log: calls})
@@ -36,6 +49,7 @@ func (r *recordingStore) Tx(ctx context.Context, apiKey string, fn func(tx domai
 }
 
 func (r *recordingStore) ReadTx(ctx context.Context, apiKey string, fn func(tx domain.SyncStoreReader) error) error {
+	r.enter()
 	r.mu.Lock()
 	failRead, writesDone := r.failRead, len(r.writes)
 	r.mu.Unlock()
@@ -468,5 +482,115 @@ func TestMerge_RetryOfAFirstSyncOnAPendingUploadStillAsksForFull(t *testing.T) {
 	}
 	if urls(retry.Backup)["/v1"] == nil {
 		t.Errorf("retry lacks the imported upload: %v", retry.Backup.BackupManga)
+	}
+}
+
+func cancelOnceTheLockIsHeld(svc *service) context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	recordStore(svc).onFirstCall = cancel
+	return ctx
+}
+
+func TestMerge_CommitsWhenTheCallerCancelsAfterTheLockIsHeld(t *testing.T) {
+	svc, _ := newTestService(t)
+	ctx := cancelOnceTheLockIsHeld(svc)
+
+	_, err := svc.Merge(ctx, MergeRequest{
+		APIKey: "key1", Device: domain.DeviceInfo{ID: "A"}, Full: true,
+		Backup: &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}},
+	})
+
+	if err != nil {
+		t.Fatalf("merge: %v", err)
+	}
+	if state := readRenderedState(t, svc); state.seq != 1 {
+		t.Errorf("seq = %d, want the merge committed", state.seq)
+	}
+}
+
+func TestDeleteItems_CommitsWhenTheCallerCancelsAfterTheLockIsHeld(t *testing.T) {
+	svc, _ := newTestService(t)
+	sync2(t, svc, "A", 0, true, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}})
+	ctx := cancelOnceTheLockIsHeld(svc)
+
+	applied, err := svc.DeleteItems(ctx, "key1", domain.DeviceInfo{ID: "B"}, []merge.Tombstone{{Kind: merge.KindManga, Key: "1|/m"}})
+
+	if err != nil || applied != 1 {
+		t.Fatalf("delete: applied = %d, err = %v", applied, err)
+	}
+}
+
+func TestPutContent_StoresWhenTheCallerCancelsAfterTheLockIsHeld(t *testing.T) {
+	svc, _ := newTestService(t)
+	svc.scheduleImport = func(string) {}
+	ctx := cancelOnceTheLockIsHeld(svc)
+	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}})
+
+	if _, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", blob); err != nil {
+		t.Fatalf("put: %v", err)
+	}
+
+	snap, err := svc.GetContent(context.Background(), "key1")
+	if err != nil || !bytes.Equal(snap.Data, blob) {
+		t.Errorf("stored content = %v, err = %v, want the uploaded blob", snap, err)
+	}
+}
+
+func TestWrites_GiveUpWhenTheClientLeavesWhileQueuedForTheKeyLock(t *testing.T) {
+	writes := map[string]func(ctx context.Context, svc *service) error{
+		"merge": func(ctx context.Context, svc *service) error {
+			_, err := svc.Merge(ctx, MergeRequest{APIKey: "key1", Device: domain.DeviceInfo{ID: "A"}, Full: true,
+				Backup: &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}}})
+			return err
+		},
+		"deletions": func(ctx context.Context, svc *service) error {
+			_, err := svc.DeleteItems(ctx, "key1", domain.DeviceInfo{ID: "A"}, []merge.Tombstone{{Kind: merge.KindManga, Key: "1|/m"}})
+			return err
+		},
+		"put": func(ctx context.Context, svc *service) error {
+			_, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", []byte("blob"))
+			return err
+		},
+	}
+	for name, write := range writes {
+		t.Run(name, func(t *testing.T) {
+			svc, _ := newTestService(t)
+			svc.scheduleImport = func(string) {}
+			release, err := svc.locks.lock(context.Background(), "key1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan error, 1)
+			go func() { done <- write(ctx, svc) }()
+
+			cancel()
+			err = <-done
+			release()
+
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("queued write err = %v, want context.Canceled", err)
+			}
+			if pending, _, exists := rawState(t, svc); pending || exists {
+				t.Errorf("a write landed after the client left: pending=%v exists=%v", pending, exists)
+			}
+			if got := readRenderedState(t, svc).seq; got != 0 {
+				t.Errorf("seq = %d, want 0", got)
+			}
+		})
+	}
+}
+
+func TestKeyLocks_TakeAFreeLockEvenWhenTheContextIsDone(t *testing.T) {
+	var locks keyLocks
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	for i := 0; i < 50; i++ {
+		unlock, err := locks.lock(ctx, "key1")
+		if err != nil {
+			t.Fatalf("attempt %d: free lock refused with a done context: %v", i, err)
+		}
+		unlock()
 	}
 }
