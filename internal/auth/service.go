@@ -23,6 +23,7 @@ var (
 	ErrPasswordTooLong    = errors.New("password is too long")
 	ErrNoUser             = errors.New("no user exists")
 	ErrBusy               = errors.New("too many password checks in progress")
+	ErrEmptyCredentials   = errors.New("empty credentials supplied")
 )
 
 const (
@@ -411,7 +412,7 @@ func (s *service) rejectUnknownUser(ctx context.Context, password string) error 
 
 func (s *service) CreateUser(ctx context.Context, username, password string) error {
 	if username == "" || password == "" {
-		return errors.New("empty credentials supplied")
+		return ErrEmptyCredentials
 	}
 
 	if err := validateNewPassword(password); err != nil {
@@ -424,7 +425,7 @@ func (s *service) CreateUser(ctx context.Context, username, password string) err
 	}
 
 	if userCount > 0 {
-		return errors.New("only 1 user account is supported at the moment")
+		return domain.ErrUserExists
 	}
 
 	next, err := s.preparePassword(ctx, password)
@@ -438,8 +439,10 @@ func (s *service) CreateUser(ctx context.Context, username, password string) err
 		Stamp:    next.stamp,
 	}
 	if err := s.userSvc.CreateUser(context.Background(), newUser); err != nil {
-		s.log.Error().Err(err).Msgf("could not create user: %v", username)
-		return errors.New("failed to create new user")
+		if errors.Is(err, domain.ErrUserExists) {
+			return domain.ErrUserExists
+		}
+		return errors.Wrap(err, "create user")
 	}
 
 	return nil
