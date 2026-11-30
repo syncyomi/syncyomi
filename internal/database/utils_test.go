@@ -1,6 +1,8 @@
 package database
 
 import (
+	"context"
+	"database/sql"
 	"testing"
 )
 
@@ -14,6 +16,44 @@ func TestSQLiteWritersQueueForThirtySeconds(t *testing.T) {
 
 	if want := int64(30_000); busyTimeoutMs != want {
 		t.Errorf("busy_timeout = %d ms, want %d ms", busyTimeoutMs, want)
+	}
+}
+
+func TestSQLiteEveryPooledConnectionGetsTheTunedPragmas(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	first, err := db.handler.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, err := db.handler.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+
+	tests := []struct {
+		pragma string
+		want   int64
+	}{
+		{pragma: "synchronous", want: 1},
+		{pragma: "cache_size", want: -65536},
+		{pragma: "temp_store", want: 2},
+		{pragma: "journal_size_limit", want: 67108864},
+	}
+	for _, tt := range tests {
+		for name, conn := range map[string]*sql.Conn{"first": first, "second": second} {
+			t.Run(tt.pragma+"/"+name, func(t *testing.T) {
+				var got int64
+				if err := conn.QueryRowContext(ctx, "PRAGMA "+tt.pragma).Scan(&got); err != nil {
+					t.Fatal(err)
+				}
+				if got != tt.want {
+					t.Errorf("PRAGMA %s = %d, want %d", tt.pragma, got, tt.want)
+				}
+			})
+		}
 	}
 }
 

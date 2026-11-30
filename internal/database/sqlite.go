@@ -3,17 +3,38 @@ package database
 import (
 	"database/sql"
 	"fmt"
+	"net/url"
 	"time"
 
 	"github.com/SyncYomi/SyncYomi/pkg/errors"
 	_ "modernc.org/sqlite"
 )
 
-const sqliteBusyTimeout = 30 * time.Second
+const (
+	sqliteBusyTimeout = 30 * time.Second
+
+	// sqliteSynchronous NORMAL under WAL can lose the last commits on power loss but never corrupts the database.
+	sqliteSynchronous = "NORMAL"
+
+	sqliteCacheSizeKiB     = 64 * 1024
+	sqliteTempStore        = "MEMORY"
+	sqliteJournalSizeLimit = 64 * 1024 * 1024
+)
 
 // sqliteDSN takes the write lock at BEGIN so concurrent writers queue instead of failing with SQLITE_BUSY after having read.
 func sqliteDSN(base string) string {
-	return fmt.Sprintf("%s?_pragma=busy_timeout%%3d%d&_txlock=immediate", base, sqliteBusyTimeout.Milliseconds())
+	query := url.Values{}
+	for _, pragma := range []string{
+		fmt.Sprintf("busy_timeout=%d", sqliteBusyTimeout.Milliseconds()),
+		"synchronous=" + sqliteSynchronous,
+		fmt.Sprintf("cache_size=-%d", sqliteCacheSizeKiB),
+		"temp_store=" + sqliteTempStore,
+		fmt.Sprintf("journal_size_limit=%d", sqliteJournalSizeLimit),
+	} {
+		query.Add("_pragma", pragma)
+	}
+	query.Set("_txlock", "immediate")
+	return base + "?" + query.Encode()
 }
 
 func (db *DB) openSQLite() error {
