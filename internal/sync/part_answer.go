@@ -111,14 +111,14 @@ func carriesMoreThanCategories(want itemSet) bool {
 }
 
 func (s *service) partMembers(ctx context.Context, tx domain.SyncStoreReader, q partQuery) (map[string]*partMember, error) {
-	refs, err := tx.ItemRefsOfKind(ctx, merge.KindManga)
+	refs, err := tx.LiveItemRefsOfKind(ctx, merge.KindManga)
 	if err != nil {
 		return nil, err
 	}
 	members := map[string]*partMember{}
 	var keys []string
 	for _, ref := range refs {
-		if ref.Deleted || !q.part.Contains(ref.Key) {
+		if !q.part.Contains(ref.Key) {
 			continue
 		}
 		members[ref.Key] = &partMember{ref: ref, inBody: q.body.has(merge.KindManga, ref.Key), changedSeq: ref.Seq}

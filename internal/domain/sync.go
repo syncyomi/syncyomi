@@ -136,7 +136,7 @@ type SyncStoreReader interface {
 	Categories(ctx context.Context) ([]*merge.Item, error)
 	CountOfKind(ctx context.Context, kind merge.Kind) (int, error)
 	CountLiveOfKind(ctx context.Context, kind merge.Kind) (int, error)
-	ItemRefsOfKind(ctx context.Context, kind merge.Kind) ([]ItemRef, error)
+	LiveItemRefsOfKind(ctx context.Context, kind merge.Kind) ([]ItemRef, error)
 	ChildRefsOf(ctx context.Context, mangaKeys []string) ([]ItemRef, error)
 	ItemsOfKind(ctx context.Context, kind merge.Kind) ([]*merge.Item, error)
 	AllItems(ctx context.Context) ([]*merge.Item, error)

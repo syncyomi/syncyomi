@@ -61,14 +61,14 @@ func TestSyncStore_CountLiveOfKindSkipsTombstones(t *testing.T) {
 	}
 }
 
-func TestSyncStore_ItemRefsOfKindListsKeysWithSeqAndDeletedFlag(t *testing.T) {
+func TestSyncStore_LiveItemRefsOfKindListsOnlyLiveItems(t *testing.T) {
 	store, _ := newTestStore(t)
 	seedRefsLibrary(t, store)
 
 	var got []domain.ItemRef
 	err := store.ReadTx(context.Background(), "key1", func(tx domain.SyncStoreReader) error {
 		var err error
-		got, err = tx.ItemRefsOfKind(context.Background(), merge.KindManga)
+		got, err = tx.LiveItemRefsOfKind(context.Background(), merge.KindManga)
 		return err
 	})
 	if err != nil {
@@ -78,7 +78,6 @@ func TestSyncStore_ItemRefsOfKindListsKeysWithSeqAndDeletedFlag(t *testing.T) {
 	slices.SortFunc(got, func(a, b domain.ItemRef) int { return strings.Compare(a.Key, b.Key) })
 	want := []domain.ItemRef{
 		{Kind: merge.KindManga, Key: "1|/a", Seq: 1},
-		{Kind: merge.KindManga, Key: "1|/b", Seq: 2, Deleted: true},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("manga refs = %+v, want %+v", got, want)

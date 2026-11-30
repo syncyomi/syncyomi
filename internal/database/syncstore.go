@@ -157,8 +157,8 @@ func (t *syncStoreTx) CountLiveOfKind(ctx context.Context, kind merge.Kind) (int
 	return n, nil
 }
 
-func (t *syncStoreTx) ItemRefsOfKind(ctx context.Context, kind merge.Kind) ([]domain.ItemRef, error) {
-	return t.queryRefs(ctx, sq.Eq{"user_api_key": t.apiKey, "kind": string(kind)})
+func (t *syncStoreTx) LiveItemRefsOfKind(ctx context.Context, kind merge.Kind) ([]domain.ItemRef, error) {
+	return t.queryRefs(ctx, sq.Eq{"user_api_key": t.apiKey, "kind": string(kind), "deleted": false})
 }
 
 func (t *syncStoreTx) ChildRefsOf(ctx context.Context, mangaKeys []string) ([]domain.ItemRef, error) {

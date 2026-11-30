@@ -99,11 +99,11 @@ func (r *guardedReader) ItemsSince(ctx context.Context, seq int64) ([]*merge.Ite
 	return r.SyncStoreReader.ItemsSince(ctx, seq)
 }
 
-func (r *guardedReader) ItemRefsOfKind(ctx context.Context, kind merge.Kind) ([]domain.ItemRef, error) {
+func (r *guardedReader) LiveItemRefsOfKind(ctx context.Context, kind merge.Kind) ([]domain.ItemRef, error) {
 	if kind != merge.KindManga {
 		r.guard.violate("refs of every %s listed", kind)
 	}
-	return r.SyncStoreReader.ItemRefsOfKind(ctx, kind)
+	return r.SyncStoreReader.LiveItemRefsOfKind(ctx, kind)
 }
 
 func (r *guardedReader) ChildRefsOf(ctx context.Context, mangaKeys []string) ([]domain.ItemRef, error) {
