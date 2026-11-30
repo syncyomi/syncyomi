@@ -530,3 +530,23 @@ func TestPartMerge_LogsThePartOnARejectedPartRequest(t *testing.T) {
 		t.Errorf("entries = %v, want one merge failed carrying part %d of 4", entries, declared.Index)
 	}
 }
+
+func TestLiveChapterCount(t *testing.T) {
+	svc, _ := newTestService(t)
+	empty, err := svc.LiveChapterCount(context.Background(), "key1")
+	if err != nil || empty != 0 {
+		t.Fatalf("count on a key without data = %d, %v, want 0", empty, err)
+	}
+	lib := partLibrary()
+	syncParts(t, svc, "A", 0, 2, lib)
+	gone := backup.ChapterKey(mangaKeyOf(lib.BackupManga[0]), lib.BackupManga[0].Chapters[0].Url)
+	if _, err := svc.DeleteItems(context.Background(), "key1", domain.DeviceInfo{ID: "A"}, []merge.Tombstone{{Kind: merge.KindChapter, Key: gone}}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := svc.LiveChapterCount(context.Background(), "key1")
+
+	if want := partTestManga*partTestChapters - 1; err != nil || got != want {
+		t.Errorf("live chapters = %d, %v, want %d", got, err, want)
+	}
+}
