@@ -284,3 +284,14 @@ func CategorySorts(db *sql.DB) ([]CategorySort, error) {
 	}
 	return out, rows.Err()
 }
+
+func PendingHistoryRemoval(db *sql.DB, chapterURL string) (removedAtMs int64, queued bool, err error) {
+	err = db.QueryRow(`SELECT removed_at_ms FROM main.pending_history_deletion WHERE chapter_url = ?`, chapterURL).Scan(&removedAtMs)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("read the pending history removal of %s: %w", chapterURL, err)
+	}
+	return removedAtMs, true, nil
+}

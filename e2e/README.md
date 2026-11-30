@@ -60,9 +60,9 @@ Env vars:
   to a row it is not older than (an equal second applies, a newer row is left alone) and answers `200`
   with `applied: 0` when it declines one — a decline is still an acknowledgement, so the client clears
   its queue instead of retrying. A delta reports that action time for the tombstones it carries, or the
-  server's receipt time when the client sent none. S31 therefore gates on the queued key appearing in
-  the device's prefs (`ReadSyncPrefs`), not on the database: the client queues the tombstone after the
-  local rows are gone.
+  server's receipt time when the client sent none. S31 gates on the removal's row appearing in the
+  device's `pending_history_deletion` table, which the client writes in the same transaction as the
+  removal, and reads the action time from its `removed_at_ms` column.
 - The client's own "keep a local read that is newer than the tombstone's second" branch is **not**
   covered end to end yet: no scenario produces a tombstone older than a read the device already holds
   (the device cannot originate a history read without the reader, and the server declines a tombstone

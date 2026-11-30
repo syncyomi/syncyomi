@@ -4,10 +4,9 @@ package scenarios
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -292,97 +291,38 @@ func awaitHistoryGone(t *testing.T, ctx context.Context, e *harness.Emulator, ti
 	awaitLastReadAt(t, ctx, e, title, chapterURL, 0)
 }
 
-// historyQueuePref is the preference the client keeps its pending history tombstones in, as a `<set>`
-// of `<sourceId>|<mangaUrl>\x1f<chapterUrl>\x1f<seconds>` entries.
-const historyQueuePref = "__APP_STATE_sync_pending_deleted_history_keys"
+func pendingHistoryRemoval(e *harness.Emulator, dbPath, chapterURL string) (removedAtMs int64, queued bool, err error) {
+	db, err := harness.OpenAppDB(dbPath)
+	if err != nil {
+		return 0, false, fmt.Errorf("open %s database: %w", e.AVD, err)
+	}
+	defer db.Close()
+	return harness.PendingHistoryRemoval(db, chapterURL)
+}
 
-// awaitQueuedHistory polls the client's queued-tombstone pref and returns the action time the client
-// stamped into it. The client queues the key after the local rows are gone, on a background coroutine,
-// so polling the database would fire the sync before the tombstone exists and the server would never
-// hear about the removal.
 func awaitQueuedHistory(t *testing.T, ctx context.Context, e *harness.Emulator, chapterURL string) int64 {
 	t.Helper()
-	var (
-		queuedAt int64
-		sawKey   bool
-		lastErr  error
-	)
-	err := harness.WaitFor(ctx, 60*time.Second, func() bool {
-		xml, err := e.ReadSyncPrefs(ctx)
+	var removedAtMs int64
+	pollLiveDB(t, ctx, e, 60*time.Second, "queued history tombstone of "+chapterURL, func(dbPath string) bool {
+		at, queued, err := pendingHistoryRemoval(e, dbPath, chapterURL)
 		if err != nil {
-			lastErr = err
+			t.Logf("%s: %v", e.AVD, err)
 			return false
 		}
-		at, queued := queuedHistoryActionTime(xml, chapterURL)
-		sawKey, queuedAt = queued, at
+		removedAtMs = at
 		return queued && at > 0
 	})
-	if err == nil {
-		return queuedAt
-	}
-	if sawKey {
-		t.Fatalf("%s queued a history tombstone for %s without an action time: the client must append the removal's own second to the queued key",
-			e.AVD, chapterURL)
-	}
-	t.Fatalf("%s never queued a history tombstone for %s: %v (last prefs read: %v)", e.AVD, chapterURL, err, lastErr)
-	return 0
+	return time.UnixMilli(removedAtMs).Unix()
 }
 
-// queuedHistoryActionTime reads the action time the client appends to a queued history tombstone, whose
-// entry is `<sourceId>|<mangaUrl>\x1f<chapterUrl>\x1f<seconds>`. The search is scoped to the history
-// queue's own `<set>`, so a chapter tombstone for the same chapter — two segments, no time — is not
-// mistaken for it. The XML writer leaves the separator raw, but an escaped form is accepted too, so the
-// reader does not depend on the writer's escaping.
-func queuedHistoryActionTime(xml, chapterURL string) (at int64, queued bool) {
-	start := strings.Index(xml, historyQueuePref)
-	if start < 0 {
-		return 0, false
-	}
-	block := xml[start:]
-	if end := strings.Index(block, "</set>"); end >= 0 {
-		block = block[:end]
-	}
-	i := strings.Index(block, chapterURL)
-	if i < 0 {
-		return 0, false
-	}
-	rest := block[i+len(chapterURL):]
-	for _, sep := range []string{"\x1f", "&#31;", "&#x1f;"} {
-		rest = strings.TrimPrefix(rest, sep)
-	}
-	end := 0
-	for end < len(rest) && rest[end] >= '0' && rest[end] <= '9' {
-		end++
-	}
-	if end == 0 {
-		return 0, true
-	}
-	at, err := strconv.ParseInt(rest[:end], 10, 64)
-	if err != nil || at <= 0 {
-		return 0, false
-	}
-	return at, true
-}
-
-// awaitQueueCleared polls until the queued key is gone: the client clears it on any 2xx, but the
-// preference is written on a background coroutine, so a single read right after the sync can still
-// show it.
 func awaitQueueCleared(t *testing.T, ctx context.Context, e *harness.Emulator, chapterURL string) {
 	t.Helper()
-	var lastErr error
-	err := harness.WaitFor(ctx, 30*time.Second, func() bool {
-		xml, err := e.ReadSyncPrefs(ctx)
+	pollLiveDB(t, ctx, e, 30*time.Second, "acknowledged history tombstone of "+chapterURL+" leaving the queue", func(dbPath string) bool {
+		_, queued, err := pendingHistoryRemoval(e, dbPath, chapterURL)
 		if err != nil {
-			lastErr = err
+			t.Logf("%s: %v", e.AVD, err)
 			return false
 		}
-		if _, queued := queuedHistoryActionTime(xml, chapterURL); !queued {
-			return true
-		}
-		return false
+		return !queued
 	})
-	if err != nil {
-		t.Fatalf("%s still queues the history tombstone for %s after the server answered 2xx: %v (last prefs read: %v)",
-			e.AVD, chapterURL, err, lastErr)
-	}
 }
