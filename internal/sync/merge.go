@@ -302,6 +302,17 @@ func (s *service) v1ETag(ctx context.Context, tx domain.SyncStoreTx) (string, er
 	if _, err := s.importPending(ctx, tx); err != nil {
 		return "", err
 	}
+	return s.renderETag(ctx, tx)
+}
+
+func (s *service) renderETag(ctx context.Context, tx domain.SyncStoreTx) (string, error) {
+	rc, err := tx.RenderCache(ctx)
+	if err != nil {
+		return "", err
+	}
+	if rc != nil && rc.RenderedSeq != nil && *rc.RenderedSeq == tx.Seq() {
+		return rc.ETag, nil
+	}
 	return etagFor(tx.Seq()), nil
 }
 

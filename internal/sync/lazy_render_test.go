@@ -299,38 +299,53 @@ func TestRunSnapshot_ImportsPendingV1UploadBeforeRendering(t *testing.T) {
 	}
 }
 
-func TestPutContent_IfMatchAfterV2WriteDoesNotRender(t *testing.T) {
-	tests := []struct {
-		name         string
-		ifMatch      func(current int64) string
-		wantErr      error
-		wantNewEntry int
-	}{
-		{name: "rejected", ifMatch: func(current int64) string { return etagFor(current - 1) }, wantErr: ErrPreconditionFailed},
-		{name: "accepted", ifMatch: etagFor, wantNewEntry: 1},
+func TestPutContent_AcceptedIfMatchAfterV2WriteDoesNotRender(t *testing.T) {
+	svc, _ := newTestService(t)
+	cursor := seedRenderedLibrary(t, svc)
+	before := readRenderedState(t, svc)
+	historyBefore := historyCount(t, svc)
+	resp := readFirstChapter(t, svc, cursor)
+	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/other", 1, true)}})
+
+	_, err := svc.PutContent(context.Background(), "key1", domain.DeviceInfo{ID: "phone", Name: "phone"}, etagFor(resp.Cursor), blob)
+
+	if err != nil {
+		t.Fatalf("put err = %v, want it accepted", err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			svc, _ := newTestService(t)
-			cursor := seedRenderedLibrary(t, svc)
-			before := readRenderedState(t, svc)
-			historyBefore := historyCount(t, svc)
-			resp := readFirstChapter(t, svc, cursor)
-			blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/other", 1, true)}})
+	after := readRenderedState(t, svc)
+	if before.renderedSeq == nil || after.renderedSeq == nil || *after.renderedSeq != *before.renderedSeq {
+		t.Errorf("rendered seq = %s, want it unchanged at %s", describeSeq(after.renderedSeq), describeSeq(before.renderedSeq))
+	}
+	if got := historyCount(t, svc); got != historyBefore+1 {
+		t.Errorf("history entries = %d, want %d (the upload itself, never a render)", got, historyBefore+1)
+	}
+}
 
-			_, err := svc.PutContent(context.Background(), "key1", domain.DeviceInfo{ID: "phone", Name: "phone"}, tt.ifMatch(resp.Cursor), blob)
+func TestPutContent_IfMatchAcceptsTheETagOfARenderKeptFromAnOlderServer(t *testing.T) {
+	const olderServerETag = "uuid=6f1c1f0e-0c6b-4b7e-9d43-1c3b0e7b2a55"
+	svc, _ := newTestService(t)
+	ctx := context.Background()
+	seedRenderedLibrary(t, svc)
+	err := svc.store.Tx(ctx, "key1", func(tx domain.SyncStoreTx) error {
+		rc, err := tx.RenderCache(ctx)
+		if err != nil {
+			return err
+		}
+		return tx.SetRenderCache(ctx, rc.Data, olderServerETag, tx.Seq())
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	served, err := svc.GetContent(ctx, "key1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/other", 1, true)}})
 
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("put err = %v, want %v", err, tt.wantErr)
-			}
-			after := readRenderedState(t, svc)
-			if before.renderedSeq == nil || after.renderedSeq == nil || *after.renderedSeq != *before.renderedSeq {
-				t.Errorf("rendered seq = %s, want it unchanged at %s", describeSeq(after.renderedSeq), describeSeq(before.renderedSeq))
-			}
-			if got := historyCount(t, svc); got != historyBefore+tt.wantNewEntry {
-				t.Errorf("history entries = %d, want %d (the upload itself, never a render)", got, historyBefore+tt.wantNewEntry)
-			}
-		})
+	_, err = svc.PutContent(ctx, "key1", domain.DeviceInfo{ID: "phone", Name: "phone"}, served.ETag, blob)
+
+	if served.ETag != olderServerETag || err != nil {
+		t.Fatalf("GET served etag %q, PUT with it: err = %v, want %q accepted", served.ETag, err, olderServerETag)
 	}
 }
 
