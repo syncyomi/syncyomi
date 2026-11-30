@@ -243,7 +243,10 @@ Consequences for v1 clients:
 - Two v1 devices exchange exactly the bytes they upload, like on a pre-1.3 server: their
   client-side merge stays authoritative between them.
 - Once a v2 device writes on the same key, the next v1 `GET` receives a server render
-  containing both sides; the following v1 upload resumes the echo.
+  containing both sides; the following v1 upload resumes the echo. A merge does not render
+  that backup: it is produced when the `GET` (or a v2 snapshot) asks for it, and by a
+  background snapshot at most every 15 minutes per key after a change, and each render
+  adds a history entry.
 - Category deletions made on a v1 client propagate to other v1 clients through the blob but
   not into the item store (no tombstone); deleting the category on a v2 client does.
 - Every v1 response carries `Deprecation: true`; the web UI marks such devices as *legacy*.

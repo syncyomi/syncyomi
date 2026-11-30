@@ -80,11 +80,16 @@ or on the first v2 merge, snapshot or render that needs the store, whichever com
 Every path that advances `sync_state.seq` imports first, so a stale raw blob is always an
 imported one.
 `data`/`data_etag`/`rendered_seq` hold the last full backup rendered from the item store; it
-serves the v2 snapshot endpoint, and v1 clients only when the raw blob is stale. Renders
-refresh lazily on the first read after a change.
+serves the v2 snapshot endpoint, and v1 clients only when the raw blob is stale. A merge
+never renders: `rendered_seq` falls behind `sync_state.seq` and the next v1 `GET` or v2
+snapshot renders the full backup on demand. After a merge or deletion that changed the store
+a background snapshot also renders it, at most once every 15 minutes per key, so history
+keeps growing for a fleet that only syncs through v2 merges.
 
-Both v1 uploads and render refreshes land in `sync_data_history` (`syncHistoryLimit`
-entries): `uuid=` entries are device uploads, `seq=` entries are server renders. *Restore*
+Both v1 uploads and renders land in `sync_data_history` (`syncHistoryLimit` entries), one
+entry per render: `uuid=` entries are device uploads, `seq=` entries are server renders. A
+render is therefore a point in time that a read or the 15 minute snapshot reached, not one
+entry per merge. *Restore*
 in the web UI rebuilds the item store from an entry and installs its bytes as the raw blob,
 so v1 devices receive it verbatim.
 
