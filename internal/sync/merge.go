@@ -227,7 +227,11 @@ func isPromotable(ctx context.Context, tx domain.SyncStoreReader, raw *domain.Ra
 }
 
 func isRenderCurrent(render *domain.RenderState, seq int64) bool {
-	return render != nil && render.RenderedSeq != nil && *render.RenderedSeq == seq
+	return render != nil && rendersSeq(render.RenderedSeq, seq)
+}
+
+func rendersSeq(renderedSeq *int64, seq int64) bool {
+	return renderedSeq != nil && *renderedSeq == seq
 }
 
 type preparedMerge struct {
@@ -404,10 +408,10 @@ func currentRawSnapshot(ctx context.Context, tx domain.SyncStoreReader) (*Snapsh
 		return nil, err
 	}
 	raw, err := tx.RawBlob(ctx)
-	if err != nil || raw == nil {
+	if err != nil || raw == nil || raw.Seq != tx.Seq() {
 		return nil, err
 	}
-	return &Snapshot{Data: raw.Data, ETag: state.ETag, Cursor: tx.Seq()}, nil
+	return &Snapshot{Data: raw.Data, ETag: raw.ETag, Cursor: tx.Seq()}, nil
 }
 
 func (s *service) cachedRender(ctx context.Context, apiKey string) (*Snapshot, error) {
@@ -428,7 +432,7 @@ func (s *service) cachedRender(ctx context.Context, apiKey string) (*Snapshot, e
 			return err
 		}
 		rc, err := tx.RenderCache(ctx)
-		if err != nil || rc == nil {
+		if err != nil || rc == nil || !rendersSeq(rc.RenderedSeq, tx.Seq()) {
 			return err
 		}
 		snap = &Snapshot{Data: rc.Data, ETag: rc.ETag, Cursor: tx.Seq()}
@@ -571,7 +575,7 @@ func (s *service) promoteLegacy(ctx context.Context, tx domain.SyncStoreTx) erro
 		return err
 	}
 	rc, err := tx.RenderCache(ctx)
-	if err != nil || rc == nil {
+	if err != nil || rc == nil || rc.RenderedSeq != nil {
 		return err
 	}
 	return tx.SetRawBlob(ctx, rc.Data, rc.ETag, tx.Seq(), true)
@@ -601,11 +605,11 @@ func (s *service) prepareImport(ctx context.Context, tx domain.SyncStoreReader) 
 		return nil, err
 	}
 	raw, err := tx.RawBlob(ctx)
-	if err != nil || raw == nil {
+	if err != nil || raw == nil || !raw.Pending {
 		return nil, err
 	}
 
-	p := &preparedImport{seq: tx.Seq(), rawETag: state.ETag, start: time.Now()}
+	p := &preparedImport{seq: tx.Seq(), rawETag: raw.ETag, start: time.Now()}
 	p.backup, err = backup.Decode(raw.Data)
 	if err == nil {
 		p.items, err = splitBackup(p.backup)

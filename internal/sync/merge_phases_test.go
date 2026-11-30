@@ -31,6 +31,9 @@ type recordingStore struct {
 	afterRead   func(calls []string)
 	failRead    func(writesDone int) error
 
+	rewriteRawBlob     func(raw *domain.RawBlob)
+	rewriteRenderCache func(rc *domain.RenderCache)
+
 	firstCall   gosync.Once
 	onFirstCall func()
 }
@@ -45,7 +48,7 @@ func (r *recordingStore) enter() {
 
 func (r *recordingStore) Tx(ctx context.Context, apiKey string, fn func(tx domain.SyncStoreTx) error) error {
 	r.enter()
-	calls := &callLog{}
+	calls := r.newCallLog()
 	err := r.SyncStore.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
 		return fn(&recordingTx{SyncStoreTx: tx, log: calls})
 	})
@@ -57,6 +60,12 @@ func (r *recordingStore) Tx(ctx context.Context, apiKey string, fn func(tx domai
 	r.renderBytes += calls.renderBytes
 	r.mu.Unlock()
 	return err
+}
+
+func (r *recordingStore) newCallLog() *callLog {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return &callLog{rewriteRawBlob: r.rewriteRawBlob, rewriteRenderCache: r.rewriteRenderCache}
 }
 
 func (r *recordingStore) rowsReturned() int {
@@ -107,7 +116,7 @@ func (r *recordingStore) ReadTx(ctx context.Context, apiKey string, fn func(tx d
 			return err
 		}
 	}
-	calls := &callLog{}
+	calls := r.newCallLog()
 	err := r.SyncStore.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
 		return fn(&recordingReader{SyncStoreReader: tx, log: calls})
 	})
@@ -130,10 +139,16 @@ type callLog struct {
 	applied     int
 	rawBytes    int
 	renderBytes int
+
+	rewriteRawBlob     func(raw *domain.RawBlob)
+	rewriteRenderCache func(rc *domain.RenderCache)
 }
 
 func (c *callLog) returnedRaw(raw *domain.RawBlob, err error) (*domain.RawBlob, error) {
 	if raw != nil {
+		if c.rewriteRawBlob != nil {
+			c.rewriteRawBlob(raw)
+		}
 		c.rawBytes += len(raw.Data)
 	}
 	return raw, err
@@ -141,6 +156,9 @@ func (c *callLog) returnedRaw(raw *domain.RawBlob, err error) (*domain.RawBlob, 
 
 func (c *callLog) returnedRender(rc *domain.RenderCache, err error) (*domain.RenderCache, error) {
 	if rc != nil {
+		if c.rewriteRenderCache != nil {
+			c.rewriteRenderCache(rc)
+		}
 		c.renderBytes += len(rc.Data)
 	}
 	return rc, err
