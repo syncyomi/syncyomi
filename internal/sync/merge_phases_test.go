@@ -1,0 +1,286 @@
+package sync
+
+import (
+	"context"
+	"slices"
+	gosync "sync"
+	"testing"
+
+	"github.com/SyncYomi/SyncYomi/internal/backup"
+	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
+	"github.com/SyncYomi/SyncYomi/internal/domain"
+	"github.com/SyncYomi/SyncYomi/internal/merge"
+)
+
+type recordingStore struct {
+	domain.SyncStore
+	mu        gosync.Mutex
+	writes    [][]string
+	reads     [][]string
+	afterRead func(calls []string)
+}
+
+func (r *recordingStore) Tx(ctx context.Context, apiKey string, fn func(tx domain.SyncStoreTx) error) error {
+	calls := &callLog{}
+	err := r.SyncStore.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
+		return fn(&recordingTx{SyncStoreTx: tx, log: calls})
+	})
+	r.mu.Lock()
+	r.writes = append(r.writes, calls.names)
+	r.mu.Unlock()
+	return err
+}
+
+func (r *recordingStore) ReadTx(ctx context.Context, apiKey string, fn func(tx domain.SyncStoreReader) error) error {
+	calls := &callLog{}
+	err := r.SyncStore.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
+		return fn(&recordingReader{SyncStoreReader: tx, log: calls})
+	})
+	r.mu.Lock()
+	r.reads = append(r.reads, calls.names)
+	hook := r.afterRead
+	r.mu.Unlock()
+	if hook != nil && err == nil {
+		hook(calls.names)
+	}
+	return err
+}
+
+type callLog struct{ names []string }
+
+func (c *callLog) note(name string) { c.names = append(c.names, name) }
+
+type recordingTx struct {
+	domain.SyncStoreTx
+	log *callLog
+}
+
+func (r *recordingTx) Seq() int64 { r.log.note("Seq"); return r.SyncStoreTx.Seq() }
+func (r *recordingTx) Exists() bool {
+	r.log.note("Exists")
+	return r.SyncStoreTx.Exists()
+}
+func (r *recordingTx) GetItems(ctx context.Context, kind merge.Kind, keys []string) (map[string]*merge.Item, error) {
+	r.log.note("GetItems")
+	return r.SyncStoreTx.GetItems(ctx, kind, keys)
+}
+func (r *recordingTx) Categories(ctx context.Context) ([]*merge.Item, error) {
+	r.log.note("Categories")
+	return r.SyncStoreTx.Categories(ctx)
+}
+func (r *recordingTx) CountOfKind(ctx context.Context, kind merge.Kind) (int, error) {
+	r.log.note("CountOfKind")
+	return r.SyncStoreTx.CountOfKind(ctx, kind)
+}
+func (r *recordingTx) ItemsOfKind(ctx context.Context, kind merge.Kind) ([]*merge.Item, error) {
+	r.log.note("ItemsOfKind")
+	return r.SyncStoreTx.ItemsOfKind(ctx, kind)
+}
+func (r *recordingTx) Apply(ctx context.Context, res *merge.Result, device string) (int64, int, error) {
+	r.log.note("Apply")
+	return r.SyncStoreTx.Apply(ctx, res, device)
+}
+func (r *recordingTx) AllItems(ctx context.Context) ([]*merge.Item, error) {
+	r.log.note("AllItems")
+	return r.SyncStoreTx.AllItems(ctx)
+}
+func (r *recordingTx) ItemsSince(ctx context.Context, seq int64) ([]*merge.Item, error) {
+	r.log.note("ItemsSince")
+	return r.SyncStoreTx.ItemsSince(ctx, seq)
+}
+func (r *recordingTx) ItemsByKeys(ctx context.Context, keys map[merge.Kind][]string) ([]*merge.Item, error) {
+	r.log.note("ItemsByKeys")
+	return r.SyncStoreTx.ItemsByKeys(ctx, keys)
+}
+func (r *recordingTx) ChildrenOf(ctx context.Context, mangaKeys []string) ([]*merge.Item, error) {
+	r.log.note("ChildrenOf")
+	return r.SyncStoreTx.ChildrenOf(ctx, mangaKeys)
+}
+func (r *recordingTx) RenderCache(ctx context.Context) (*domain.RenderCache, error) {
+	r.log.note("RenderCache")
+	return r.SyncStoreTx.RenderCache(ctx)
+}
+func (r *recordingTx) RawBlob(ctx context.Context) (*domain.RawBlob, error) {
+	r.log.note("RawBlob")
+	return r.SyncStoreTx.RawBlob(ctx)
+}
+func (r *recordingTx) SetDeviceCursor(ctx context.Context, dc domain.DeviceCursor) error {
+	r.log.note("SetDeviceCursor")
+	return r.SyncStoreTx.SetDeviceCursor(ctx, dc)
+}
+
+type recordingReader struct {
+	domain.SyncStoreReader
+	log *callLog
+}
+
+func (r *recordingReader) Seq() int64 { r.log.note("Seq"); return r.SyncStoreReader.Seq() }
+func (r *recordingReader) Exists() bool {
+	r.log.note("Exists")
+	return r.SyncStoreReader.Exists()
+}
+func (r *recordingReader) Categories(ctx context.Context) ([]*merge.Item, error) {
+	r.log.note("Categories")
+	return r.SyncStoreReader.Categories(ctx)
+}
+
+func recordStore(svc *service) *recordingStore {
+	rec := &recordingStore{SyncStore: svc.store}
+	svc.store = rec
+	return rec
+}
+
+func writeThroughPlainStore(t *testing.T, svc *service, plain domain.SyncStore, device string, b *pb.Backup) {
+	t.Helper()
+	ctx := context.Background()
+	items, err := splitBackup(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = plain.Tx(ctx, "key1", func(tx domain.SyncStoreTx) error {
+		res, err := svc.mergeBackup(ctx, tx, items, device, nil)
+		if err != nil {
+			return err
+		}
+		_, _, err = tx.Apply(ctx, res, device)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMerge_RetryAfterLostResponseConverges(t *testing.T) {
+	svc, _ := newTestService(t)
+	seed := sync2(t, svc, "A", 0, true, &pb.Backup{BackupManga: []*pb.BackupManga{
+		mangaOf(1, "/m", 1, true, chapterOf("/c1", 1, false)),
+	}})
+	change := &pb.Backup{BackupManga: []*pb.BackupManga{
+		mangaOf(1, "/m", 2, true, chapterOf("/c1", 2, true), chapterOf("/c2", 1, false)),
+	}}
+
+	first := sync2(t, svc, "A", seed.Cursor, false, change)
+	seqAfterFirst := readRenderedState(t, svc).seq
+	second := sync2(t, svc, "A", seed.Cursor, false, change)
+
+	if second.Cursor != first.Cursor {
+		t.Errorf("retry cursor = %d, want %d", second.Cursor, first.Cursor)
+	}
+	if got := readRenderedState(t, svc).seq; got != seqAfterFirst {
+		t.Errorf("seq after the retry = %d, want it unchanged at %d", got, seqAfterFirst)
+	}
+	third := sync2(t, svc, "B", 0, true, &pb.Backup{})
+	m := urls(third.Backup)["/m"]
+	if m == nil || len(third.Backup.BackupManga) != 1 || len(m.Chapters) != 2 {
+		t.Fatalf("third device sees %v, want one /m with two chapters", third.Backup.BackupManga)
+	}
+	if states := chapterReadStates(t, mustEncode(t, third.Backup)); !states["/c1"] || states["/c2"] {
+		t.Errorf("third device chapter states = %v", states)
+	}
+}
+
+func mustEncode(t *testing.T, b *pb.Backup) []byte {
+	t.Helper()
+	data, err := backup.Encode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestMerge_ReadsTheStoreOutsideTheWriteTransaction(t *testing.T) {
+	tests := []struct {
+		name string
+		full bool
+	}{
+		{name: "delta", full: false},
+		{name: "full", full: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, _ := newTestService(t)
+			seed := sync2(t, svc, "A", 0, true, &pb.Backup{BackupManga: []*pb.BackupManga{
+				mangaOf(1, "/m", 1, true, chapterOf("/c1", 1, false)),
+			}})
+			rec := recordStore(svc)
+
+			sync2(t, svc, "A", seed.Cursor, tt.full, &pb.Backup{BackupManga: []*pb.BackupManga{
+				mangaOf(1, "/m", 2, true, chapterOf("/c1", 2, true)),
+			}})
+
+			if len(rec.writes) != 1 {
+				t.Fatalf("write transactions = %d, want 1", len(rec.writes))
+			}
+			allowed := []string{"Seq", "Exists", "Apply", "SetDeviceCursor"}
+			for _, call := range rec.writes[0] {
+				if !slices.Contains(allowed, call) {
+					t.Errorf("write transaction called %s, want only %v (calls: %v)", call, allowed, rec.writes[0])
+				}
+			}
+		})
+	}
+}
+
+func TestMerge_RecomputesWhenTheStoreMovedBetweenPrepareAndWrite(t *testing.T) {
+	svc, _ := newTestService(t)
+	plain := svc.store
+	seed := sync2(t, svc, "A", 0, true, &pb.Backup{BackupManga: []*pb.BackupManga{
+		mangaOf(1, "/m", 1, true, chapterOf("/c1", 1, false), chapterOf("/c2", 1, false)),
+	}})
+	rec := recordStore(svc)
+	fired := false
+	rec.afterRead = func(calls []string) {
+		if fired || !slices.Contains(calls, "Categories") {
+			return
+		}
+		fired = true
+		writeThroughPlainStore(t, svc, plain, "C", &pb.Backup{BackupManga: []*pb.BackupManga{
+			mangaOf(1, "/m", 1, true, chapterOf("/c2", 5, true)),
+		}})
+	}
+
+	resp := sync2(t, svc, "B", seed.Cursor, false, &pb.Backup{BackupManga: []*pb.BackupManga{
+		mangaOf(1, "/m", 2, true, chapterOf("/c1", 2, true), chapterOf("/c2", 2, false)),
+	}})
+
+	if !fired {
+		t.Fatal("the merge never prepared against a read transaction")
+	}
+	stored, err := svc.Snapshot(context.Background(), "key1", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if states := chapterReadStates(t, stored.Data); !states["/c1"] || !states["/c2"] {
+		t.Errorf("stored chapter states = %v, want C's newer /c2 kept and B's /c1 applied", states)
+	}
+	m := urls(resp.Backup)["/m"]
+	if m == nil {
+		t.Fatalf("response lacks /m: %v", resp.Backup.BackupManga)
+	}
+	for _, c := range m.Chapters {
+		if c.Url == "/c2" && !c.Read {
+			t.Error("response carries a stale /c2, want the newer one from device C")
+		}
+	}
+	if resp.Cursor != readRenderedState(t, svc).seq {
+		t.Errorf("response cursor = %d, want the committed seq %d", resp.Cursor, readRenderedState(t, svc).seq)
+	}
+}
+
+func TestMerge_FirstSyncOnPendingV1UploadImportsAndAsksForFull(t *testing.T) {
+	svc, _ := newTestService(t)
+	svc.scheduleImport = func(string) {}
+	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/v1", 1, true)}})
+	if _, err := svc.PutContent(context.Background(), "key1", domain.DeviceInfo{}, "", blob); err != nil {
+		t.Fatal(err)
+	}
+
+	resp := sync2(t, svc, "N", 0, false, &pb.Backup{})
+
+	if !resp.FullRequested || urls(resp.Backup)["/v1"] == nil {
+		t.Errorf("first v2 sync: full=%v manga=%v, want a full request carrying the imported upload", resp.FullRequested, resp.Backup.BackupManga)
+	}
+	if pending, _, exists := rawState(t, svc); pending || !exists {
+		t.Errorf("after the merge: pending=%v exists=%v", pending, exists)
+	}
+}
