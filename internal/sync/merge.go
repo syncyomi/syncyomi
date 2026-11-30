@@ -308,7 +308,7 @@ func (s *service) respondMerge(ctx context.Context, req MergeRequest, prepared *
 		)
 		switch {
 		case req.Part != nil:
-			out, changed, err = s.partAnswer(ctx, tx, partQuery{part: *req.Part, cursor: cursor, device: req.Device.Key(), body: indexKeys(prepared.items), applied: applied})
+			out, changed, err = partAnswer(ctx, tx, partQuery{part: *req.Part, cursor: cursor, device: req.Device.Key(), body: newItemSet(prepared.items), applied: applied})
 		case full || cursor == 0:
 			out, err = s.renderAll(ctx, tx)
 			changed = true
@@ -810,7 +810,7 @@ func (s *service) delta(ctx context.Context, tx domain.SyncStoreReader, cursor i
 		switch {
 		case it.Kind == merge.KindCategory:
 			want.add(it)
-			if it.Seq > cursor && it.OriginDevice != device {
+			if categoryChangedForClient(it, cursor, device) {
 				changed = true
 			}
 		case it.OriginDevice == device:
@@ -820,14 +820,8 @@ func (s *service) delta(ctx context.Context, tx domain.SyncStoreReader, cursor i
 		}
 	}
 
-	if len(res.ReturnKeys) > 0 {
-		returned, err := tx.ItemsByKeys(ctx, res.ReturnKeys)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, it := range returned {
-			want.add(it)
-		}
+	if err := want.addReturned(ctx, tx, res); err != nil {
+		return nil, false, err
 	}
 
 	out, err = want.render(ctx, tx)

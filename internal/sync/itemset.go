@@ -18,6 +18,38 @@ func (s itemSet) add(it *merge.Item) {
 	s[it.Kind][it.Key] = it
 }
 
+func newItemSet(items []*merge.Item) itemSet {
+	s := itemSet{}
+	for _, it := range items {
+		s.add(it)
+	}
+	return s
+}
+
+func (s itemSet) addLiveCategory(c *merge.Item) {
+	if !c.Deleted {
+		s.add(c)
+	}
+}
+
+func (s itemSet) addReturned(ctx context.Context, tx domain.SyncStoreReader, res *merge.Result) error {
+	if len(res.ReturnKeys) == 0 {
+		return nil
+	}
+	returned, err := tx.ItemsByKeys(ctx, res.ReturnKeys)
+	if err != nil {
+		return err
+	}
+	for _, it := range returned {
+		s.add(it)
+	}
+	return nil
+}
+
+func categoryChangedForClient(c *merge.Item, cursor int64, device string) bool {
+	return c.Seq > cursor && c.OriginDevice != device
+}
+
 func (s itemSet) has(kind merge.Kind, key string) bool {
 	return s[kind][key] != nil
 }

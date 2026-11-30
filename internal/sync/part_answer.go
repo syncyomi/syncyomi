@@ -10,24 +10,6 @@ import (
 	"github.com/SyncYomi/SyncYomi/internal/merge"
 )
 
-type keySet map[merge.Kind]map[string]struct{}
-
-func indexKeys(items []*merge.Item) keySet {
-	keys := keySet{}
-	for _, it := range items {
-		if keys[it.Kind] == nil {
-			keys[it.Kind] = map[string]struct{}{}
-		}
-		keys[it.Kind][it.Key] = struct{}{}
-	}
-	return keys
-}
-
-func (k keySet) has(kind merge.Kind, key string) bool {
-	_, ok := k[kind][key]
-	return ok
-}
-
 func checkMangaInPart(part Part, items []*merge.Item) error {
 	for _, it := range items {
 		if it.Kind == merge.KindManga && !part.contains(it.Key) {
@@ -41,18 +23,21 @@ type partQuery struct {
 	part    Part
 	cursor  int64
 	device  string
-	body    keySet
+	body    itemSet
 	applied *merge.Result
 }
 
 type partMember struct {
-	ref        domain.ItemRef
 	inBody     bool
 	changedSeq int64
 	lacksChild bool
 }
 
-func (s *service) partAnswer(ctx context.Context, tx domain.SyncStoreReader, q partQuery) (*pb.Backup, bool, error) {
+func (m *partMember) needsStored() bool {
+	return !m.inBody || m.lacksChild
+}
+
+func partAnswer(ctx context.Context, tx domain.SyncStoreReader, q partQuery) (*pb.Backup, bool, error) {
 	want := itemSet{}
 	changed := q.applied.ChangedForClient
 
@@ -61,25 +46,17 @@ func (s *service) partAnswer(ctx context.Context, tx domain.SyncStoreReader, q p
 		return nil, false, err
 	}
 	for _, c := range categories {
-		if !c.Deleted {
-			want.add(c)
-		}
-		if c.Seq > q.cursor && c.OriginDevice != q.device {
+		want.addLiveCategory(c)
+		if categoryChangedForClient(c, q.cursor, q.device) {
 			changed = true
 		}
 	}
 
-	if len(q.applied.ReturnKeys) > 0 {
-		returned, err := tx.ItemsByKeys(ctx, q.applied.ReturnKeys)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, it := range returned {
-			want.add(it)
-		}
+	if err := want.addReturned(ctx, tx, q.applied); err != nil {
+		return nil, false, err
 	}
 
-	members, err := s.partMembers(ctx, tx, q)
+	members, err := partMembers(ctx, tx, q)
 	if err != nil {
 		return nil, false, err
 	}
@@ -109,7 +86,7 @@ func carriesMoreThanCategories(want itemSet) bool {
 	return false
 }
 
-func (s *service) partMembers(ctx context.Context, tx domain.SyncStoreReader, q partQuery) (map[string]*partMember, error) {
+func partMembers(ctx context.Context, tx domain.SyncStoreReader, q partQuery) (map[string]*partMember, error) {
 	refs, err := tx.LiveItemRefsOfKind(ctx, merge.KindManga)
 	if err != nil {
 		return nil, err
@@ -120,7 +97,7 @@ func (s *service) partMembers(ctx context.Context, tx domain.SyncStoreReader, q 
 		if !q.part.contains(ref.Key) {
 			continue
 		}
-		members[ref.Key] = &partMember{ref: ref, inBody: q.body.has(merge.KindManga, ref.Key), changedSeq: ref.Seq}
+		members[ref.Key] = &partMember{inBody: q.body.has(merge.KindManga, ref.Key), changedSeq: ref.Seq}
 		keys = append(keys, ref.Key)
 	}
 
@@ -141,7 +118,7 @@ func (s *service) partMembers(ctx context.Context, tx domain.SyncStoreReader, q 
 func addMissingManga(ctx context.Context, tx domain.SyncStoreReader, q partQuery, members map[string]*partMember, want itemSet) error {
 	var keys []string
 	for key, member := range members {
-		if member.inBody && member.lacksChild || !member.inBody {
+		if member.needsStored() {
 			keys = append(keys, key)
 		}
 	}
@@ -169,7 +146,7 @@ func addMissingManga(ctx context.Context, tx domain.SyncStoreReader, q partQuery
 	return nil
 }
 
-func addMissingSettings(ctx context.Context, tx domain.SyncStoreReader, body keySet, want itemSet) error {
+func addMissingSettings(ctx context.Context, tx domain.SyncStoreReader, body itemSet, want itemSet) error {
 	for _, kind := range merge.SectionKinds {
 		stored, err := tx.ItemsOfKind(ctx, kind)
 		if err != nil {
