@@ -225,7 +225,15 @@ flowchart TD
 
 - Retrying a request is safe: identical items produce no writes and the cursor does not move,
   and `/v2/deletions` tombstones are idempotent.
+- A merge, deletion or v1 upload whose client disconnected (clients give up after 30 s) still
+  commits: the server finishes the write after the connection is gone, bounded by a 10
+  minute timeout. The client never sees that response, so it retries with its old cursor. The
+  server finds the same content already stored and answers with the same delta and cursor.
 - Merges for one API key run one at a time (in-process lock plus a row lock on Postgres).
+  A merge reads and merges against a read snapshot, takes the database write lock only to
+  write the result and builds its response from a read after the commit, so a large full
+  sync does not block other keys' writes. If another instance wrote in between (Postgres), the
+  merge is computed again inside the write transaction.
 - A cursor ahead of the server's (database restored from an older backup) is treated as 0
   and `X-Sync-Full-Requested` is returned.
 

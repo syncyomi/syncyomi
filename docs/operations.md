@@ -27,7 +27,7 @@ Sizing note: with history enabled the database holds up to `syncHistoryLimit + 1
 
 ## Databases
 
-- **SQLite** (default): `syncyomi.db` next to `config.toml`, WAL mode, no extra setup. Fine for personal use.
+- **SQLite** (default): `syncyomi.db` next to `config.toml`, WAL mode, no extra setup. Fine for personal use. Writers queue for the single write lock for up to 30 s before failing.
 - **PostgreSQL**: set `databaseType = "postgres"` and the `postgres*` keys. `docker-compose.yml` in the repository shows a working pairing. The database must be owned by the configured user (PostgreSQL 15+ no longer grants `CREATE` on `public` to everyone).
 
 Schema migrations run automatically at start-up, inside one transaction. SQLite tracks the version in `PRAGMA user_version`, PostgreSQL in `schema_migrations`. Downgrading the binary below the schema version is refused.
@@ -134,7 +134,15 @@ Authorization: Bearer <token>        (only when a token is set)
   They now run in the background, in order, and are dropped with a warning if they cannot
   get the lock within 5 s. The web UI may show a device's last activity a few seconds late.
 - The background import merges the upload against a read snapshot and only takes the write
-  lock to store the result, so a v1 fleet's own `PUT`s wait far less behind it.
+  lock to store the result, so a v1 fleet's own `PUT`s wait far less behind it. A v2 merge
+  works the same way: it prepares against a read snapshot, holds the write lock only while
+  writing and renders its response afterwards, so one user's full sync no longer makes other
+  keys' writes fail.
+- A merge, deletion or v1 upload still commits when the client hangs up before the answer
+  (Tachiyomi clients give up after 30 s). The retry with the old cursor finds the same content
+  and returns the same delta, so it converges instead of timing out again.
+- SQLite writers now wait up to 30 s for the write lock (was 5 s) before failing with `error
+  starting transaction`.
 - SQLite logs `SQLite refused WAL mode` when the filesystem cannot provide WAL (network
   mounts, some Docker volume drivers). Without WAL every read waits for the running import;
   keep the database on a local filesystem.

@@ -87,6 +87,11 @@ sequenceDiagram
 
 The `ETag` is an opaque token regenerated on every write. `If-Match` on `PUT` is the only concurrency control; without it the payload is replaced unconditionally.
 
+A v2 merge runs in phases: settle a pending v1 upload, merge against a read snapshot, write the
+result in a short transaction (the only time the SQLite write lock is held), then build the
+response from a read after the commit. A merge, deletion or upload keeps running when its client
+disconnects, so a retry with the old cursor finds the same content and returns the same delta.
+
 ### Data kept per API key
 
 | Table | Content |
