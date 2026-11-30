@@ -8,6 +8,7 @@ import (
 	"strings"
 	gosync "sync"
 	"testing"
+	"time"
 
 	"github.com/SyncYomi/SyncYomi/internal/backup"
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
@@ -567,7 +568,12 @@ func TestWrites_GiveUpWhenTheClientLeavesWhileQueuedForTheKeyLock(t *testing.T) 
 			go func() { done <- write(ctx, svc) }()
 
 			cancel()
-			err = <-done
+			select {
+			case err = <-done:
+			case <-time.After(5 * time.Second):
+				release()
+				t.Fatal("the queued write kept waiting for the key lock after its client left")
+			}
 			release()
 
 			if !errors.Is(err, context.Canceled) {
