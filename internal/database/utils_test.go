@@ -38,8 +38,8 @@ func TestSQLiteEveryPooledConnectionGetsTheTunedPragmas(t *testing.T) {
 		want   int64
 	}{
 		{pragma: "synchronous", want: 1},
-		{pragma: "cache_size", want: -65536},
-		{pragma: "temp_store", want: 2},
+		{pragma: "cache_size", want: -8192},
+		{pragma: "temp_store", want: 0},
 		{pragma: "journal_size_limit", want: 67108864},
 	}
 	for _, tt := range tests {

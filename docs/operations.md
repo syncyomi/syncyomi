@@ -76,8 +76,7 @@ Every SQLite connection is opened with these settings:
 |---|---|---|
 | `busy_timeout` | 30 s | writers queue for the write lock instead of failing |
 | `synchronous` | `NORMAL` | one `fsync` per WAL checkpoint instead of one per commit; much cheaper writes |
-| `cache_size` | 64 MB per connection | keeps the working set of a large library in memory |
-| `temp_store` | `MEMORY` | sorting and temporary indexes stay off the disk |
+| `cache_size` | 8 MB per connection | four times SQLite's default of about 2 MB; the pool is not capped, so each concurrent connection can hold this much, which stays modest on a small NAS or Raspberry Pi |
 | `journal_size_limit` | 64 MB | the WAL file is truncated back to 64 MB after a checkpoint instead of keeping its peak size |
 
 `synchronous=NORMAL` is safe with WAL: the database cannot be corrupted by a crash or power loss. The trade-off is durability: after a power loss (not after a process crash) the last few committed syncs can be lost. A client whose cursor is ahead of what the server kept is asked for a full sync. The settings are not configurable.

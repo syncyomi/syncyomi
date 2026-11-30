@@ -16,8 +16,7 @@ const (
 	// sqliteSynchronous NORMAL under WAL can lose the last commits on power loss but never corrupts the database.
 	sqliteSynchronous = "NORMAL"
 
-	sqliteCacheSizeKiB     = 64 * 1024
-	sqliteTempStore        = "MEMORY"
+	sqliteCacheSizeKiB     = 8 * 1024
 	sqliteJournalSizeLimit = 64 * 1024 * 1024
 )
 
@@ -28,7 +27,6 @@ func sqliteDSN(base string) string {
 		fmt.Sprintf("busy_timeout=%d", sqliteBusyTimeout.Milliseconds()),
 		"synchronous=" + sqliteSynchronous,
 		fmt.Sprintf("cache_size=-%d", sqliteCacheSizeKiB),
-		"temp_store=" + sqliteTempStore,
 		fmt.Sprintf("journal_size_limit=%d", sqliteJournalSizeLimit),
 	} {
 		query.Add("_pragma", pragma)
