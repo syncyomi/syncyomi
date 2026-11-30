@@ -102,17 +102,25 @@ func adbCommand(ctx context.Context, serial string, args ...string) *exec.Cmd {
 }
 
 func (e *Emulator) Adb(ctx context.Context, args ...string) (string, error) {
-	out, err := e.adbOnce(ctx, args...)
+	return e.adbRetryingTransportDrop(ctx, "", args...)
+}
+
+func (e *Emulator) adbRetryingTransportDrop(ctx context.Context, stdin string, args ...string) (string, error) {
+	out, err := e.adbOnce(ctx, stdin, args...)
 	if err != nil && e.isTransportError(out) {
 		if werr := e.WaitForDevice(ctx); werr == nil {
-			out, err = e.adbOnce(ctx, args...)
+			out, err = e.adbOnce(ctx, stdin, args...)
 		}
 	}
 	return out, err
 }
 
-func (e *Emulator) adbOnce(ctx context.Context, args ...string) (string, error) {
-	out, err := adbCommand(ctx, e.Serial, args...).CombinedOutput()
+func (e *Emulator) adbOnce(ctx context.Context, stdin string, args ...string) (string, error) {
+	cmd := adbCommand(ctx, e.Serial, args...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("adb %s: %w: %s", strings.Join(args, " "), err, out)
 	}

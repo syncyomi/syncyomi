@@ -59,20 +59,14 @@ func (e *Emulator) WriteSyncPrefs(ctx context.Context, p SyncPrefs) error {
 		return err
 	}
 	script := fmt.Sprintf(`run-as %s sh -c 'mkdir -p shared_prefs && cat > shared_prefs/%s'`, AppPackage, prefsFile)
-	if out, err := e.AdbShellStdin(ctx, prefsXML(p), script); err != nil {
-		return fmt.Errorf("write prefs: %w: %s", err, out)
+	if _, err := e.AdbShellStdin(ctx, prefsXML(p), script); err != nil {
+		return fmt.Errorf("write prefs: %w", err)
 	}
 	return nil
 }
 
 func (e *Emulator) AdbShellStdin(ctx context.Context, stdin, command string) (string, error) {
-	cmd := adbCommand(ctx, e.Serial, "shell", command)
-	cmd.Stdin = strings.NewReader(stdin)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return string(out), err
-	}
-	return string(out), nil
+	return e.adbRetryingTransportDrop(ctx, stdin, "shell", command)
 }
 
 func (e *Emulator) LaunchApp(ctx context.Context) error {
