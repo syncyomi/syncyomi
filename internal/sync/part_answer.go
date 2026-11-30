@@ -65,7 +65,7 @@ func partAnswer(ctx context.Context, tx domain.SyncStoreReader, q partQuery) (*p
 	}
 
 	if q.part.Index == 0 {
-		if err := addMissingSettings(ctx, tx, q.body, want); err != nil {
+		if err := addSettings(ctx, tx, q, want); err != nil {
 			return nil, false, err
 		}
 	}
@@ -146,17 +146,21 @@ func addMissingManga(ctx context.Context, tx domain.SyncStoreReader, q partQuery
 	return nil
 }
 
-func addMissingSettings(ctx context.Context, tx domain.SyncStoreReader, body itemSet, want itemSet) error {
+func addSettings(ctx context.Context, tx domain.SyncStoreReader, q partQuery, want itemSet) error {
 	for _, kind := range merge.SectionKinds {
 		stored, err := tx.ItemsOfKind(ctx, kind)
 		if err != nil {
 			return err
 		}
 		for _, it := range stored {
-			if !it.Deleted && !body.has(kind, it.Key) {
+			if it.Deleted && isTombstoneForClient(it, q) || !it.Deleted && !q.body.has(kind, it.Key) {
 				want.add(it)
 			}
 		}
 	}
 	return nil
+}
+
+func isTombstoneForClient(it *merge.Item, q partQuery) bool {
+	return it.Seq > q.cursor && it.OriginDevice != q.device
 }

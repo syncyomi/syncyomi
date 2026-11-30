@@ -407,6 +407,57 @@ func TestPartMerge_SettingsTheBodyLacksComeBackInPartZeroOnly(t *testing.T) {
 	}
 }
 
+func currentSeq(t *testing.T, svc *service) int64 {
+	t.Helper()
+	return readRenderedState(t, svc).seq
+}
+
+func TestPartMerge_AnotherDevicesSettingTombstoneNewerThanTheCursorIsListedInPartZero(t *testing.T) {
+	const count = 2
+	tests := []struct {
+		name   string
+		device string
+		after  bool
+		want   bool
+	}{
+		{name: "deleted by another device after the cursor", device: "B", want: true},
+		{name: "deleted by the requesting device", device: "C", want: false},
+		{name: "deleted before the cursor", device: "B", after: true, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lib := partLibrary()
+			svc, _ := seededByParts(t, lib, count)
+			cursor := currentSeq(t, svc)
+			tombstone := []merge.Tombstone{{Kind: merge.KindAppPref, Key: "a"}}
+			if _, err := svc.DeleteItems(context.Background(), "key1", domain.DeviceInfo{ID: "C"}, tombstone); err != nil {
+				t.Fatal(err)
+			}
+			if tt.after {
+				cursor = currentSeq(t, svc)
+			}
+
+			var deletions [count][]string
+			for index := 0; index < count; index++ {
+				part := Part{Index: index, Count: count}
+				resp := syncPart(t, svc, tt.device, cursor, part, bodyForPart(lib, part))
+				deletions[index] = deletionKeys(resp.Backup)
+				if wantChanged := tt.want && index == 0; resp.Changed != wantChanged {
+					t.Errorf("part %d Changed = %v, want %v", index, resp.Changed, wantChanged)
+				}
+			}
+
+			var want []string
+			if tt.want {
+				want = []string{"app_pref a"}
+			}
+			if !slices.Equal(deletions[0], want) || len(deletions[1]) != 0 {
+				t.Errorf("deletions = %q, want %q in part 0 and none in part 1", deletions, want)
+			}
+		})
+	}
+}
+
 func TestPartMerge_AMangaOutsideTheDeclaredPartIsRejectedAndNothingIsWritten(t *testing.T) {
 	const count = 4
 	lib := partLibrary()
