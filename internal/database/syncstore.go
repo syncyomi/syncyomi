@@ -35,7 +35,6 @@ type SyncStoreRepo struct {
 	history SyncRepo
 }
 
-// Tx locks the key's sync_state row with FOR UPDATE on Postgres so that a second instance queues.
 func (r *SyncStoreRepo) Tx(ctx context.Context, apiKey string, fn func(tx domain.SyncStoreTx) error) error {
 	tx, err := r.db.handler.BeginTx(ctx, nil)
 	if err != nil {
@@ -86,11 +85,15 @@ type syncStoreTx struct {
 func (t *syncStoreTx) Seq() int64   { return t.seq }
 func (t *syncStoreTx) Exists() bool { return t.exists }
 
-func (t *syncStoreTx) loadState(ctx context.Context) error {
-	query := `SELECT seq FROM sync_state WHERE user_api_key = $1`
+func (t *syncStoreTx) rowLockClause() string {
 	if databaseDriver == "postgres" && !t.readOnly {
-		query += " FOR UPDATE"
+		return " FOR UPDATE"
 	}
+	return ""
+}
+
+func (t *syncStoreTx) loadState(ctx context.Context) error {
+	query := `SELECT seq FROM sync_state WHERE user_api_key = $1` + t.rowLockClause()
 	err := t.tx.QueryRowContext(ctx, query, t.apiKey).Scan(&t.seq)
 	switch {
 	case err == nil:
