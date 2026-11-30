@@ -138,8 +138,9 @@ Authorization: Bearer <token>        (only when a token is set)
   works the same way: it prepares against a read snapshot, holds the write lock only while
   writing and renders its response afterwards, so one user's full sync no longer makes other
   keys' writes fail.
-- A merge, deletion or v1 upload still commits when the client hangs up before the answer
-  (Tachiyomi clients give up after 30 s). The retry with the old cursor finds the same content
+- A merge, deletion or v1 upload that has started still commits when the client hangs up
+  before the answer (Tachiyomi clients give up after 30 s); one still queued for its key's lock
+  gives up instead. The retry with the old cursor finds the same content
   and returns the same delta, so it converges instead of timing out again.
 - SQLite writers now wait up to 30 s for the write lock (was 5 s) before failing with `error
   starting transaction`.
