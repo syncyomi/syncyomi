@@ -55,7 +55,7 @@ Look at the `merged` line first. Every v2 sync (`POST /api/sync/v2/merge`) write
 | `prepare` | comparing the upload with the stored items, in a read transaction |
 | `write` | storing the result, the only part that holds the database write lock |
 | `respond` | building the response |
-| `total` | the whole sync, including decoding the upload |
+| `total` | the whole sync, from the moment the service receives the decoded upload; reading and decoding the request body happens before and is not counted |
 
 Durations are milliseconds (fractional). A phase that never ran is `0`. Titles, URLs and the API key are never logged.
 
