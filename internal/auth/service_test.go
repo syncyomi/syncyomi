@@ -34,6 +34,7 @@ type fakeUsers struct {
 	findErr      error
 	firstErr     error
 	rehashErr    error
+	createErr    error
 	beforeRehash func()
 }
 
@@ -100,6 +101,9 @@ func (f *fakeUsers) RehashPassword(_ context.Context, id int, oldHash, newHash s
 }
 
 func (f *fakeUsers) CreateUser(_ context.Context, user domain.User) error {
+	if f.createErr != nil {
+		return f.createErr
+	}
 	f.user = &user
 	return nil
 }
@@ -709,6 +713,52 @@ func TestService_CreateUser(t *testing.T) {
 					t.Errorf("CreateUser() error = %v, user stored = %v, want %v and no user", err, f.users.user != nil, tt.want)
 				}
 			})
+		}
+	})
+
+	t.Run("reports an existing user", func(t *testing.T) {
+		f := newFixture(t, true)
+
+		err := f.svc.CreateUser(ctx, "second", newPassword)
+
+		if !errors.Is(err, domain.ErrUserExists) {
+			t.Errorf("CreateUser() error = %v, want %v", err, domain.ErrUserExists)
+		}
+	})
+
+	t.Run("reports a user stored by a concurrent request", func(t *testing.T) {
+		f := newFixture(t, false)
+		f.users.createErr = domain.ErrUserExists
+
+		err := f.svc.CreateUser(ctx, "second", newPassword)
+
+		if !errors.Is(err, domain.ErrUserExists) {
+			t.Errorf("CreateUser() error = %v, want %v", err, domain.ErrUserExists)
+		}
+		if strings.Contains(f.logs.String(), `"level":"error"`) {
+			t.Errorf("logs = %s, want no error entry for a lost onboarding race", f.logs.String())
+		}
+	})
+
+	t.Run("keeps the cause of a storage failure", func(t *testing.T) {
+		f := newFixture(t, false)
+		storageDown := errors.New("connection refused")
+		f.users.createErr = storageDown
+
+		err := f.svc.CreateUser(ctx, "admin", newPassword)
+
+		if !errors.Is(err, storageDown) || errors.Is(err, domain.ErrUserExists) {
+			t.Errorf("CreateUser() error = %v, want it to wrap %v", err, storageDown)
+		}
+	})
+
+	t.Run("names empty credentials", func(t *testing.T) {
+		f := newFixture(t, false)
+
+		err := f.svc.CreateUser(ctx, "", newPassword)
+
+		if !errors.Is(err, ErrEmptyCredentials) {
+			t.Errorf("CreateUser() error = %v, want %v", err, ErrEmptyCredentials)
 		}
 	})
 }

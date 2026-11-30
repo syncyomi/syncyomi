@@ -2,10 +2,13 @@ package database
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
-
+	"github.com/lib/pq"
 	"github.com/rs/zerolog"
 )
 
@@ -84,8 +87,8 @@ func TestUserRepo_StoresTheStamp(t *testing.T) {
 	ctx := context.Background()
 	repo, _ := newTestUserRepo(t)
 
-	if err := repo.Store(ctx, domain.User{Username: "admin", Password: "h", Stamp: "s1"}); err != nil {
-		t.Fatalf("Store() error = %v", err)
+	if err := repo.StoreFirst(ctx, domain.User{Username: "admin", Password: "h", Stamp: "s1"}); err != nil {
+		t.Fatalf("StoreFirst() error = %v", err)
 	}
 
 	byName, _ := repo.FindByUsername(ctx, "admin")
@@ -93,6 +96,88 @@ func TestUserRepo_StoresTheStamp(t *testing.T) {
 	if byName == nil || byName.Stamp != "s1" || first == nil || first.Stamp != "s1" {
 		t.Errorf("FindByUsername() = %+v, FindFirst() = %+v, want stamp s1 on both", byName, first)
 	}
+}
+
+func TestUserRepo_StoreFirst(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("refuses a user when one already exists", func(t *testing.T) {
+		repo, db := newTestUserRepo(t)
+		mustExec(t, db, `INSERT INTO users (username, password) VALUES ('admin', 'h1')`)
+
+		err := repo.StoreFirst(ctx, domain.User{Username: "second", Password: "h2", Stamp: "s2"})
+
+		if !errors.Is(err, domain.ErrUserExists) {
+			t.Errorf("StoreFirst() error = %v, want %v", err, domain.ErrUserExists)
+		}
+		if got := countUsers(t, db); got != 1 {
+			t.Errorf("users = %d, want 1", got)
+		}
+	})
+
+	t.Run("lets one of several concurrent callers store the first user", func(t *testing.T) {
+		const rounds, callers = 20, 8
+
+		for round := range rounds {
+			repo, db := newTestUserRepo(t)
+			start := make(chan struct{})
+			results := make([]error, callers)
+			var wg sync.WaitGroup
+
+			for caller := range callers {
+				wg.Go(func() {
+					<-start
+					results[caller] = repo.StoreFirst(ctx, domain.User{Username: fmt.Sprintf("user-%d", caller), Password: "h", Stamp: "s"})
+				})
+			}
+			close(start)
+			wg.Wait()
+
+			stored := 0
+			for caller, err := range results {
+				switch {
+				case err == nil:
+					stored++
+				case !errors.Is(err, domain.ErrUserExists):
+					t.Fatalf("round %d caller %d: StoreFirst() error = %v, want nil or %v", round, caller, err, domain.ErrUserExists)
+				}
+			}
+			if got := countUsers(t, db); stored != 1 || got != 1 {
+				t.Fatalf("round %d: %d callers stored, users = %d, want 1 and 1", round, stored, got)
+			}
+		}
+	})
+}
+
+func TestLostFirstUserRace(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"a postgres serialization failure", &pq.Error{Code: "40001"}, true},
+		{"a wrapped postgres serialization failure", fmt.Errorf("commit: %w", &pq.Error{Code: "40001"}), true},
+		{"another postgres error", &pq.Error{Code: "08006"}, false},
+		{"a non-postgres error", errors.New("disk full"), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := lostFirstUserRace(tt.err); got != tt.want {
+				t.Errorf("lostFirstUserRace(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
+
+func countUsers(t *testing.T, db *DB) int {
+	t.Helper()
+
+	var count int
+	if err := db.handler.QueryRow(`SELECT count(*) FROM users`).Scan(&count); err != nil {
+		t.Fatalf("count users: %v", err)
+	}
+
+	return count
 }
 
 func TestUserRepo_RehashPassword(t *testing.T) {

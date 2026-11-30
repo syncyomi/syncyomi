@@ -3,7 +3,6 @@ package user
 import (
 	"context"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
-	"github.com/SyncYomi/SyncYomi/pkg/errors"
 )
 
 type Service interface {
@@ -51,14 +50,5 @@ func (s *service) RehashPassword(ctx context.Context, id int, oldHash, newHash s
 }
 
 func (s *service) CreateUser(ctx context.Context, newUser domain.User) error {
-	userCount, err := s.repo.GetUserCount(ctx)
-	if err != nil {
-		return err
-	}
-
-	if userCount > 0 {
-		return errors.New("only 1 user account is supported at the moment")
-	}
-
-	return s.repo.Store(ctx, newUser)
+	return s.repo.StoreFirst(ctx, newUser)
 }

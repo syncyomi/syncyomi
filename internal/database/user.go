@@ -3,10 +3,13 @@ package database
 import (
 	"context"
 	"database/sql"
+	stderrors "errors"
+
 	sq "github.com/Masterminds/squirrel"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/SyncYomi/SyncYomi/internal/logger"
 	"github.com/SyncYomi/SyncYomi/pkg/errors"
+	"github.com/lib/pq"
 	"github.com/rs/zerolog"
 )
 
@@ -72,26 +75,55 @@ func (r *UserRepo) findOne(ctx context.Context, queryBuilder sq.SelectBuilder) (
 	return &user, nil
 }
 
-func (r *UserRepo) Store(ctx context.Context, user domain.User) error {
+// Postgres at its default READ COMMITTED lets two concurrent conditional inserts both find the users table empty.
+var firstUserTxOptions = &sql.TxOptions{Isolation: sql.LevelSerializable}
 
-	var err error
+func (r *UserRepo) StoreFirst(ctx context.Context, user domain.User) error {
+	firstUser := sq.
+		Select().
+		Column(sq.Expr("?, ?, ?", user.Username, user.Password, user.Stamp)).
+		Where("NOT EXISTS (SELECT 1 FROM users)")
 
-	queryBuilder := r.db.squirrel.
+	query, args, err := r.db.squirrel.
 		Insert("users").
 		Columns("username", "password", "password_stamp").
-		Values(user.Username, user.Password, user.Stamp)
-
-	query, args, err := queryBuilder.ToSql()
+		Select(firstUser).
+		ToSql()
 	if err != nil {
 		return errors.Wrap(err, "error building query")
 	}
 
-	_, err = r.db.handler.ExecContext(ctx, query, args...)
+	tx, err := r.db.handler.BeginTx(ctx, firstUserTxOptions)
+	if err != nil {
+		return errors.Wrap(err, "error starting transaction")
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	result, err := tx.ExecContext(ctx, query, args...)
+	if lostFirstUserRace(err) {
+		return domain.ErrUserExists
+	}
 	if err != nil {
 		return errors.Wrap(err, "error executing query")
 	}
 
-	return err
+	stored, err := result.RowsAffected()
+	if err != nil {
+		return errors.Wrap(err, "error reading affected rows")
+	}
+	if stored == 0 {
+		return domain.ErrUserExists
+	}
+
+	err = tx.Commit()
+	if lostFirstUserRace(err) {
+		return domain.ErrUserExists
+	}
+	if err != nil {
+		return errors.Wrap(err, "error committing transaction")
+	}
+
+	return nil
 }
 
 func (r *UserRepo) FindFirst(ctx context.Context) (*domain.User, error) {
@@ -157,4 +189,11 @@ func (r *UserRepo) RehashPassword(ctx context.Context, id int, oldHash, newHash 
 	}
 
 	return affected > 0, nil
+}
+
+const postgresSerializationFailure = "40001"
+
+func lostFirstUserRace(err error) bool {
+	var pqErr *pq.Error
+	return stderrors.As(err, &pqErr) && pqErr.Code == postgresSerializationFailure
 }
