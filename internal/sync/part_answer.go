@@ -8,7 +8,6 @@ import (
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/SyncYomi/SyncYomi/internal/merge"
-	"google.golang.org/protobuf/proto"
 )
 
 type keySet map[merge.Kind]map[string]struct{}
@@ -159,7 +158,7 @@ func addMissingManga(ctx context.Context, tx domain.SyncStoreReader, q partQuery
 			want.add(it)
 			continue
 		}
-		favorite, err := isFavoritePayload(it.Payload)
+		favorite, err := backup.IsFavoritePayload(it.Payload)
 		if err != nil {
 			return err
 		}
@@ -168,14 +167,6 @@ func addMissingManga(ctx context.Context, tx domain.SyncStoreReader, q partQuery
 		}
 	}
 	return nil
-}
-
-func isFavoritePayload(payload []byte) (bool, error) {
-	var m pb.BackupManga
-	if err := proto.Unmarshal(payload, &m); err != nil {
-		return false, fmt.Errorf("decode manga: %w", err)
-	}
-	return backup.IsFavorite(&m), nil
 }
 
 func addMissingSettings(ctx context.Context, tx domain.SyncStoreReader, body keySet, want itemSet) error {

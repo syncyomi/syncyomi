@@ -85,6 +85,14 @@ func IsFavorite(m *pb.BackupManga) bool {
 	return m.Favorite == nil || *m.Favorite
 }
 
+func IsFavoritePayload(payload []byte) (bool, error) {
+	var m pb.BackupManga
+	if err := proto.Unmarshal(payload, &m); err != nil {
+		return false, fmt.Errorf("decode manga: %w", err)
+	}
+	return IsFavorite(&m), nil
+}
+
 func SetFavorite(m *pb.BackupManga, favorite bool) {
 	m.Favorite = proto.Bool(favorite)
 }
