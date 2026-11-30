@@ -15,10 +15,6 @@ import (
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
 )
 
-// TestS31_DeviceHistoryTombstoneReachesPeer proves that clearing history in the TachiyomiSY UI reaches
-// the server as a `history` tombstone carrying the removal's action time, that the peer loses the entry,
-// that neither a stale re-upload nor a resync brings it back, and that the client drops the queued key
-// once the server acknowledged it.
 func TestS31_DeviceHistoryTombstoneReachesPeer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Minute)
 	defer cancel()
@@ -37,13 +33,10 @@ func TestS31_DeviceHistoryTombstoneReachesPeer(t *testing.T) {
 		awaitLastReadAt(t, ctx, e, stateTitle, stateChapterURL, readAt)
 	}
 
-	// Created before the removal, so its delta reports the tombstone A queues.
 	peer := harness.NewSyntheticClient(srv, "e2e-history-peer")
 	peerDelta(t, ctx, peer)
 	histKey := backup.HistoryKey(backup.MangaKey(harness.FixtureSource, "/e2e/E2E Alpha/01"), stateChapterURL)
 
-	// Chapters are marked read so the comparison after the clear means "clearing history does not
-	// unmark chapters": with nothing read, both counts would be 0 and the check could not fail.
 	if err := emuA.RunFlow(ctx, harness.FlowPath("mark_read.yaml"), artifactDir,
 		map[string]string{"TITLE": stateTitle}); err != nil {
 		t.Fatalf("mark_read flow: %v", err)
@@ -60,15 +53,10 @@ func TestS31_DeviceHistoryTombstoneReachesPeer(t *testing.T) {
 	}
 	queuedAt := awaitQueuedHistory(t, ctx, emuA, stateChapterURL)
 
-	// Start the sync in a later second than the removal (bounded, so a skewed device clock cannot hang
-	// the test): a server that stamped its own receipt time would otherwise land in the removal's second
-	// and the equality below could not tell the two apart.
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Unix() <= queuedAt && time.Now().Before(deadline); {
 		time.Sleep(100 * time.Millisecond)
 	}
 	syncStarted := time.Now().Unix()
-	// Read once and gate both comparisons on it: only a device clock ahead of this host can still put the
-	// removal after the sync start, and the server clamps such a time to its own clock.
 	skewAhead := queuedAt >= syncStarted
 	if skewAhead {
 		t.Logf("%s: the device clock is %ds ahead of this host, comparing the tombstone time clamped", emuA.AVD, queuedAt-syncStarted)
@@ -108,7 +96,6 @@ func TestS31_DeviceHistoryTombstoneReachesPeer(t *testing.T) {
 	syncViaBroadcast(t, ctx, emuB, srv)
 	awaitHistoryGone(t, ctx, emuB, stateTitle, stateChapterURL)
 
-	// A stale re-upload of the read must not resurrect it anywhere: its time is older than the tombstone.
 	stale := historyOnly(t, ctx, srv, stateTitle, stateChapterURL, readAt)
 	if _, err := harness.NewSyntheticClient(srv, "e2e-history-stale").Merge(ctx, stale, harness.MergeOptions{}); err != nil {
 		t.Fatalf("stale history merge: %v", err)
@@ -120,9 +107,6 @@ func TestS31_DeviceHistoryTombstoneReachesPeer(t *testing.T) {
 	}
 	requireNoHistoryURL(t, snapshotNow(t, ctx, srv), stateTitle, stateChapterURL)
 
-	// Second phase: both devices queue the same history tombstone before either syncs, so A's deletion
-	// arrives at a row B already deleted. It is declined, and still acknowledged: A's queue must clear
-	// and the entry must stay gone everywhere.
 	const (
 		secondTitle = "E2E Alpha 02"
 		secondURL   = "/e2e/E2E Alpha/02/ch01"
@@ -137,9 +121,6 @@ func TestS31_DeviceHistoryTombstoneReachesPeer(t *testing.T) {
 		syncViaBroadcast(t, ctx, e, srv)
 		awaitLastReadAt(t, ctx, e, secondTitle, secondURL, secondReadAt)
 	}
-	// B clears first and A second, so A's tombstone carries the later second: B's row is stamped with the
-	// earlier one, which a bare modified_at <= at filter would match, so only the already-deleted guard
-	// can decline A's deletion — and a re-apply is what the two watchers below would see.
 	for _, e := range []*harness.Emulator{emuB, emuA} {
 		if err := e.RunFlow(ctx, harness.FlowPath("clear_history.yaml"), artifactDir, nil); err != nil {
 			t.Fatalf("clear_history flow on %s: %v", e.AVD, err)
@@ -147,8 +128,6 @@ func TestS31_DeviceHistoryTombstoneReachesPeer(t *testing.T) {
 		awaitQueuedHistory(t, ctx, e, secondURL)
 	}
 
-	// Primed before B's sync, so its delta is where the tombstone first appears, with the seq and time
-	// the store gave it.
 	watchBeforeB := harness.NewSyntheticClient(srv, "e2e-history-second-before-b")
 	peerDelta(t, ctx, watchBeforeB)
 	syncViaBroadcast(t, ctx, emuB, srv)
@@ -159,30 +138,21 @@ func TestS31_DeviceHistoryTombstoneReachesPeer(t *testing.T) {
 			applied.Seq, applied.At)
 	}
 
-	// Primed after B's sync, so only a write A's sync makes can ever appear in it.
 	watchBeforeA := harness.NewSyntheticClient(srv, "e2e-history-second-before-a")
 	peerDelta(t, ctx, watchBeforeA)
 
 	syncViaBroadcast(t, ctx, emuA, srv)
 	requireNoHistoryURL(t, snapshotNow(t, ctx, srv), secondTitle, secondURL)
-	// A's deletion names a row B already tombstoned, so the merge drops it before the store: the row
-	// keeps the seq and time B's tombstone gave it (the values captured above), and neither watcher is
-	// told again. A re-apply would bump the seq and restamp modified_at, which both of them would report.
 	requireNoDeletion(t, peerDelta(t, ctx, watchBeforeA), "history", secondKey)
 	requireNoDeletion(t, peerDelta(t, ctx, watchBeforeB), "history", secondKey)
 	awaitQueueCleared(t, ctx, emuA, secondURL)
 	for _, e := range []*harness.Emulator{emuA, emuB} {
 		awaitHistoryGone(t, ctx, e, secondTitle, secondURL)
 	}
-	// Another sync must not put the key back in the queue: this proves it stays absent, not that the
-	// sync sent nothing.
 	syncViaBroadcast(t, ctx, emuA, srv)
 	awaitQueueCleared(t, ctx, emuA, secondURL)
 }
 
-// TestS32_TombstoneSecondGranularity proves the client applies the server's rule on whole seconds: a
-// read whose millis fall inside the tombstone's second is deleted, while a deletion older than the read
-// it names is declined by the server, so no device is ever told and the read survives.
 func TestS32_TombstoneSecondGranularity(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Minute)
 	defer cancel()
@@ -192,8 +162,6 @@ func TestS32_TombstoneSecondGranularity(t *testing.T) {
 	pairBoth(t, ctx, srv)
 
 	t0 := time.Now().Add(-time.Hour).Unix()
-	// The read sits 900 ms inside t0's second: the client compares read_at/1000 against `at`, so it
-	// deletes the row; a comparison on raw milliseconds would keep it and this test would fail.
 	readAt := t0*1000 + 900
 	seeder := harness.NewSyntheticClient(srv, "e2e-granularity")
 	staged := historyOnly(t, ctx, srv, stateTitle, stateChapterURL, readAt)
@@ -210,9 +178,6 @@ func TestS32_TombstoneSecondGranularity(t *testing.T) {
 	syncViaBroadcast(t, ctx, emuA, srv)
 	awaitHistoryGone(t, ctx, emuA, stateTitle, stateChapterURL)
 
-	// The survival half: the server declines a deletion older than the read it names, so no device is
-	// ever told about it and the read stays where it is. The device checks below fail for a client that
-	// dropped the row without being told; they do not exercise its own keep-a-newer-read branch.
 	const (
 		newerTitle = "E2E Alpha 02"
 		newerURL   = "/e2e/E2E Alpha/02/ch01"
@@ -228,8 +193,6 @@ func TestS32_TombstoneSecondGranularity(t *testing.T) {
 		awaitLastReadAt(t, ctx, e, newerTitle, newerURL, newerAt)
 	}
 
-	// Primed before the deletion: its next delta covers exactly the window the deletion would write in,
-	// so a tombstone the server wrongly emitted would show up there.
 	watcher := harness.NewSyntheticClient(srv, "e2e-granularity-watch")
 	peerDelta(t, ctx, watcher)
 	requireDeclinedDeletion(t, ctx, srv, seeder, "a deletion older than the newer read",
@@ -253,7 +216,6 @@ type deviceState struct {
 	readCount int
 }
 
-// deviceStateNow reads the device's library size and the read chapters of one title in a single pull.
 func deviceStateNow(t *testing.T, ctx context.Context, e *harness.Emulator, title string) deviceState {
 	t.Helper()
 	dbPath, err := e.PullAppDB(ctx, filepath.Join(artifactDir, harness.SanitizeName(t.Name()), "db-"+e.AVD))
@@ -276,8 +238,6 @@ func deviceStateNow(t *testing.T, ctx context.Context, e *harness.Emulator, titl
 	return deviceState{titles: titles, readCount: read}
 }
 
-// requireNoHistoryURL asserts the payload still carries the manga but no longer the history entry: a
-// history tombstone removes the read, not the library entry it belongs to.
 func requireNoHistoryURL(t *testing.T, b *pb.Backup, title, chapterURL string) {
 	t.Helper()
 	if urls := historyURLs(requireManga(t, b, title)); slices.Contains(urls, chapterURL) {
@@ -285,7 +245,6 @@ func requireNoHistoryURL(t *testing.T, b *pb.Backup, title, chapterURL string) {
 	}
 }
 
-// awaitHistoryGone waits for the history row to be gone; LastReadAt reports 0 for a missing row.
 func awaitHistoryGone(t *testing.T, ctx context.Context, e *harness.Emulator, title, chapterURL string) {
 	t.Helper()
 	awaitLastReadAt(t, ctx, e, title, chapterURL, 0)
