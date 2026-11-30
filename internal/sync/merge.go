@@ -790,25 +790,19 @@ func (s *service) delta(ctx context.Context, tx domain.SyncStoreReader, cursor i
 		return nil, false, err
 	}
 
-	want := map[merge.Kind]map[string]*merge.Item{}
-	add := func(it *merge.Item) {
-		if want[it.Kind] == nil {
-			want[it.Kind] = map[string]*merge.Item{}
-		}
-		want[it.Kind][it.Key] = it
-	}
+	want := itemSet{}
 
 	changed = res.ChangedForClient
 	for _, it := range since {
 		switch {
 		case it.Kind == merge.KindCategory:
-			add(it)
+			want.add(it)
 			if it.Seq > cursor && it.OriginDevice != device {
 				changed = true
 			}
 		case it.OriginDevice == device:
 		default:
-			add(it)
+			want.add(it)
 			changed = true
 		}
 	}
@@ -819,53 +813,12 @@ func (s *service) delta(ctx context.Context, tx domain.SyncStoreReader, cursor i
 			return nil, false, err
 		}
 		for _, it := range returned {
-			add(it)
+			want.add(it)
 		}
 	}
 
-	var parents []string
-	for _, kind := range []merge.Kind{merge.KindChapter, merge.KindHistory} {
-		for _, child := range want[kind] {
-			if want[merge.KindManga][child.ParentKey] == nil {
-				parents = append(parents, child.ParentKey)
-			}
-		}
-	}
-	if len(parents) > 0 {
-		mangas, err := tx.GetItems(ctx, merge.KindManga, parents)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, m := range mangas {
-			add(m)
-		}
-	}
-	if len(want[merge.KindManga]) > 0 {
-		keys := make([]string, 0, len(want[merge.KindManga]))
-		for key := range want[merge.KindManga] {
-			keys = append(keys, key)
-		}
-		children, err := tx.ChildrenOf(ctx, keys)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, child := range children {
-			add(child)
-		}
-	}
-
-	var items []*merge.Item
-	for _, byKey := range want {
-		for _, it := range byKey {
-			items = append(items, it)
-		}
-	}
-	out, err = backup.Render(items)
-	if err != nil {
-		return nil, false, err
-	}
-	out.Deletions = backup.DeletedItems(items)
-	return out, changed, nil
+	out, err = want.render(ctx, tx)
+	return out, changed, err
 }
 
 func (s *service) refreshRenderCache(ctx context.Context, tx domain.SyncStoreTx) error {
