@@ -162,19 +162,9 @@ func (t *syncStoreTx) ItemRefsOfKind(ctx context.Context, kind merge.Kind) ([]do
 }
 
 func (t *syncStoreTx) ChildRefsOf(ctx context.Context, mangaKeys []string) ([]domain.ItemRef, error) {
-	var out []domain.ItemRef
-	for start := 0; start < len(mangaKeys); start += sqlBatchSize {
-		end := min(start+sqlBatchSize, len(mangaKeys))
-		refs, err := t.queryRefs(ctx, sq.And{
-			sq.Eq{"user_api_key": t.apiKey, "kind": []string{string(merge.KindChapter), string(merge.KindHistory)}},
-			sq.Eq{"parent_key": mangaKeys[start:end]},
-		})
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, refs...)
-	}
-	return out, nil
+	return queryChildren(t.apiKey, mangaKeys, func(where sq.Sqlizer) ([]domain.ItemRef, error) {
+		return t.queryRefs(ctx, where)
+	})
 }
 
 func (t *syncStoreTx) queryRefs(ctx context.Context, where sq.Sqlizer) ([]domain.ItemRef, error) {
@@ -234,17 +224,23 @@ func (t *syncStoreTx) ItemsByKeys(ctx context.Context, keys map[merge.Kind][]str
 }
 
 func (t *syncStoreTx) ChildrenOf(ctx context.Context, mangaKeys []string) ([]*merge.Item, error) {
-	var out []*merge.Item
+	return queryChildren(t.apiKey, mangaKeys, func(where sq.Sqlizer) ([]*merge.Item, error) {
+		return t.queryItems(ctx, where)
+	})
+}
+
+func queryChildren[T any](apiKey string, mangaKeys []string, query func(where sq.Sqlizer) ([]T, error)) ([]T, error) {
+	var out []T
 	for start := 0; start < len(mangaKeys); start += sqlBatchSize {
 		end := min(start+sqlBatchSize, len(mangaKeys))
-		items, err := t.queryItems(ctx, sq.And{
-			sq.Eq{"user_api_key": t.apiKey, "kind": []string{string(merge.KindChapter), string(merge.KindHistory)}},
+		found, err := query(sq.And{
+			sq.Eq{"user_api_key": apiKey, "kind": []string{string(merge.KindChapter), string(merge.KindHistory)}},
 			sq.Eq{"parent_key": mangaKeys[start:end]},
 		})
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, items...)
+		out = append(out, found...)
 	}
 	return out, nil
 }
