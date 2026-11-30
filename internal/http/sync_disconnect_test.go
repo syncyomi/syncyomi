@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	gosync "sync"
 	"testing"
 
@@ -162,4 +163,43 @@ func mustDecode(t *testing.T, data []byte) *pb.Backup {
 		t.Fatal(err)
 	}
 	return b
+}
+
+func TestSyncWrites_DoNotLogAnErrorWhenTheClientLeftWhileQueued(t *testing.T) {
+	tests := []struct {
+		name    string
+		mock    *mockSyncService
+		method  string
+		target  string
+		body    []byte
+		headers map[string]string
+	}{
+		{name: "merge", mock: &mockSyncService{mergeErr: context.Canceled}, method: http.MethodPost, target: "/v2/merge", body: encodedBackup(t, "/m"), headers: map[string]string{"X-Device-ID": "d"}},
+		{name: "deletions", mock: &mockSyncService{deleteErr: context.Canceled}, method: http.MethodPost, target: "/v2/deletions", body: []byte(`{"items":[{"kind":"manga","key":"1|/m"}]}`), headers: map[string]string{"X-Device-ID": "d"}},
+		{name: "put", mock: &mockSyncService{putErr: context.Canceled}, method: http.MethodPut, target: "/content", body: encodedBackup(t, "/m")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			r := chi.NewRouter()
+			r.Route("/", func(r chi.Router) {
+				newSyncHandler(encoder{}, zerolog.New(&logs).Level(zerolog.DebugLevel), tt.mock, 0).Routes(r)
+			})
+			req := httptest.NewRequest(tt.method, tt.target, bytes.NewReader(tt.body))
+			req.Header.Set("X-API-Token", "key1")
+			for k, v := range tt.headers {
+				req.Header.Set(k, v)
+			}
+			rec := httptest.NewRecorder()
+
+			r.ServeHTTP(rec, req)
+
+			if strings.Contains(logs.String(), `"level":"error"`) {
+				t.Errorf("an abandoned request was logged as an error: %s", logs.String())
+			}
+			if rec.Code == http.StatusInternalServerError {
+				t.Errorf("status = %d, want no answer for a client that left", rec.Code)
+			}
+		})
+	}
 }

@@ -122,6 +122,10 @@ func (h syncHandler) putContent(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusPreconditionFailed)
 			return
 		}
+		if clientGone(err) {
+			h.log.Debug().Err(err).Msg("upload abandoned: client left while queued")
+			return
+		}
 		h.log.Error().Err(err).Msg("failed to store sync data")
 		h.encoder.StatusInternalError(w)
 		return

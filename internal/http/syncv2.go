@@ -124,6 +124,10 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 			bad("body is not a valid backup")
 			return
 		}
+		if clientGone(err) {
+			h.log.Debug().Err(err).Msg("merge abandoned: client left while queued")
+			return
+		}
 		h.log.Error().Err(err).Msg("merge failed")
 		h.encoder.StatusInternalError(w)
 		return
@@ -214,6 +218,10 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 		var err error
 		applied, err = h.syncService.DeleteItems(ctx, r.Header.Get("X-API-Token"), dev, tombstones)
 		if err != nil {
+			if clientGone(err) {
+				h.log.Debug().Err(err).Msg("deletions abandoned: client left while queued")
+				return
+			}
 			h.log.Error().Err(err).Msg("deletions failed")
 			h.encoder.StatusInternalError(w)
 			return
