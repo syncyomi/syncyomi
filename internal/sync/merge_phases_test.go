@@ -21,13 +21,15 @@ import (
 
 type recordingStore struct {
 	domain.SyncStore
-	mu        gosync.Mutex
-	writes    [][]string
-	reads     [][]string
-	rows      int
-	applied   int
-	afterRead func(calls []string)
-	failRead  func(writesDone int) error
+	mu          gosync.Mutex
+	writes      [][]string
+	reads       [][]string
+	rows        int
+	applied     int
+	rawBytes    int
+	renderBytes int
+	afterRead   func(calls []string)
+	failRead    func(writesDone int) error
 
 	firstCall   gosync.Once
 	onFirstCall func()
@@ -51,6 +53,8 @@ func (r *recordingStore) Tx(ctx context.Context, apiKey string, fn func(tx domai
 	r.writes = append(r.writes, calls.names)
 	r.rows += calls.rows
 	r.applied += calls.applied
+	r.rawBytes += calls.rawBytes
+	r.renderBytes += calls.renderBytes
 	r.mu.Unlock()
 	return err
 }
@@ -65,6 +69,18 @@ func (r *recordingStore) itemsApplied() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.applied
+}
+
+func (r *recordingStore) rawBytesReturned() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.rawBytes
+}
+
+func (r *recordingStore) renderBytesReturned() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.renderBytes
 }
 
 func (r *recordingStore) callCount(name string) int {
@@ -98,6 +114,8 @@ func (r *recordingStore) ReadTx(ctx context.Context, apiKey string, fn func(tx d
 	r.mu.Lock()
 	r.reads = append(r.reads, calls.names)
 	r.rows += calls.rows
+	r.rawBytes += calls.rawBytes
+	r.renderBytes += calls.renderBytes
 	hook := r.afterRead
 	r.mu.Unlock()
 	if hook != nil && err == nil {
@@ -107,9 +125,25 @@ func (r *recordingStore) ReadTx(ctx context.Context, apiKey string, fn func(tx d
 }
 
 type callLog struct {
-	names   []string
-	rows    int
-	applied int
+	names       []string
+	rows        int
+	applied     int
+	rawBytes    int
+	renderBytes int
+}
+
+func (c *callLog) returnedRaw(raw *domain.RawBlob, err error) (*domain.RawBlob, error) {
+	if raw != nil {
+		c.rawBytes += len(raw.Data)
+	}
+	return raw, err
+}
+
+func (c *callLog) returnedRender(rc *domain.RenderCache, err error) (*domain.RenderCache, error) {
+	if rc != nil {
+		c.renderBytes += len(rc.Data)
+	}
+	return rc, err
 }
 
 func (c *callLog) note(name string) { c.names = append(c.names, name) }
@@ -173,11 +207,11 @@ func (r *recordingTx) ChildrenOf(ctx context.Context, mangaKeys []string) ([]*me
 }
 func (r *recordingTx) RenderCache(ctx context.Context) (*domain.RenderCache, error) {
 	r.log.note("RenderCache")
-	return r.SyncStoreTx.RenderCache(ctx)
+	return r.log.returnedRender(r.SyncStoreTx.RenderCache(ctx))
 }
 func (r *recordingTx) RawBlob(ctx context.Context) (*domain.RawBlob, error) {
 	r.log.note("RawBlob")
-	return r.SyncStoreTx.RawBlob(ctx)
+	return r.log.returnedRaw(r.SyncStoreTx.RawBlob(ctx))
 }
 func (r *recordingTx) SetDeviceCursor(ctx context.Context, dc domain.DeviceCursor) error {
 	r.log.note("SetDeviceCursor")
@@ -197,6 +231,14 @@ func (r *recordingReader) Exists() bool {
 func (r *recordingReader) Categories(ctx context.Context) ([]*merge.Item, error) {
 	r.log.note("Categories")
 	return r.log.returnedItems(r.SyncStoreReader.Categories(ctx))
+}
+func (r *recordingReader) RenderCache(ctx context.Context) (*domain.RenderCache, error) {
+	r.log.note("RenderCache")
+	return r.log.returnedRender(r.SyncStoreReader.RenderCache(ctx))
+}
+func (r *recordingReader) RawBlob(ctx context.Context) (*domain.RawBlob, error) {
+	r.log.note("RawBlob")
+	return r.log.returnedRaw(r.SyncStoreReader.RawBlob(ctx))
 }
 func (r *recordingReader) GetItems(ctx context.Context, kind merge.Kind, keys []string) (map[string]*merge.Item, error) {
 	r.log.note("GetItems")

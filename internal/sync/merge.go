@@ -204,26 +204,30 @@ func (s *service) settleLegacy(ctx context.Context, apiKey string) (seqMoved boo
 }
 
 func (s *service) legacyStateOf(ctx context.Context, tx domain.SyncStoreReader) (legacyState, error) {
-	raw, err := tx.RawBlob(ctx)
+	raw, err := tx.RawState(ctx)
 	if err != nil {
 		return legacyState{}, err
 	}
-	rc, err := promotablePayload(ctx, tx, raw)
+	promotable, err := isPromotable(ctx, tx, raw)
 	if err != nil {
 		return legacyState{}, err
 	}
-	return legacyState{promotable: rc != nil, pending: raw != nil && raw.Pending}, nil
+	return legacyState{promotable: promotable, pending: raw != nil && raw.Pending}, nil
 }
 
-func promotablePayload(ctx context.Context, tx domain.SyncStoreReader, raw *domain.RawBlob) (*domain.RenderCache, error) {
+func isPromotable(ctx context.Context, tx domain.SyncStoreReader, raw *domain.RawState) (bool, error) {
 	if tx.Exists() || raw != nil {
-		return nil, nil
+		return false, nil
 	}
-	rc, err := tx.RenderCache(ctx)
-	if err != nil || rc == nil || rc.RenderedSeq != nil {
-		return nil, err
+	render, err := tx.RenderState(ctx)
+	if err != nil {
+		return false, err
 	}
-	return rc, nil
+	return render != nil && render.RenderedSeq == nil, nil
+}
+
+func isRenderCurrent(render *domain.RenderState, seq int64) bool {
+	return render != nil && render.RenderedSeq != nil && *render.RenderedSeq == seq
 }
 
 type preparedMerge struct {
@@ -304,7 +308,7 @@ func (s *service) respondMerge(ctx context.Context, req MergeRequest, preparedSe
 }
 
 func holdsImportedV1Upload(ctx context.Context, tx domain.SyncStoreReader) (bool, error) {
-	raw, err := tx.RawBlob(ctx)
+	raw, err := tx.RawState(ctx)
 	return raw != nil && !raw.Pending, err
 }
 
@@ -364,13 +368,9 @@ func (s *service) GetContent(ctx context.Context, apiKey string) (*Snapshot, err
 		if err := s.promoteLegacy(ctx, tx); err != nil {
 			return err
 		}
-		raw, err := tx.RawBlob(ctx)
-		if err != nil {
+		var err error
+		if snap, err = currentRawSnapshot(ctx, tx); err != nil || snap != nil {
 			return err
-		}
-		if raw != nil && raw.Seq == tx.Seq() {
-			snap = &Snapshot{Data: raw.Data, ETag: raw.ETag, Cursor: tx.Seq()}
-			return nil
 		}
 		if !tx.Exists() {
 			return ErrNoData
@@ -391,16 +391,23 @@ func (s *service) GetContent(ctx context.Context, apiKey string) (*Snapshot, err
 func (s *service) currentRaw(ctx context.Context, apiKey string) (*Snapshot, error) {
 	var snap *Snapshot
 	err := s.store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
-		raw, err := tx.RawBlob(ctx)
-		if err != nil {
-			return err
-		}
-		if raw != nil && raw.Seq == tx.Seq() {
-			snap = &Snapshot{Data: raw.Data, ETag: raw.ETag, Cursor: tx.Seq()}
-		}
-		return nil
+		var err error
+		snap, err = currentRawSnapshot(ctx, tx)
+		return err
 	})
 	return snap, err
+}
+
+func currentRawSnapshot(ctx context.Context, tx domain.SyncStoreReader) (*Snapshot, error) {
+	state, err := tx.RawState(ctx)
+	if err != nil || state == nil || state.Seq != tx.Seq() {
+		return nil, err
+	}
+	raw, err := tx.RawBlob(ctx)
+	if err != nil || raw == nil {
+		return nil, err
+	}
+	return &Snapshot{Data: raw.Data, ETag: state.ETag, Cursor: tx.Seq()}, nil
 }
 
 func (s *service) cachedRender(ctx context.Context, apiKey string) (*Snapshot, error) {
@@ -409,27 +416,29 @@ func (s *service) cachedRender(ctx context.Context, apiKey string) (*Snapshot, e
 		if !tx.Exists() {
 			return nil
 		}
-		raw, err := tx.RawBlob(ctx)
+		raw, err := tx.RawState(ctx)
 		if err != nil {
 			return err
 		}
 		if raw != nil && raw.Pending {
 			return nil
 		}
-		rc, err := tx.RenderCache(ctx)
-		if err != nil {
+		render, err := tx.RenderState(ctx)
+		if err != nil || !isRenderCurrent(render, tx.Seq()) {
 			return err
 		}
-		if rc != nil && rc.RenderedSeq != nil && *rc.RenderedSeq == tx.Seq() {
-			snap = &Snapshot{Data: rc.Data, ETag: rc.ETag, Cursor: tx.Seq()}
+		rc, err := tx.RenderCache(ctx)
+		if err != nil || rc == nil {
+			return err
 		}
+		snap = &Snapshot{Data: rc.Data, ETag: rc.ETag, Cursor: tx.Seq()}
 		return nil
 	})
 	return snap, err
 }
 
 func (s *service) v1ETag(ctx context.Context, tx domain.SyncStoreTx) (string, error) {
-	raw, err := tx.RawBlob(ctx)
+	raw, err := tx.RawState(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -446,12 +455,12 @@ func (s *service) v1ETag(ctx context.Context, tx domain.SyncStoreTx) (string, er
 }
 
 func (s *service) renderETag(ctx context.Context, tx domain.SyncStoreTx) (string, error) {
-	rc, err := tx.RenderCache(ctx)
+	render, err := tx.RenderState(ctx)
 	if err != nil {
 		return "", err
 	}
-	if rc != nil && rc.RenderedSeq != nil && *rc.RenderedSeq == tx.Seq() {
-		return rc.ETag, nil
+	if isRenderCurrent(render, tx.Seq()) {
+		return render.ETag, nil
 	}
 	return etagFor(tx.Seq()), nil
 }
@@ -553,11 +562,15 @@ func (s *service) promoteLegacy(ctx context.Context, tx domain.SyncStoreTx) erro
 	if tx.Exists() {
 		return nil
 	}
-	raw, err := tx.RawBlob(ctx)
+	raw, err := tx.RawState(ctx)
 	if err != nil {
 		return err
 	}
-	rc, err := promotablePayload(ctx, tx, raw)
+	promotable, err := isPromotable(ctx, tx, raw)
+	if err != nil || !promotable {
+		return err
+	}
+	rc, err := tx.RenderCache(ctx)
 	if err != nil || rc == nil {
 		return err
 	}
@@ -583,12 +596,16 @@ type preparedImport struct {
 }
 
 func (s *service) prepareImport(ctx context.Context, tx domain.SyncStoreReader) (*preparedImport, error) {
+	state, err := tx.RawState(ctx)
+	if err != nil || state == nil || !state.Pending {
+		return nil, err
+	}
 	raw, err := tx.RawBlob(ctx)
-	if err != nil || raw == nil || !raw.Pending {
+	if err != nil || raw == nil {
 		return nil, err
 	}
 
-	p := &preparedImport{seq: tx.Seq(), rawETag: raw.ETag, start: time.Now()}
+	p := &preparedImport{seq: tx.Seq(), rawETag: state.ETag, start: time.Now()}
 	p.backup, err = backup.Decode(raw.Data)
 	if err == nil {
 		p.items, err = splitBackup(p.backup)
@@ -852,15 +869,14 @@ func (s *service) refreshRenderCache(ctx context.Context, tx domain.SyncStoreTx)
 }
 
 func (s *service) currentRender(ctx context.Context, tx domain.SyncStoreTx) (*domain.RenderCache, error) {
-	rc, err := tx.RenderCache(ctx)
+	render, err := tx.RenderState(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if rc != nil && rc.RenderedSeq != nil && *rc.RenderedSeq == tx.Seq() {
-		return rc, nil
-	}
-	if err := s.refreshRenderCache(ctx, tx); err != nil {
-		return nil, err
+	if !isRenderCurrent(render, tx.Seq()) {
+		if err := s.refreshRenderCache(ctx, tx); err != nil {
+			return nil, err
+		}
 	}
 	return tx.RenderCache(ctx)
 }

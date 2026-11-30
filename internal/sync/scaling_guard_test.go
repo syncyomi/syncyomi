@@ -1,9 +1,11 @@
 package sync
 
 import (
+	"context"
 	"testing"
 
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
+	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -78,5 +80,94 @@ func TestScaling_AnUnchangedFullSyncWritesNothing(t *testing.T) {
 	}
 	if got := readRenderedState(t, svc).seq; got != seqBefore {
 		t.Errorf("seq after an unchanged full sync = %d, want it unchanged at %d", got, seqBefore)
+	}
+}
+
+func importedV1Library(t *testing.T) (svc *service, lib *pb.Backup, etag string) {
+	t.Helper()
+	svc, _ = newTestService(t)
+	lib = benchBackup(guardLibrarySize, guardChaptersPerManga)
+	etag, err := svc.PutContent(context.Background(), "key1", domain.DeviceInfo{}, "", mustEncode(t, lib))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.scheduleImport = func(string) {}
+	return svc, lib, etag
+}
+
+func TestScaling_AOneChapterDeltaOnAnImportedV1KeyLoadsNoBlobBytes(t *testing.T) {
+	svc, lib, _ := importedV1Library(t)
+	cursor := readRenderedState(t, svc).seq
+	rec := recordStore(svc)
+
+	sync2(t, svc, "A", cursor, false, oneChapterDelta(lib))
+
+	if got := rec.rawBytesReturned(); got != 0 {
+		t.Errorf("raw upload bytes loaded by a one-chapter delta = %d, want 0", got)
+	}
+	if got := rec.renderBytesReturned(); got != 0 {
+		t.Errorf("render bytes loaded by a one-chapter delta = %d, want 0", got)
+	}
+}
+
+func TestScaling_AV1PutWithIfMatchLoadsNoBlobBytes(t *testing.T) {
+	svc, lib, etag := importedV1Library(t)
+	rec := recordStore(svc)
+
+	_, err := svc.PutContent(context.Background(), "key1", domain.DeviceInfo{}, etag, mustEncode(t, lib))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.rawBytesReturned(); got != 0 {
+		t.Errorf("raw upload bytes loaded by a v1 PUT with If-Match = %d, want 0", got)
+	}
+	if got := rec.renderBytesReturned(); got != 0 {
+		t.Errorf("render bytes loaded by a v1 PUT with If-Match = %d, want 0", got)
+	}
+}
+
+func TestScaling_AV1PutMatchingACurrentRenderLoadsNoBlobBytes(t *testing.T) {
+	svc, lib, _ := importedV1Library(t)
+	cursor := readRenderedState(t, svc).seq
+	sync2(t, svc, "A", cursor, false, oneChapterDelta(lib))
+	rendered, err := svc.Snapshot(context.Background(), "key1", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := recordStore(svc)
+
+	_, err = svc.PutContent(context.Background(), "key1", domain.DeviceInfo{}, rendered.ETag, mustEncode(t, lib))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.rawBytesReturned(); got != 0 {
+		t.Errorf("raw upload bytes loaded while checking If-Match against a render = %d, want 0", got)
+	}
+	if got := rec.renderBytesReturned(); got != 0 {
+		t.Errorf("render bytes loaded while checking If-Match against a render = %d, want 0", got)
+	}
+}
+
+func TestScaling_ASnapshotServedFromACurrentRenderLoadsTheRenderOnce(t *testing.T) {
+	svc, lib, _ := importedV1Library(t)
+	cursor := readRenderedState(t, svc).seq
+	sync2(t, svc, "A", cursor, false, oneChapterDelta(lib))
+	if _, err := svc.Snapshot(context.Background(), "key1", 0); err != nil {
+		t.Fatal(err)
+	}
+	rec := recordStore(svc)
+
+	served, err := svc.Snapshot(context.Background(), "key1", 0)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := rec.renderBytesReturned(), len(served.Data); got != want {
+		t.Errorf("render bytes loaded = %d, want the served %d once", got, want)
+	}
+	if got := rec.rawBytesReturned(); got != 0 {
+		t.Errorf("raw upload bytes loaded while serving a render = %d, want 0", got)
 	}
 }
