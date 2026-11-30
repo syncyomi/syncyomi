@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"testing"
@@ -296,4 +297,27 @@ func TestRunSnapshot_ImportsPendingV1UploadBeforeRendering(t *testing.T) {
 	if got := historyCount(t, svc); got != historyBefore+1 {
 		t.Errorf("history entries = %d, want %d", got, historyBefore+1)
 	}
+}
+
+func TestPutContent_IfMatchRejectsRenderLeftStaleByV2Write(t *testing.T) {
+	svc, _ := newTestService(t)
+	ctx := context.Background()
+	cursor := seedRenderedLibrary(t, svc)
+	stale, err := svc.GetContent(ctx, "key1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readFirstChapter(t, svc, cursor)
+	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/other", 1, true)}})
+
+	_, err = svc.PutContent(ctx, "key1", domain.DeviceInfo{ID: "phone", Name: "phone"}, stale.ETag, blob)
+
+	if !errors.Is(err, ErrPreconditionFailed) {
+		t.Fatalf("put with etag %q after a v2 write: err = %v, want ErrPreconditionFailed", stale.ETag, err)
+	}
+	snap, err := svc.GetContent(ctx, "key1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantMergedChapterStates(t, snap.Data)
 }
