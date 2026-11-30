@@ -6,22 +6,23 @@ import (
 	"testing"
 )
 
-func appDBWithHistoryQueue(t *testing.T, statements ...string) *sql.DB {
+const historyQueueSchema = `CREATE TABLE pending_history_deletion(
+	id INTEGER NOT NULL PRIMARY KEY,
+	source_id INTEGER NOT NULL,
+	manga_url TEXT NOT NULL,
+	chapter_url TEXT NOT NULL,
+	removed_at_ms INTEGER NOT NULL,
+	UNIQUE(source_id, manga_url, chapter_url)
+)`
+
+func seedAppDB(t *testing.T, statements ...string) *sql.DB {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "tachiyomi.db")
 	seed, err := sql.Open("sqlite", "file:"+path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	schema := `CREATE TABLE pending_history_deletion(
-		id INTEGER NOT NULL PRIMARY KEY,
-		source_id INTEGER NOT NULL,
-		manga_url TEXT NOT NULL,
-		chapter_url TEXT NOT NULL,
-		removed_at_ms INTEGER NOT NULL,
-		UNIQUE(source_id, manga_url, chapter_url)
-	)`
-	for _, stmt := range append([]string{schema}, statements...) {
+	for _, stmt := range statements {
 		if _, err := seed.Exec(stmt); err != nil {
 			t.Fatalf("seed %q: %v", stmt, err)
 		}
@@ -66,7 +67,7 @@ func TestPendingHistoryRemoval(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			db := appDBWithHistoryQueue(t, tc.seed...)
+			db := seedAppDB(t, append([]string{historyQueueSchema}, tc.seed...)...)
 
 			removedAtMs, queued, err := PendingHistoryRemoval(db, "/e2e/E2E Alpha/01/ch01")
 
@@ -81,24 +82,9 @@ func TestPendingHistoryRemoval(t *testing.T) {
 }
 
 func TestPendingHistoryRemovalFailsWithoutTheQueueTable(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "tachiyomi.db")
-	seed, err := sql.Open("sqlite", "file:"+path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := seed.Exec(`CREATE TABLE history(chapter_id INTEGER, last_read INTEGER)`); err != nil {
-		t.Fatal(err)
-	}
-	if err := seed.Close(); err != nil {
-		t.Fatal(err)
-	}
-	db, err := OpenAppDB(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := seedAppDB(t, `CREATE TABLE history(chapter_id INTEGER, last_read INTEGER)`)
 
-	_, _, err = PendingHistoryRemoval(db, "/e2e/E2E Alpha/01/ch01")
+	_, _, err := PendingHistoryRemoval(db, "/e2e/E2E Alpha/01/ch01")
 
 	if err == nil {
 		t.Fatal("got no error from a client build without pending_history_deletion, want one")
