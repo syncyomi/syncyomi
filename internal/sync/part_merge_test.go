@@ -708,3 +708,20 @@ func TestPartMerge_DeletedCategoriesOnAPartRequestTombstoneTheCategory(t *testin
 		t.Errorf("answer carries %d live categories, want none", len(resp.Backup.BackupCategories))
 	}
 }
+
+func TestSuggestedParts_CountsTombstonedChapters(t *testing.T) {
+	svc, _ := newTestService(t)
+	lib := benchBackup(1, chaptersPerPart+1)
+	syncPart(t, svc, "A", 0, Part{Index: 0, Count: 1}, lib)
+	m := lib.BackupManga[0]
+	gone := backup.ChapterKey(mangaKeyOf(m), m.Chapters[0].Url)
+	if _, err := svc.DeleteItems(context.Background(), "key1", domain.DeviceInfo{ID: "A"}, []merge.Tombstone{{Kind: merge.KindChapter, Key: gone}}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := svc.SuggestedParts(context.Background(), "key1")
+
+	if err != nil || got != 2 {
+		t.Errorf("SuggestedParts = %d, %v, want 2: the tombstoned chapter still counts", got, err)
+	}
+}
