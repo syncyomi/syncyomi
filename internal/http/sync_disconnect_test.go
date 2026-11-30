@@ -167,14 +167,15 @@ func mustDecode(t *testing.T, data []byte) *pb.Backup {
 
 func TestSyncWrites_DoNotLogAnErrorWhenTheClientLeftWhileQueued(t *testing.T) {
 	tests := []struct {
-		name    string
-		mock    *mockSyncService
-		method  string
-		target  string
-		body    []byte
-		headers map[string]string
+		name      string
+		mock      *mockSyncService
+		method    string
+		target    string
+		body      []byte
+		headers   map[string]string
+		wantNoLog bool
 	}{
-		{name: "merge", mock: &mockSyncService{mergeErr: context.Canceled}, method: http.MethodPost, target: "/v2/merge", body: encodedBackup(t, "/m"), headers: map[string]string{"X-Device-ID": "d"}},
+		{name: "merge", wantNoLog: true, mock: &mockSyncService{mergeErr: context.Canceled}, method: http.MethodPost, target: "/v2/merge", body: encodedBackup(t, "/m"), headers: map[string]string{"X-Device-ID": "d"}},
 		{name: "deletions", mock: &mockSyncService{deleteErr: context.Canceled}, method: http.MethodPost, target: "/v2/deletions", body: []byte(`{"items":[{"kind":"manga","key":"1|/m"}]}`), headers: map[string]string{"X-Device-ID": "d"}},
 		{name: "put", mock: &mockSyncService{putErr: context.Canceled}, method: http.MethodPut, target: "/content", body: encodedBackup(t, "/m")},
 	}
@@ -196,6 +197,9 @@ func TestSyncWrites_DoNotLogAnErrorWhenTheClientLeftWhileQueued(t *testing.T) {
 
 			if strings.Contains(logs.String(), `"level":"error"`) {
 				t.Errorf("an abandoned request was logged as an error: %s", logs.String())
+			}
+			if tt.wantNoLog && logs.Len() > 0 {
+				t.Errorf("handler logged %s, want nothing: the service already logs the merge", logs.String())
 			}
 			if rec.Code == http.StatusInternalServerError {
 				t.Errorf("status = %d, want no answer for a client that left", rec.Code)

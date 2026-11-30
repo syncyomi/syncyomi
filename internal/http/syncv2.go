@@ -125,7 +125,6 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if clientGone(err) {
-			h.log.Debug().Err(err).Msg("merge abandoned: client left while queued")
 			return
 		}
 		h.encoder.StatusInternalError(w)
