@@ -104,11 +104,18 @@ func syncParts(t *testing.T, svc *service, device string, cursor int64, count in
 	return out
 }
 
+func smallestCursor(runs []*MergeResponse) int64 {
+	smallest := runs[0].Cursor
+	for _, resp := range runs {
+		smallest = min(smallest, resp.Cursor)
+	}
+	return smallest
+}
+
 func seededByParts(t *testing.T, lib *pb.Backup, count int) (*service, int64) {
 	t.Helper()
 	svc, _ := newTestService(t)
-	runs := syncParts(t, svc, "A", 0, count, lib)
-	return svc, runs[len(runs)-1].Cursor
+	return svc, smallestCursor(syncParts(t, svc, "A", 0, count, lib))
 }
 
 func returnedUrls(b *pb.Backup) []string {
@@ -150,8 +157,8 @@ func TestPartMerge_AnInSyncClientReceivesNothingBeyondTheCategories(t *testing.T
 				if len(resp.Backup.BackupCategories) != 1 {
 					t.Errorf("part %d categories = %d, want the one live category", index, len(resp.Backup.BackupCategories))
 				}
-				if resp.Cursor != cursor {
-					t.Errorf("part %d cursor = %d, want %d", index, resp.Cursor, cursor)
+				if want := currentSeq(t, svc); resp.Cursor != want {
+					t.Errorf("part %d cursor = %d, want %d", index, resp.Cursor, want)
 				}
 			}
 		})
@@ -240,7 +247,8 @@ func TestPartMerge_ANonFavouriteTheBodyLacksComesBackOnlyWhenNewerThanTheCursor(
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc, seeded := seededByParts(t, lib, count)
+			svc, _ := seededByParts(t, lib, count)
+			seeded := currentSeq(t, svc)
 			mangaSeq := storedMangaSeq(t, svc, quiet)
 			if tt.touch {
 				changed := libraryManga(partTestManga, false)
@@ -518,10 +526,10 @@ func TestPartMerge_AClientAheadOfTheServerIsAskedForAFullSync(t *testing.T) {
 	lib := partLibrary()
 	quiet := libraryManga(partTestManga, false)
 	lib.BackupManga = append(lib.BackupManga, quiet)
-	svc, seeded := seededByParts(t, lib, count)
+	svc, _ := seededByParts(t, lib, count)
 	home := partOf(quiet, count)
 
-	resp := syncPart(t, svc, "B", seeded+100, home, bodyForPart(withoutManga(lib, quiet), home))
+	resp := syncPart(t, svc, "B", currentSeq(t, svc)+100, home, bodyForPart(withoutManga(lib, quiet), home))
 
 	if !resp.FullRequested || urls(resp.Backup)[quiet.Url] == nil {
 		t.Errorf("FullRequested = %v, returned %v, want a full request and the non-favourite listed as for cursor 0", resp.FullRequested, returnedUrls(resp.Backup))
@@ -605,5 +613,98 @@ func TestSuggestedParts(t *testing.T) {
 				t.Errorf("SuggestedParts = %d, %v, want %d", got, err, tt.want)
 			}
 		})
+	}
+}
+
+func TestPartMerge_TheSmallestCursorOfARunCatchesUpWithAnAnsweredPartChangedMidRun(t *testing.T) {
+	const count = 4
+	lib := partLibrary()
+	svc, before := seededByParts(t, lib, count)
+	firstPart := Part{Index: 0, Count: count}
+	touched := -1
+	for i, m := range lib.BackupManga {
+		if firstPart.contains(mangaKeyOf(m)) {
+			touched = i
+			break
+		}
+	}
+
+	var runs []*MergeResponse
+	for index := 0; index < count; index++ {
+		part := Part{Index: index, Count: count}
+		runs = append(runs, syncPart(t, svc, "B", before, part, bodyForPart(lib, part)))
+		if index == 0 {
+			changed := libraryManga(touched, true)
+			changed.Version, changed.Title = 2, "from C"
+			syncPart(t, svc, "C", currentSeq(t, svc), firstPart, &pb.Backup{BackupManga: []*pb.BackupManga{changed}})
+		}
+	}
+
+	fromSmallest := sync2(t, svc, "B", smallestCursor(runs), false, &pb.Backup{})
+	fromLast := sync2(t, svc, "B", runs[len(runs)-1].Cursor, false, &pb.Backup{})
+	if got := urls(fromSmallest.Backup)[lib.BackupManga[touched].Url]; got == nil || got.Title != "from C" {
+		t.Errorf("delta from the smallest cursor returned %v, want the manga device C changed mid-run", returnedUrls(fromSmallest.Backup))
+	}
+	if got := urls(fromLast.Backup)[lib.BackupManga[touched].Url]; got != nil {
+		t.Errorf("delta from the last part's cursor returned the manga too, the test no longer shows why the smallest cursor is kept")
+	}
+}
+
+func storedCategory(t *testing.T, svc *service, key string) *merge.Item {
+	t.Helper()
+	var found *merge.Item
+	err := svc.store.ReadTx(context.Background(), "key1", func(tx domain.SyncStoreReader) error {
+		categories, err := tx.Categories(context.Background())
+		for _, c := range categories {
+			if c.Key == key {
+				found = c
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
+
+func TestPartMerge_ABeatenCategoryTombstoneComesBackInDeletionsInEveryPart(t *testing.T) {
+	const count = 4
+	lib := partLibrary()
+	svc, cursor := seededByParts(t, lib, count)
+	tombstone := []merge.Tombstone{{Kind: merge.KindCategory, Key: "uid:1"}}
+	if _, err := svc.DeleteItems(context.Background(), "key1", domain.DeviceInfo{ID: "C"}, tombstone); err != nil {
+		t.Fatal(err)
+	}
+
+	for index, resp := range syncParts(t, svc, "B", cursor, count, lib) {
+		if got := deletionKeys(resp.Backup); !slices.Equal(got, []string{"category uid:1"}) {
+			t.Errorf("part %d deletions = %q, want the category tombstone", index, got)
+		}
+		if len(resp.Backup.BackupCategories) != 0 {
+			t.Errorf("part %d returned %d live categories, want none", index, len(resp.Backup.BackupCategories))
+		}
+	}
+}
+
+func TestPartMerge_DeletedCategoriesOnAPartRequestTombstoneTheCategory(t *testing.T) {
+	const count = 2
+	lib := partLibrary()
+	svc, cursor := seededByParts(t, lib, count)
+	part := Part{Index: 1, Count: count}
+
+	resp, err := svc.Merge(context.Background(), MergeRequest{
+		APIKey: "key1", Device: domain.DeviceInfo{ID: "B"}, Cursor: cursor, Full: true, Part: &part,
+		Backup: bodyForPart(&pb.Backup{BackupManga: lib.BackupManga}, part), DeletedCategories: []int64{1},
+	})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := storedCategory(t, svc, "uid:1"); c == nil || !c.Deleted {
+		t.Errorf("stored category = %+v, want it tombstoned", c)
+	}
+	if len(resp.Backup.BackupCategories) != 0 {
+		t.Errorf("answer carries %d live categories, want none", len(resp.Backup.BackupCategories))
 	}
 }
