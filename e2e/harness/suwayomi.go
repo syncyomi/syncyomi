@@ -158,6 +158,8 @@ func (s *Suwayomi) GraphQL(ctx context.Context, query string, variables map[stri
 	return s.postGraphQL(ctx, "application/json", bytes.NewReader(payload), out)
 }
 
+const graphQLErrorBodyLimit = 4096
+
 func (s *Suwayomi) postGraphQL(ctx context.Context, contentType string, body io.Reader, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.BaseURL+"/api/graphql", body)
 	if err != nil {
@@ -170,7 +172,8 @@ func (s *Suwayomi) postGraphQL(ctx context.Context, contentType string, body io.
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("graphql: status %d", resp.StatusCode)
+		reason, _ := io.ReadAll(io.LimitReader(resp.Body, graphQLErrorBodyLimit))
+		return fmt.Errorf("graphql: status %d: %s", resp.StatusCode, bytes.TrimSpace(reason))
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }

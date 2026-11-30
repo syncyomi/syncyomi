@@ -180,14 +180,31 @@ func TestSuwayomiImportBackup(t *testing.T) {
 			t.Errorf("ImportBackup() error = %v, want the failed restore", err)
 		}
 	})
+
 	t.Run("reports a restore the server no longer knows", func(t *testing.T) {
 		fake := &fakeSuwayomiRestore{}
 		server := fake.serve(t)
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+
+		err := server.ImportBackup(ctx, backup)
+
+		if err == nil || !strings.Contains(err.Error(), "has no restore "+fakeRestoreID) {
+			t.Errorf("ImportBackup() error = %v, want it to name the unknown restore", err)
+		}
+	})
+
+	t.Run("keeps the server's reason for a rejected upload", func(t *testing.T) {
+		rejecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "backup exceeds the upload limit", http.StatusRequestEntityTooLarge)
+		}))
+		t.Cleanup(rejecting.Close)
+		server := &Suwayomi{BaseURL: rejecting.URL}
 
 		err := server.ImportBackup(t.Context(), backup)
 
-		if err == nil || !strings.Contains(err.Error(), fakeRestoreID) {
-			t.Errorf("ImportBackup() error = %v, want it to name the unknown restore", err)
+		if err == nil || !strings.Contains(err.Error(), "413") || !strings.Contains(err.Error(), "backup exceeds the upload limit") {
+			t.Errorf("ImportBackup() error = %v, want the status and the server's reason", err)
 		}
 	})
 }
