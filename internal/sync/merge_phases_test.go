@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	gosync "sync"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/SyncYomi/SyncYomi/internal/merge"
+	"google.golang.org/protobuf/proto"
 )
 
 type recordingStore struct {
@@ -165,28 +167,46 @@ func TestMerge_RetryAfterLostResponseConverges(t *testing.T) {
 	seed := sync2(t, svc, "A", 0, true, &pb.Backup{BackupManga: []*pb.BackupManga{
 		mangaOf(1, "/m", 1, true, chapterOf("/c1", 1, false)),
 	}})
-	change := &pb.Backup{BackupManga: []*pb.BackupManga{
-		mangaOf(1, "/m", 2, true, chapterOf("/c1", 2, true), chapterOf("/c2", 1, false)),
+	sync2(t, svc, "C", seed.Cursor, false, &pb.Backup{BackupManga: []*pb.BackupManga{
+		mangaOf(1, "/m", 2, true, chapterOf("/c1", 3, true)),
+	}})
+	caughtUp := sync2(t, svc, "A", seed.Cursor, false, &pb.Backup{})
+	sync2(t, svc, "B", 0, true, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/b", 1, true)}})
+	staleUpload := &pb.Backup{BackupManga: []*pb.BackupManga{
+		mangaOf(1, "/m", 1, true, chapterOf("/c1", 1, false), chapterOf("/c2", 1, false)),
 	}}
 
-	first := sync2(t, svc, "A", seed.Cursor, false, change)
+	first := sync2(t, svc, "A", caughtUp.Cursor, false, staleUpload)
 	seqAfterFirst := readRenderedState(t, svc).seq
-	second := sync2(t, svc, "A", seed.Cursor, false, change)
+	second := sync2(t, svc, "A", caughtUp.Cursor, false, staleUpload)
 
-	if second.Cursor != first.Cursor {
-		t.Errorf("retry cursor = %d, want %d", second.Cursor, first.Cursor)
+	if len(first.Backup.BackupManga) != 2 {
+		t.Fatalf("first response manga = %v, want /b from device B and the server copy of /m", first.Backup.BackupManga)
+	}
+	if !proto.Equal(sortedByUrl(second.Backup), sortedByUrl(first.Backup)) {
+		t.Errorf("retry response differs from the first:\nfirst  %v\nsecond %v", first.Backup, second.Backup)
+	}
+	if second.Cursor != first.Cursor || second.Changed != first.Changed || second.FullRequested != first.FullRequested {
+		t.Errorf("retry = {cursor %d changed %v full %v}, first = {cursor %d changed %v full %v}",
+			second.Cursor, second.Changed, second.FullRequested, first.Cursor, first.Changed, first.FullRequested)
 	}
 	if got := readRenderedState(t, svc).seq; got != seqAfterFirst {
 		t.Errorf("seq after the retry = %d, want it unchanged at %d", got, seqAfterFirst)
 	}
-	third := sync2(t, svc, "B", 0, true, &pb.Backup{})
+	third := sync2(t, svc, "D", 0, true, &pb.Backup{})
 	m := urls(third.Backup)["/m"]
-	if m == nil || len(third.Backup.BackupManga) != 1 || len(m.Chapters) != 2 {
-		t.Fatalf("third device sees %v, want one /m with two chapters", third.Backup.BackupManga)
+	if m == nil || len(third.Backup.BackupManga) != 2 || len(m.Chapters) != 2 {
+		t.Fatalf("third device sees %v, want /b and one /m with two chapters", third.Backup.BackupManga)
 	}
 	if states := chapterReadStates(t, mustEncode(t, third.Backup)); !states["/c1"] || states["/c2"] {
-		t.Errorf("third device chapter states = %v", states)
+		t.Errorf("third device chapter states = %v, want the newer /c1 read and /c2 unread", states)
 	}
+}
+
+func sortedByUrl(b *pb.Backup) *pb.Backup {
+	sorted := proto.Clone(b).(*pb.Backup)
+	slices.SortFunc(sorted.BackupManga, func(x, y *pb.BackupManga) int { return strings.Compare(x.Url, y.Url) })
+	return sorted
 }
 
 func mustEncode(t *testing.T, b *pb.Backup) []byte {
