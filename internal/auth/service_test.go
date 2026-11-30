@@ -716,7 +716,7 @@ func TestService_CreateUser(t *testing.T) {
 		}
 	})
 
-	t.Run("reports an existing user before hashing", func(t *testing.T) {
+	t.Run("reports an existing user", func(t *testing.T) {
 		f := newFixture(t, true)
 
 		err := f.svc.CreateUser(ctx, "second", newPassword)

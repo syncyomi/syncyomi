@@ -439,9 +439,6 @@ func (s *service) CreateUser(ctx context.Context, username, password string) err
 		Stamp:    next.stamp,
 	}
 	if err := s.userSvc.CreateUser(context.Background(), newUser); err != nil {
-		if errors.Is(err, domain.ErrUserExists) {
-			return domain.ErrUserExists
-		}
 		return errors.Wrap(err, "create user")
 	}
 
