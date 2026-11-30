@@ -424,3 +424,29 @@ func TestMerge_SchedulesASnapshotWhenTheMergeFailsAfterTheImport(t *testing.T) {
 		t.Errorf("scheduled keys = %v, want [key1] for the committed import", scheduled)
 	}
 }
+
+func TestMerge_RetryOfAFirstSyncOnAPendingUploadStillAsksForFull(t *testing.T) {
+	svc, _ := newTestService(t)
+	svc.scheduleImport = func(string) {}
+	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/v1", 1, true)}})
+	if _, err := svc.PutContent(context.Background(), "key1", domain.DeviceInfo{}, "", blob); err != nil {
+		t.Fatal(err)
+	}
+	req := MergeRequest{APIKey: "key1", Device: domain.DeviceInfo{ID: "N"}, Backup: &pb.Backup{}}
+
+	first, err := svc.Merge(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retry, err := svc.Merge(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !first.FullRequested || !retry.FullRequested {
+		t.Errorf("full requested: first = %v, retry = %v, want both true", first.FullRequested, retry.FullRequested)
+	}
+	if urls(retry.Backup)["/v1"] == nil {
+		t.Errorf("retry lacks the imported upload: %v", retry.Backup.BackupManga)
+	}
+}

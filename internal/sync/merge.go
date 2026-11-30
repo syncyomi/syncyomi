@@ -141,13 +141,11 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, 
 	if err != nil {
 		return nil, err
 	}
-	return s.respondMerge(ctx, req, settled, prepared.seq, applied)
+	return s.respondMerge(ctx, req, prepared.seq, applied)
 }
 
 type legacySettlement struct {
-	existedBeforeImport bool
-	importedLegacy      bool
-	seqMoved            bool
+	seqMoved bool
 }
 
 type legacyState struct {
@@ -161,7 +159,6 @@ func (s *service) settleLegacy(ctx context.Context, apiKey string) (legacySettle
 		state      legacyState
 	)
 	err := s.store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
-		settlement.existedBeforeImport = tx.Exists()
 		var err error
 		state, err = s.legacyStateOf(ctx, tx)
 		return err
@@ -178,8 +175,7 @@ func (s *service) settleLegacy(ctx context.Context, apiKey string) (legacySettle
 			return settlement, err
 		}
 	}
-	settlement.importedLegacy, err = s.importPendingLocked(ctx, apiKey)
-	settlement.seqMoved = settlement.importedLegacy
+	settlement.seqMoved, err = s.importPendingLocked(ctx, apiKey)
 	return settlement, err
 }
 
@@ -247,11 +243,17 @@ func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *pr
 	return applied, storeMoved && err == nil, err
 }
 
-func (s *service) respondMerge(ctx context.Context, req MergeRequest, settled legacySettlement, preparedSeq int64, applied *merge.Result) (*MergeResponse, error) {
+func (s *service) respondMerge(ctx context.Context, req MergeRequest, preparedSeq int64, applied *merge.Result) (*MergeResponse, error) {
 	var resp *MergeResponse
 	err := s.store.ReadTx(ctx, req.APIKey, func(tx domain.SyncStoreReader) error {
 		cursor := req.Cursor
-		fullRequested := settled.importedLegacy && !settled.existedBeforeImport && !req.Full
+		fullRequested := false
+		if !req.Full && cursor == 0 {
+			var err error
+			if fullRequested, err = holdsImportedV1Upload(ctx, tx); err != nil {
+				return err
+			}
+		}
 		if cursor > preparedSeq {
 			s.log.Warn().Int64("cursor", cursor).Int64("seq", preparedSeq).Msg("client cursor ahead of server, asking for a full sync")
 			cursor, fullRequested = 0, true
@@ -275,6 +277,11 @@ func (s *service) respondMerge(ctx context.Context, req MergeRequest, settled le
 		return nil
 	})
 	return resp, err
+}
+
+func holdsImportedV1Upload(ctx context.Context, tx domain.SyncStoreReader) (bool, error) {
+	raw, err := tx.RawBlob(ctx)
+	return raw != nil && !raw.Pending, err
 }
 
 func (s *service) renderAll(ctx context.Context, tx domain.SyncStoreReader) (*pb.Backup, error) {
