@@ -923,8 +923,8 @@ func TestV1_OversizedUploadServedVerbatimNotImported(t *testing.T) {
 	if _, err := svc.Snapshot(ctx, "key1", 0); err != ErrNoData {
 		t.Errorf("oversized upload was imported: snapshot err = %v, want ErrNoData", err)
 	}
-	if imported, err := svc.ImportPending(ctx, "key1"); err != nil || imported {
-		t.Errorf("oversized upload still pending: imported = %v err = %v", imported, err)
+	if pending, current, _ := rawState(t, svc); pending || !current {
+		t.Errorf("oversized upload pending = %v current = %v, want it marked current so it is not decoded again", pending, current)
 	}
 }
 
