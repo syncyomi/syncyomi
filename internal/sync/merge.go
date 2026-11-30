@@ -54,18 +54,13 @@ type Snapshot struct {
 
 func etagFor(seq int64) string { return "seq=" + strconv.FormatInt(seq, 10) }
 
-// rawETag mints an etag for a raw v1 upload. The wire format ("uuid=<uuid4>", unquoted)
-// matches pre-1.3 servers: v1 clients echo the value verbatim, and the prefix keeps raw
-// etags distinguishable from the render cache's "seq=<n>".
+// rawETag mints the "uuid=<uuid4>" etag form of pre-1.3 servers, which v1 clients echo back verbatim.
 func rawETag() string { return "uuid=" + uuid.NewString() }
 
-// keyLocks serialises merges per API key inside this process; the database transaction
-// covers other instances.
 type keyLocks struct {
 	m gosync.Map
 }
 
-// legacyWarnings remembers when a v1 device was last logged about, per key+device.
 var legacyWarnings gosync.Map
 
 func (s *service) warnLegacy(apiKey string, dev domain.DeviceInfo) {
@@ -95,7 +90,6 @@ type writeStart struct {
 	seq                 int64
 }
 
-// writeTx runs fn under the per-key lock and one transaction, after the legacy promotion and pending import.
 func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx context.Context, tx domain.SyncStoreTx, start writeStart) error) error {
 	unlock, err := s.locks.lock(ctx, apiKey)
 	if err != nil {
@@ -103,7 +97,9 @@ func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx contex
 	}
 	defer unlock()
 
-	return s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
+	var seqBefore, seqAfter int64
+	err = s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
+		seqBefore = tx.Seq()
 		if err := s.promoteLegacy(ctx, tx); err != nil {
 			return err
 		}
@@ -112,11 +108,18 @@ func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx contex
 			return err
 		}
 		start.seq = tx.Seq()
-		return fn(ctx, tx, start)
+		if err := fn(ctx, tx, start); err != nil {
+			return err
+		}
+		seqAfter = tx.Seq()
+		return nil
 	})
+	if err == nil && seqAfter != seqBefore {
+		s.scheduleSnapshot(apiKey)
+	}
+	return err
 }
 
-// Merge is the v2 sync: merge the client's items into the store and return what it lacks.
 func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, error) {
 	items, err := splitBackup(req.Backup)
 	if err != nil {
@@ -163,11 +166,6 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, 
 			}
 		}
 
-		if newSeq != start.seq {
-			if err := s.refreshRenderCache(ctx, tx, full, out); err != nil {
-				return err
-			}
-		}
 		if err := tx.SetDeviceCursor(ctx, domain.DeviceCursor{Device: req.Device, Cursor: newSeq, Protocol: ProtocolV2}); err != nil {
 			return err
 		}
@@ -178,7 +176,6 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, 
 	return resp, err
 }
 
-// Snapshot renders the whole store for v2 clients. ErrNoData when nothing was ever stored.
 func (s *service) Snapshot(ctx context.Context, apiKey string, cursor int64) (*Snapshot, error) {
 	if snap, err := s.cachedRender(ctx, apiKey); err != nil || snap != nil {
 		return snap, err
@@ -211,10 +208,6 @@ func (s *service) Snapshot(ctx context.Context, apiKey string, cursor int64) (*S
 	return snap, err
 }
 
-// GetContent serves v1 clients their own uploaded bytes verbatim while no other device
-// has written since; only then does it fall back to the rendered backup. v1 clients merge
-// remote and local state themselves, so fidelity of the stored bytes matters more than
-// server-side merging. ErrNoData when nothing was ever stored.
 func (s *service) GetContent(ctx context.Context, apiKey string) (*Snapshot, error) {
 	if snap, err := s.currentRaw(ctx, apiKey); err != nil || snap != nil {
 		return snap, err
@@ -295,7 +288,6 @@ func (s *service) cachedRender(ctx context.Context, apiKey string) (*Snapshot, e
 	return snap, err
 }
 
-// v1ETag is the etag a v1 GET would return right now, "" when there is no data yet.
 func (s *service) v1ETag(ctx context.Context, tx domain.SyncStoreTx) (string, error) {
 	raw, err := tx.RawBlob(ctx)
 	if err != nil {
@@ -310,18 +302,20 @@ func (s *service) v1ETag(ctx context.Context, tx domain.SyncStoreTx) (string, er
 	if _, err := s.importPending(ctx, tx); err != nil {
 		return "", err
 	}
-	rc, err := s.currentRender(ctx, tx)
+	return s.renderETag(ctx, tx)
+}
+
+func (s *service) renderETag(ctx context.Context, tx domain.SyncStoreTx) (string, error) {
+	rc, err := tx.RenderCache(ctx)
 	if err != nil {
 		return "", err
 	}
-	return rc.ETag, nil
+	if rc != nil && rc.RenderedSeq != nil && *rc.RenderedSeq == tx.Seq() {
+		return rc.ETag, nil
+	}
+	return etagFor(tx.Seq()), nil
 }
 
-// PutContent is the v1 upload: the bytes are stored verbatim as the authoritative blob
-// (v1 clients merge remote and local themselves, so the upload is already the merged
-// state) and answered right away. The import into the item store runs afterwards, or on
-// the first v2 read that needs it, so the response time does not depend on library size.
-// ErrPreconditionFailed when ifMatch is set and differs from the current ETag.
 func (s *service) PutContent(ctx context.Context, apiKey string, dev domain.DeviceInfo, ifMatch string, data []byte) (string, error) {
 	s.warnLegacy(apiKey, dev)
 	etag, err := s.storeRaw(ctx, apiKey, dev, ifMatch, data)
@@ -367,7 +361,6 @@ func (s *service) storeRaw(ctx context.Context, apiKey string, dev domain.Device
 	return etag, err
 }
 
-// RestoreHistory rebuilds the store from a kept payload and returns the new ETag.
 func (s *service) RestoreHistory(ctx context.Context, apiKey string, id int) (*string, error) {
 	data, err := s.repo.GetHistoryData(ctx, apiKey, id)
 	if err != nil {
@@ -403,14 +396,10 @@ func (s *service) RestoreHistory(ctx context.Context, apiKey string, id int) (*s
 			return err
 		}
 		if newSeq == startSeq {
-			// an empty backup writes nothing, so the seq cannot signal the change; rewrite
-			// the render in place or v2 readers keep the pre-restore content
-			if err := s.refreshRenderCache(ctx, tx, false, nil); err != nil {
+			if err := s.refreshRenderCache(ctx, tx); err != nil {
 				return err
 			}
 		}
-		// the restored payload becomes the raw blob so v1 devices get it byte-for-byte;
-		// the render refreshes lazily on the next v2 read
 		etag = rawETag()
 		return tx.SetRawBlob(ctx, data, etag, tx.Seq(), false)
 	})
@@ -438,7 +427,6 @@ func (s *service) promoteLegacy(ctx context.Context, tx domain.SyncStoreTx) erro
 	return tx.SetRawBlob(ctx, rc.Data, rc.ETag, tx.Seq(), true)
 }
 
-// importPending imports the pending v1 upload inside the caller's write transaction.
 func (s *service) importPending(ctx context.Context, tx domain.SyncStoreTx) (bool, error) {
 	p, err := s.prepareImport(ctx, tx)
 	if err != nil || p == nil {
@@ -447,20 +435,15 @@ func (s *service) importPending(ctx context.Context, tx domain.SyncStoreTx) (boo
 	return s.applyImport(ctx, tx, p)
 }
 
-// preparedImport is a pending v1 upload merged against a snapshot of the store, ready to
-// be written. seq is the store's seq the merge was computed against.
 type preparedImport struct {
-	seq     int64
-	start   time.Time
-	backup  *pb.Backup
-	items   []*merge.Item
-	res     *merge.Result
-	garbage bool // the upload cannot be decoded; mark it current and keep serving it verbatim
+	seq         int64
+	start       time.Time
+	backup      *pb.Backup
+	items       []*merge.Item
+	res         *merge.Result
+	undecodable bool
 }
 
-// prepareImport does the expensive part of an import — decode, split, load the stored
-// items, merge — against a reader, so it can run outside the write lock. nil when nothing
-// is pending.
 func (s *service) prepareImport(ctx context.Context, tx domain.SyncStoreReader) (*preparedImport, error) {
 	raw, err := tx.RawBlob(ctx)
 	if err != nil || raw == nil || !raw.Pending {
@@ -474,7 +457,7 @@ func (s *service) prepareImport(ctx context.Context, tx domain.SyncStoreReader) 
 	}
 	if err != nil {
 		s.log.Error().Err(err).Msg("v1 payload cannot be decoded, serving it verbatim without importing")
-		p.garbage = true
+		p.undecodable = true
 		return p, nil
 	}
 	p.res, err = s.mergeBackup(ctx, tx, p.items, deviceLegacy, nil)
@@ -484,10 +467,8 @@ func (s *service) prepareImport(ctx context.Context, tx domain.SyncStoreReader) 
 	return p, nil
 }
 
-// applyImport writes a prepared import. The caller guarantees the store has not moved
-// since prepareImport (the per-key lock, or checking tx.Seq() against p.seq).
 func (s *service) applyImport(ctx context.Context, tx domain.SyncStoreTx, p *preparedImport) (bool, error) {
-	if p.garbage {
+	if p.undecodable {
 		return false, tx.MarkRawCurrent(ctx, tx.Seq())
 	}
 	writeStart := time.Now()
@@ -536,14 +517,11 @@ func (s *service) DeleteItems(ctx context.Context, apiKey string, dev domain.Dev
 			return err
 		}
 		res := merge.Merge(view, merge.Request{DeviceID: dev.Key(), Tombstones: tombstones})
-		newSeq, appliedTombstones, err := tx.Apply(ctx, res, dev.Key())
+		_, appliedTombstones, err := tx.Apply(ctx, res, dev.Key())
 		if err != nil {
 			return err
 		}
 		applied = appliedTombstones
-		if newSeq != start.seq {
-			return s.refreshRenderCache(ctx, tx, false, nil)
-		}
 		return nil
 	})
 	if err != nil {
@@ -552,8 +530,6 @@ func (s *service) DeleteItems(ctx context.Context, apiKey string, dev domain.Dev
 	return applied, nil
 }
 
-// storeView is the merge's window on the server state: the stored items matching the
-// request's keys plus every category (needed for the name fallback).
 type storeView struct {
 	items      map[merge.Kind]map[string]*merge.Item
 	categories []*merge.Item
@@ -641,8 +617,6 @@ func (v *storeView) CategoryByName(name string) *merge.Item {
 	return nil
 }
 
-// delta builds the response for a client at cursor: everything changed since by other
-// devices, the items the server won during this merge, and all live categories.
 func (s *service) delta(ctx context.Context, tx domain.SyncStoreTx, cursor int64, device string, res *merge.Result) (out *pb.Backup, changed bool, err error) {
 	since, err := tx.ItemsSince(ctx, cursor)
 	if err != nil {
@@ -666,7 +640,6 @@ func (s *service) delta(ctx context.Context, tx domain.SyncStoreTx, cursor int64
 				changed = true
 			}
 		case it.OriginDevice == device:
-			// the client's own writes; it already has them
 		default:
 			add(it)
 			changed = true
@@ -683,8 +656,6 @@ func (s *service) delta(ctx context.Context, tx domain.SyncStoreTx, cursor int64
 		}
 	}
 
-	// a changed chapter or history entry is delivered as its manga with the manga's complete
-	// chapter list and history, so clients can restore it exactly like a full backup
 	var parents []string
 	for _, kind := range []merge.Kind{merge.KindChapter, merge.KindHistory} {
 		for _, child := range want[kind] {
@@ -730,17 +701,14 @@ func (s *service) delta(ctx context.Context, tx domain.SyncStoreTx, cursor int64
 	return out, changed, nil
 }
 
-// refreshRenderCache stores the full backup for v1 clients and the history. rendered can be
-// passed when the caller already holds a full render.
-func (s *service) refreshRenderCache(ctx context.Context, tx domain.SyncStoreTx, haveFull bool, rendered *pb.Backup) error {
-	if !haveFull || rendered == nil {
-		all, err := tx.AllItems(ctx)
-		if err != nil {
-			return err
-		}
-		if rendered, err = backup.Render(all); err != nil {
-			return err
-		}
+func (s *service) refreshRenderCache(ctx context.Context, tx domain.SyncStoreTx) error {
+	all, err := tx.AllItems(ctx)
+	if err != nil {
+		return err
+	}
+	rendered, err := backup.Render(all)
+	if err != nil {
+		return err
 	}
 	data, err := backup.Encode(rendered)
 	if err != nil {
@@ -757,7 +725,7 @@ func (s *service) currentRender(ctx context.Context, tx domain.SyncStoreTx) (*do
 	if rc != nil && rc.RenderedSeq != nil && *rc.RenderedSeq == tx.Seq() {
 		return rc, nil
 	}
-	if err := s.refreshRenderCache(ctx, tx, false, nil); err != nil {
+	if err := s.refreshRenderCache(ctx, tx); err != nil {
 		return nil, err
 	}
 	return tx.RenderCache(ctx)

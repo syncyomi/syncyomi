@@ -1045,7 +1045,11 @@ paths:
       tags:
         - Sync Admin
       summary: Previous sync payloads kept for an API key
-      description: Newest first. The number of entries kept is `syncHistoryLimit`.
+      description: |
+        Newest first. The number of entries kept is `syncHistoryLimit`. An entry is a v1
+        upload or a rendered backup; the full backup is rendered on demand (a v1 download or a
+        v2 snapshot) and at most every 15 minutes per key after a change, and each render adds
+        an entry.
       operationId: listSyncHistory
       security:
         - CookieAuth: []

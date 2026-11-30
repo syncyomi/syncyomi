@@ -57,6 +57,7 @@ func newTestService(t testing.TB) (*service, *database.DB) {
 			t.Errorf("inline import: %v", err)
 		}
 	}
+	svc.scheduleSnapshot = func(string) {}
 	return svc, db
 }
 
@@ -89,7 +90,6 @@ func urls(b *pb.Backup) map[string]*pb.BackupManga {
 	return out
 }
 
-// The bug from jobobby04/TachiyomiSY#1635: B syncs between A adding M and A uploading it.
 func TestMerge_TwoDeviceRace(t *testing.T) {
 	svc, _ := newTestService(t)
 
@@ -99,24 +99,20 @@ func TestMerge_TwoDeviceRace(t *testing.T) {
 		t.Fatalf("B initial = %v", b.Backup.BackupManga)
 	}
 
-	// A adds M (locally at T1, uploads after B's sync)
 	a = sync2(t, svc, "A", a.Cursor, false, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}})
 	if a.Changed {
 		t.Errorf("A upload of its own manga reported changed=%v", a.Changed)
 	}
 
-	// B syncs with a delta that does not mention M: M must come back, not be dropped
 	b = sync2(t, svc, "B", b.Cursor, false, &pb.Backup{})
 	if !b.Changed || urls(b.Backup)["/m"] == nil {
 		t.Fatalf("B did not receive M: changed=%v manga=%v", b.Changed, b.Backup.BackupManga)
 	}
-	// B syncs again: nothing new
 	b = sync2(t, svc, "B", b.Cursor, false, &pb.Backup{})
 	if b.Changed {
 		t.Errorf("B second delta changed=%v", b.Changed)
 	}
 
-	// A syncs again with a full snapshot still containing M: no-op, M stays
 	a = sync2(t, svc, "A", a.Cursor, false, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/old", 1, true), mangaOf(1, "/m", 1, true)}})
 	if a.Changed {
 		t.Errorf("A resync changed=%v", a.Changed)
@@ -168,13 +164,11 @@ func TestMerge_ReadStateAndUnfavoriteFlow(t *testing.T) {
 		t.Fatalf("B full sync = %v", b.Backup.BackupManga)
 	}
 
-	// B reads c1 (chapter version bump) and sends only that chapter
 	b = sync2(t, svc, "B", b.Cursor, false, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true, chapterOf("/c1", 2, true))}})
 	if b.Changed {
 		t.Errorf("B own read reported changed")
 	}
 
-	// A's delta: gets /m with its complete chapter list, c1 now read
 	a = sync2(t, svc, "A", a.Cursor, false, &pb.Backup{})
 	m := urls(a.Backup)["/m"]
 	if !a.Changed || m == nil || len(m.Chapters) != 2 {
@@ -188,7 +182,6 @@ func TestMerge_ReadStateAndUnfavoriteFlow(t *testing.T) {
 		t.Errorf("chapter read state = %v", read)
 	}
 
-	// A unfavorites (manga version bump), B receives favorite=false
 	a = sync2(t, svc, "A", a.Cursor, false, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 2, false)}})
 	b = sync2(t, svc, "B", b.Cursor, false, &pb.Backup{})
 	m = urls(b.Backup)["/m"]
@@ -196,7 +189,6 @@ func TestMerge_ReadStateAndUnfavoriteFlow(t *testing.T) {
 		t.Fatalf("B did not receive unfavorite: %v", b.Backup.BackupManga)
 	}
 
-	// B's stale copy (version 1, favorite) loses and B gets the server copy back
 	b = sync2(t, svc, "B", b.Cursor, false, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}})
 	m = urls(b.Backup)["/m"]
 	if !b.Changed || m == nil || m.Version != 2 {
@@ -249,10 +241,9 @@ func TestMerge_CategoryDeleteAndRefs(t *testing.T) {
 
 	cats := []*pb.BackupCategory{{Name: "Reading", Order: 0, Uid: 10, Version: 1}, {Name: "Done", Order: 1, Uid: 20, Version: 1}}
 	m := mangaOf(1, "/m", 1, true)
-	m.Categories = []int64{1} // Done, by order
+	m.Categories = []int64{1}
 	a := sync2(t, svc, "A", 0, true, &pb.Backup{BackupCategories: cats, BackupManga: []*pb.BackupManga{m}})
 
-	// B has the categories in another order: membership must follow the category, not the number
 	bcats := []*pb.BackupCategory{{Name: "Done", Order: 0, Uid: 20, Version: 1}, {Name: "Reading", Order: 1, Uid: 10, Version: 1}}
 	b := sync2(t, svc, "B", 0, true, &pb.Backup{BackupCategories: bcats})
 	got := urls(b.Backup)["/m"]
@@ -269,7 +260,6 @@ func TestMerge_CategoryDeleteAndRefs(t *testing.T) {
 		t.Errorf("manga category order = %d, want Done's order %d", got.Categories[0], doneOrder)
 	}
 
-	// B deletes "Done"
 	b = sync2(t, svc, "B", b.Cursor, false, &pb.Backup{BackupCategories: []*pb.BackupCategory{bcats[1]}}, 20)
 	a = sync2(t, svc, "A", a.Cursor, false, &pb.Backup{BackupCategories: cats})
 	if !a.Changed || len(a.Backup.BackupCategories) != 1 || a.Backup.BackupCategories[0].Name != "Reading" {
@@ -397,41 +387,6 @@ func TestDeleteItemsAppliesAllKinds(t *testing.T) {
 		len(rendered.BackupExtensionStores) != 0 || len(rendered.BackupSavedSearches) != 0 ||
 		len(rendered.ProtoReflect().GetUnknown()) != 0 {
 		t.Errorf("deleted rows rendered: %+v", rendered)
-	}
-}
-
-// A deletion that moves the seq must rewrite the render cache, or v1 clients and the
-// history keep serving the pre-delete library.
-func TestDeleteItemsRefreshRenderCache(t *testing.T) {
-	svc, _ := newTestService(t)
-	ctx := context.Background()
-
-	sync2(t, svc, "A", 0, true, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}})
-
-	if _, err := svc.DeleteItems(ctx, "key1", domain.DeviceInfo{ID: "B", Name: "B"},
-		[]merge.Tombstone{{Kind: merge.KindManga, Key: "1|/m"}}); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := svc.store.ReadTx(ctx, "key1", func(tx domain.SyncStoreReader) error {
-		rc, err := tx.RenderCache(ctx)
-		if err != nil {
-			return err
-		}
-		if rc == nil || rc.RenderedSeq == nil || *rc.RenderedSeq != tx.Seq() {
-			t.Errorf("render cache not refreshed to seq %d: %+v", tx.Seq(), rc)
-			return nil
-		}
-		b, err := backup.Decode(rc.Data)
-		if err != nil {
-			return err
-		}
-		if len(b.BackupManga) != 0 {
-			t.Errorf("deleted manga still in the render cache: %v", b.BackupManga)
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -637,8 +592,6 @@ func TestDeleteItems_MillisecondActionTimeIsNormalized(t *testing.T) {
 	}
 }
 
-// Only a delta carries the deletions list. A full merge response and the snapshot render the
-// whole store, so a client sees the deletion by the row's absence and gets no list.
 func TestMerge_FullResponseCarriesNoDeletions(t *testing.T) {
 	svc, _ := newTestService(t)
 	ctx := context.Background()
@@ -770,7 +723,6 @@ func TestMerge_DeltaCarriesTombstones(t *testing.T) {
 			peer := sync2(t, svc, "B", 0, true, &pb.Backup{})
 			applyTombstones(t, svc, "C", tc.tb)
 
-			// the tombstone is the second write batch on the store, so its row carries seq 2
 			resp := sync2(t, svc, "B", peer.Cursor, false, &pb.Backup{})
 			if resp.FullRequested {
 				t.Errorf("%s tombstone: fullRequested = true, want false: the tombstone is in deletions", tc.name)
@@ -792,7 +744,6 @@ func TestMerge_LegacyImportAndV1(t *testing.T) {
 	svc, db := newTestService(t)
 	ctx := context.Background()
 
-	// a blob written by a pre-v2 server
 	legacy := &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/legacy", 3, true, chapterOf("/c", 1, true))}, BackupCategories: []*pb.BackupCategory{{Name: "Old", Uid: 5}}}
 	raw, _ := backup.Encode(legacy)
 	repo := database.NewSyncRepo(logger.Mock(), db, 3)
@@ -801,7 +752,6 @@ func TestMerge_LegacyImportAndV1(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// v1 GET serves the legacy blob byte-for-byte under its original etag
 	snap, err := svc.GetContent(ctx, "key1")
 	if err != nil {
 		t.Fatal(err)
@@ -813,13 +763,11 @@ func TestMerge_LegacyImportAndV1(t *testing.T) {
 		t.Errorf("etag after promotion = %q, want the original %q", snap.ETag, *legacyETag)
 	}
 
-	// a v2 client starting fresh gets the imported data
 	resp := sync2(t, svc, "N", 0, false, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(2, "/new", 1, true)}})
 	if urls(resp.Backup)["/legacy"] == nil {
 		t.Errorf("imported manga missing from v2 response: %v", resp.Backup.BackupManga)
 	}
 
-	// the v2 write made the raw blob stale: v1 GET falls back to a render of everything
 	snap, err = svc.GetContent(ctx, "key1")
 	if err != nil {
 		t.Fatal(err)
@@ -832,7 +780,6 @@ func TestMerge_LegacyImportAndV1(t *testing.T) {
 		t.Fatalf("render fallback manga = %v", got.BackupManga)
 	}
 
-	// a v1 client uploads its client-merged state: If-Match honoured, then echoed verbatim
 	v1blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{
 		mangaOf(1, "/legacy", 3, true, chapterOf("/c", 1, true)), mangaOf(2, "/new", 1, true), mangaOf(3, "/v1only", 1, true),
 	}})
@@ -854,13 +801,11 @@ func TestMerge_LegacyImportAndV1(t *testing.T) {
 		t.Error("v1 get did not echo the uploaded blob verbatim")
 	}
 
-	// the upload was also imported for v2 devices
 	resp = sync2(t, svc, "N", resp.Cursor, false, &pb.Backup{})
 	if urls(resp.Backup)["/v1only"] == nil {
 		t.Errorf("v1 upload missing from v2 delta: %v", resp.Backup.BackupManga)
 	}
 
-	// garbage is stored and echoed like 1.1.14, never imported
 	gtag, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", []byte("garbage"))
 	if err != nil {
 		t.Fatalf("garbage rejected: %v", err)
@@ -877,7 +822,6 @@ func TestMerge_LegacyImportAndV1(t *testing.T) {
 		t.Errorf("garbage leaked into the item store: %v", v2got.BackupManga)
 	}
 
-	// history captured the uploads; restoring one serves those bytes verbatim again
 	history, _ := svc.ListHistory(ctx, "key1")
 	if len(history) < 2 {
 		t.Fatalf("history = %v", history)
@@ -898,15 +842,12 @@ func TestMerge_LegacyImportAndV1(t *testing.T) {
 	if !bytes.Equal(snap.Data, v1blob) {
 		t.Error("restore did not serve the restored payload verbatim")
 	}
-	// devices with an old cursor get everything again
 	resp = sync2(t, svc, "N", resp.Cursor, false, &pb.Backup{})
 	if !resp.Changed || len(resp.Backup.BackupManga) == 0 {
 		t.Errorf("after restore delta = changed=%v %d manga", resp.Changed, len(resp.Backup.BackupManga))
 	}
 }
 
-// An undecodable pre-v2 blob must keep being served verbatim forever and never be
-// replaced by a render, even as v1 and v2 writes continue on the same key.
 func TestV1_UndecodableLegacyPreserved(t *testing.T) {
 	svc, db := newTestService(t)
 	ctx := context.Background()
@@ -926,7 +867,6 @@ func TestV1_UndecodableLegacyPreserved(t *testing.T) {
 		t.Fatal("undecodable legacy blob not served verbatim")
 	}
 
-	// v2 has nothing: the store is empty, but the blob must survive that
 	if _, err := svc.Snapshot(ctx, "key1", 0); err != ErrNoData {
 		t.Errorf("v2 snapshot on empty store err = %v, want ErrNoData", err)
 	}
@@ -935,7 +875,6 @@ func TestV1_UndecodableLegacyPreserved(t *testing.T) {
 		t.Fatalf("legacy blob lost after v2 snapshot: %v", err)
 	}
 
-	// a valid v1 upload takes over without having destroyed anything in between
 	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}})
 	etag, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", blob)
 	if err != nil {
@@ -947,8 +886,6 @@ func TestV1_UndecodableLegacyPreserved(t *testing.T) {
 	}
 }
 
-// A v1 upload must not disturb what v2 clients see beyond its imported items, and a
-// v2 write makes the raw blob stale until the next v1 upload.
 func TestV1_V2Interplay(t *testing.T) {
 	svc, _ := newTestService(t)
 	ctx := context.Background()
@@ -959,7 +896,6 @@ func TestV1_V2Interplay(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// a v1 upload that adds nothing new: the v2 snapshot must be untouched
 	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/a", 1, true)}})
 	if _, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", blob); err != nil {
 		t.Fatal(err)
@@ -972,13 +908,11 @@ func TestV1_V2Interplay(t *testing.T) {
 		t.Error("no-op v1 upload changed the v2 snapshot")
 	}
 
-	// the raw blob is current, so v1 gets the echo
 	snap, _ := svc.GetContent(ctx, "key1")
 	if !bytes.Equal(snap.Data, blob) {
 		t.Error("v1 get did not echo while raw is current")
 	}
 
-	// a v2 write invalidates it: v1 falls back to the render until the next upload
 	sync2(t, svc, "B", 0, true, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(2, "/b", 1, true)}})
 	snap, _ = svc.GetContent(ctx, "key1")
 	if !strings.HasPrefix(snap.ETag, "seq=") {
@@ -997,8 +931,6 @@ func TestV1_V2Interplay(t *testing.T) {
 	}
 }
 
-// Restoring an entry that decodes to an empty backup writes no items and cannot bump seq;
-// the render must still be rewritten or v2 readers keep the pre-restore content.
 func TestRestore_EmptyBackupRefreshesRender(t *testing.T) {
 	svc, _ := newTestService(t)
 	ctx := context.Background()
@@ -1036,8 +968,6 @@ func TestRestore_EmptyBackupRefreshesRender(t *testing.T) {
 	}
 }
 
-// A v1 phone shows up twice — an anonymous upload row and a named event row — unless the
-// event tags the named row with the protocol.
 func TestV1_EventTagsDeviceProtocol(t *testing.T) {
 	svc, _ := newTestService(t)
 	ctx := context.Background()
@@ -1046,7 +976,6 @@ func TestV1_EventTagsDeviceProtocol(t *testing.T) {
 	if _, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "", blob); err != nil {
 		t.Fatal(err)
 	}
-	// the handler records the access (and with it the protocol) after every v1 PUT
 	svc.RecordContentAccess(ctx, "key1", domain.DeviceInfo{}, true, ProtocolV1)
 	if err := svc.ReportSyncEvent(ctx, "key1", "SYNC_SUCCESS", domain.DeviceInfo{Name: "My Phone"}, ""); err != nil {
 		t.Fatal(err)
@@ -1065,7 +994,6 @@ func TestV1_EventTagsDeviceProtocol(t *testing.T) {
 		t.Errorf("event device protocol = %q, want v1 (devices: %+v)", byID["My Phone"], devices)
 	}
 
-	// a later v2 sync from the same device overrides the tag
 	sync2(t, svc, "My Phone", 0, true, &pb.Backup{})
 	devices, _ = svc.ListDevices(ctx, "key1")
 	for _, d := range devices {
@@ -1080,7 +1008,6 @@ func TestV1_IfMatch(t *testing.T) {
 	ctx := context.Background()
 	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}})
 
-	// If-Match against an empty key fails like 1.1.14 did
 	if _, err := svc.PutContent(ctx, "key1", domain.DeviceInfo{}, "uuid=anything", blob); err != ErrPreconditionFailed {
 		t.Errorf("If-Match on empty key err = %v", err)
 	}

@@ -23,7 +23,7 @@
 | `syncMaxBodySizeMB` | `64` | largest sync upload accepted (`413` above it); `0` disables the limit |
 | `syncHistoryLimit` | `10` | previous sync payloads kept per API key for rollback; `0` disables history |
 
-Sizing note: with history enabled the database holds up to `syncHistoryLimit + 1` rendered payloads per API key plus one row per manga/chapter/category in `sync_item`. A large library is a few MB per payload and a similar amount of item rows.
+Sizing note: with history enabled the database holds up to `syncHistoryLimit + 1` payloads (v1 uploads and rendered backups) per API key plus one row per manga/chapter/category in `sync_item`. A large library is a few MB per payload and a similar amount of item rows.
 
 ## Databases
 
@@ -38,7 +38,7 @@ Back up the config directory (SQLite) or take a PostgreSQL dump. Sync payloads a
 
 ## Rolling back sync data
 
-Every upload keeps the previous payload (up to `syncHistoryLimit`). In the web UI, open *Settings → API Keys → Details* for the key and pick *Restore* on an older entry. The restored payload becomes current under a new ETag; each device downloads it on its next sync (a device that tries to upload with a stale `If-Match` gets `412` and re-syncs). Each entry can also be downloaded; entries marked *device upload* are complete backup files the apps can import directly.
+Every v1 upload and every rendered backup is kept (up to `syncHistoryLimit`). The full backup is rendered on demand, when a v1 device downloads it or a v2 device fetches a snapshot, and at most every 15 minutes per API key after a change, so a busy v2 library gains at most one entry per 15 minutes rather than one per sync. In the web UI, open *Settings → API Keys → Details* for the key and pick *Restore* on an older entry. The restored payload becomes current under a new ETag; each device downloads it on its next sync (a device that tries to upload with a stale `If-Match` gets `412` and re-syncs). Each entry can also be downloaded; entries marked *device upload* are complete backup files the apps can import directly.
 
 The same view shows which devices have synced with the key, when they were last seen and the last status they reported. Devices appear once they report sync events or send the `X-Device-ID`/`X-Device-Name` headers.
 
