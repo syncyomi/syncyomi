@@ -299,6 +299,41 @@ func TestRunSnapshot_ImportsPendingV1UploadBeforeRendering(t *testing.T) {
 	}
 }
 
+func TestPutContent_IfMatchAfterV2WriteDoesNotRender(t *testing.T) {
+	tests := []struct {
+		name         string
+		ifMatch      func(current int64) string
+		wantErr      error
+		wantNewEntry int
+	}{
+		{name: "rejected", ifMatch: func(current int64) string { return etagFor(current - 1) }, wantErr: ErrPreconditionFailed},
+		{name: "accepted", ifMatch: etagFor, wantNewEntry: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, _ := newTestService(t)
+			cursor := seedRenderedLibrary(t, svc)
+			before := readRenderedState(t, svc)
+			historyBefore := historyCount(t, svc)
+			resp := readFirstChapter(t, svc, cursor)
+			blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/other", 1, true)}})
+
+			_, err := svc.PutContent(context.Background(), "key1", domain.DeviceInfo{ID: "phone", Name: "phone"}, tt.ifMatch(resp.Cursor), blob)
+
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("put err = %v, want %v", err, tt.wantErr)
+			}
+			after := readRenderedState(t, svc)
+			if before.renderedSeq == nil || after.renderedSeq == nil || *after.renderedSeq != *before.renderedSeq {
+				t.Errorf("rendered seq = %s, want it unchanged at %s", describeSeq(after.renderedSeq), describeSeq(before.renderedSeq))
+			}
+			if got := historyCount(t, svc); got != historyBefore+tt.wantNewEntry {
+				t.Errorf("history entries = %d, want %d (the upload itself, never a render)", got, historyBefore+tt.wantNewEntry)
+			}
+		})
+	}
+}
+
 func TestPutContent_IfMatchRejectsRenderLeftStaleByV2Write(t *testing.T) {
 	svc, _ := newTestService(t)
 	ctx := context.Background()

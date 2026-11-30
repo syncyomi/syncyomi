@@ -302,11 +302,7 @@ func (s *service) v1ETag(ctx context.Context, tx domain.SyncStoreTx) (string, er
 	if _, err := s.importPending(ctx, tx); err != nil {
 		return "", err
 	}
-	rc, err := s.currentRender(ctx, tx)
-	if err != nil {
-		return "", err
-	}
-	return rc.ETag, nil
+	return etagFor(tx.Seq()), nil
 }
 
 func (s *service) PutContent(ctx context.Context, apiKey string, dev domain.DeviceInfo, ifMatch string, data []byte) (string, error) {
