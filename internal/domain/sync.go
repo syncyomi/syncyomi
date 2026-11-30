@@ -96,21 +96,10 @@ type DeviceCursor struct {
 }
 
 type SyncStoreTx interface {
-	Seq() int64
-	Exists() bool
-	GetItems(ctx context.Context, kind merge.Kind, keys []string) (map[string]*merge.Item, error)
-	Categories(ctx context.Context) ([]*merge.Item, error)
-	CountOfKind(ctx context.Context, kind merge.Kind) (int, error)
-	ItemsOfKind(ctx context.Context, kind merge.Kind) ([]*merge.Item, error)
+	SyncStoreReader
 	Apply(ctx context.Context, res *merge.Result, device string) (int64, int, error)
-	AllItems(ctx context.Context) ([]*merge.Item, error)
-	ItemsSince(ctx context.Context, seq int64) ([]*merge.Item, error)
-	ItemsByKeys(ctx context.Context, keys map[merge.Kind][]string) ([]*merge.Item, error)
-	ChildrenOf(ctx context.Context, mangaKeys []string) ([]*merge.Item, error)
-	RenderCache(ctx context.Context) (*RenderCache, error)
 	SetRenderCache(ctx context.Context, data []byte, etag string, seq int64) error
 	MarkRendered(ctx context.Context, seq int64) error
-	RawBlob(ctx context.Context) (*RawBlob, error)
 	SetRawBlob(ctx context.Context, data []byte, etag string, seq int64, pending bool) error
 	MarkRawCurrent(ctx context.Context, seq int64) error
 	Clear(ctx context.Context) error

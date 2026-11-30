@@ -83,13 +83,7 @@ func (k *keyLocks) lock(ctx context.Context, key string) (func(), error) {
 	}
 }
 
-type writeStart struct {
-	existedBeforeImport bool
-	importedLegacy      bool
-	seq                 int64
-}
-
-func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx context.Context, tx domain.SyncStoreTx, start writeStart) error) error {
+func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx context.Context, tx domain.SyncStoreTx) error) error {
 	unlock, err := s.locks.lock(ctx, apiKey)
 	if err != nil {
 		return err
@@ -102,12 +96,10 @@ func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx contex
 		if err := s.promoteLegacy(ctx, tx); err != nil {
 			return err
 		}
-		start := writeStart{existedBeforeImport: tx.Exists()}
-		if start.importedLegacy, err = s.importPending(ctx, tx); err != nil {
+		if _, err := s.importPending(ctx, tx); err != nil {
 			return err
 		}
-		start.seq = tx.Seq()
-		if err := fn(ctx, tx, start); err != nil {
+		if err := fn(ctx, tx); err != nil {
 			return err
 		}
 		seqAfter = tx.Seq()
@@ -195,17 +187,22 @@ func (s *service) hasLegacyState(ctx context.Context, tx domain.SyncStoreReader)
 	if err != nil {
 		return false, err
 	}
-	if raw != nil {
-		return raw.Pending, nil
+	if raw != nil && raw.Pending {
+		return true, nil
 	}
-	if tx.Exists() {
-		return false, nil
+	rc, err := promotablePayload(ctx, tx, raw)
+	return rc != nil, err
+}
+
+func promotablePayload(ctx context.Context, tx domain.SyncStoreReader, raw *domain.RawBlob) (*domain.RenderCache, error) {
+	if tx.Exists() || raw != nil {
+		return nil, nil
 	}
 	rc, err := tx.RenderCache(ctx)
-	if err != nil {
-		return false, err
+	if err != nil || rc == nil || rc.RenderedSeq != nil {
+		return nil, err
 	}
-	return rc != nil && rc.RenderedSeq == nil, nil
+	return rc, nil
 }
 
 type preparedMerge struct {
@@ -522,15 +519,12 @@ func (s *service) promoteLegacy(ctx context.Context, tx domain.SyncStoreTx) erro
 		return nil
 	}
 	raw, err := tx.RawBlob(ctx)
-	if err != nil || raw != nil {
-		return err
-	}
-	rc, err := tx.RenderCache(ctx)
 	if err != nil {
 		return err
 	}
-	if rc == nil || rc.RenderedSeq != nil {
-		return nil
+	rc, err := promotablePayload(ctx, tx, raw)
+	if err != nil || rc == nil {
+		return err
 	}
 	return tx.SetRawBlob(ctx, rc.Data, rc.ETag, tx.Seq(), true)
 }
@@ -619,7 +613,7 @@ func (s *service) mergeBackup(ctx context.Context, tx domain.SyncStoreReader, it
 
 func (s *service) DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error) {
 	var applied int
-	err := s.writeTx(ctx, apiKey, func(ctx context.Context, tx domain.SyncStoreTx, start writeStart) error {
+	err := s.writeTx(ctx, apiKey, func(ctx context.Context, tx domain.SyncStoreTx) error {
 		view, err := loadStoreView(ctx, tx, nil, tombstones)
 		if err != nil {
 			return err
