@@ -46,8 +46,9 @@ type Service interface {
 }
 
 const (
-	importDelay   = 20 * time.Second
-	importTimeout = 10 * time.Minute
+	importDelay      = 20 * time.Second
+	importTimeout    = 10 * time.Minute
+	snapshotInterval = 15 * time.Minute
 	// bookkeepingTimeout bounds a background device/status write; it matches the SQLite
 	// busy timeout so a write never waits longer than one lock acquisition would.
 	bookkeepingTimeout = 5 * time.Second
@@ -65,6 +66,7 @@ func NewService(log logger.Logger, repo domain.SyncRepo, store domain.SyncStore,
 		bookkeeping:         make(chan func(), bookkeepingQueue),
 	}
 	s.scheduleImport = newImporter(importDelay, s.runImport).schedule
+	s.scheduleSnapshot = newSnapshotThrottle(snapshotInterval, s.runSnapshot).schedule
 	go s.runBookkeeping()
 	return s
 }
@@ -77,6 +79,7 @@ type service struct {
 	apiRepo             domain.APIRepo
 	locks               *keyLocks
 	scheduleImport      func(apiKey string)
+	scheduleSnapshot    func(apiKey string)
 	bookkeeping         chan func()
 	bg                  gosync.WaitGroup
 }
@@ -104,6 +107,59 @@ func (i *importer) schedule(apiKey string) {
 		delete(i.timers, apiKey)
 		i.mu.Unlock()
 		i.run(apiKey)
+	})
+}
+
+type snapshotThrottle struct {
+	mu       gosync.Mutex
+	armed    map[string]struct{}
+	interval time.Duration
+	run      func(apiKey string)
+}
+
+func newSnapshotThrottle(interval time.Duration, run func(apiKey string)) *snapshotThrottle {
+	return &snapshotThrottle{armed: map[string]struct{}{}, interval: interval, run: run}
+}
+
+func (t *snapshotThrottle) schedule(apiKey string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if _, ok := t.armed[apiKey]; ok {
+		return
+	}
+	t.armed[apiKey] = struct{}{}
+	time.AfterFunc(t.interval, func() {
+		t.mu.Lock()
+		delete(t.armed, apiKey)
+		t.mu.Unlock()
+		t.run(apiKey)
+	})
+}
+
+func (s *service) runSnapshot(apiKey string) {
+	ctx, cancel := context.WithTimeout(context.Background(), importTimeout)
+	defer cancel()
+	if err := s.renderSnapshot(ctx, apiKey); err != nil {
+		s.log.Error().Err(err).Msg("rendering the scheduled snapshot failed; the next change schedules another")
+	}
+}
+
+func (s *service) renderSnapshot(ctx context.Context, apiKey string) error {
+	unlock, err := s.locks.lock(ctx, apiKey)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	return s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
+		if _, err := s.importPending(ctx, tx); err != nil {
+			return err
+		}
+		if !tx.Exists() {
+			return nil
+		}
+		_, err := s.currentRender(ctx, tx)
+		return err
 	})
 }
 

@@ -57,6 +57,7 @@ func newTestService(t testing.TB) (*service, *database.DB) {
 			t.Errorf("inline import: %v", err)
 		}
 	}
+	svc.scheduleSnapshot = func(string) {}
 	return svc, db
 }
 
