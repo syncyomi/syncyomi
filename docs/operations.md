@@ -20,8 +20,10 @@
 | `checkForUpdates` | `true` | periodic GitHub release check |
 | `databaseType` | `sqlite` | `sqlite` or `postgres` |
 | `postgresHost`, `postgresPort`, `postgresDatabase`, `postgresUser`, `postgresPass`, `postgresSslMode` | see template | PostgreSQL connection |
-| `syncMaxBodySizeMB` | `64` | largest sync upload accepted (`413` above it); `0` disables the limit |
+| `syncMaxBodySizeMB` | `64` | largest sync upload accepted (`413` above it); a gzipped payload may inflate to at most four times this size; `0` disables both limits |
 | `syncHistoryLimit` | `10` | previous sync payloads kept per API key for rollback; `0` disables history |
+
+Besides its size, an upload is limited by the number of records it holds (manga, chapters, history, tracking, strings, category ids and every other repeated entry): one record per 64 inflated bytes of the allowance above, about 4.2 million at the default `syncMaxBodySizeMB`. `syncMaxBodySizeMB = 0` disables this limit too. A larger `/sync/v2/merge` upload is answered with `413`; a larger v1 upload is stored and served back verbatim but never imported, and the log names `syncMaxBodySizeMB`.
 
 Sizing note: with history enabled the database holds up to `syncHistoryLimit + 1` payloads (v1 uploads and rendered backups) per API key plus one row per manga/chapter/category in `sync_item`. A large library is a few MB per payload and a similar amount of item rows.
 

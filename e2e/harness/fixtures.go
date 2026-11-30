@@ -102,7 +102,7 @@ func ReadFixture(path string) (*pb.Backup, error) {
 	if err != nil {
 		return nil, err
 	}
-	return backup.Decode(data)
+	return backup.Decode(data, backup.NoLimit)
 }
 
 func MarkChaptersRead(b *pb.Backup, title string, n int) {

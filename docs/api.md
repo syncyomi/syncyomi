@@ -22,7 +22,7 @@ See [sync-protocol-v2.md](sync-protocol-v2.md) for the protocol.
 | `POST /sync/v2/deletions` | tombstone deletions of any of the ten item kinds (`{"items":[{"kind":…,"key":…,"at":…}]}` plus the legacy `deletedChapters`/`deletedCategories` shapes); responds `{"acknowledged":n,"applied":m}`. Idempotent; an entry the server cannot apply (unknown kind, empty or oversized key, or one a newer stored copy supersedes) is acknowledged but not applied |
 | `GET /sync/v2/snapshot` | the whole merged library; `304` when `X-Sync-Cursor` is current |
 
-Errors: `400` missing device id / invalid cursor / body not a backup, `401`, `413`, `404` (snapshot, nothing stored). On `/sync/v2/deletions` a `400` only covers a body that is not JSON and a missing or invalid `X-Device-ID`; per-entry problems are acknowledged, not rejected.
+Errors: `400` missing device id / invalid cursor / body not a backup, `401`, `413` body larger than `syncMaxBodySizeMB`, or a gzipped body inflating past four times it (`/sync/v2/merge`), `404` (snapshot, nothing stored). On `/sync/v2/deletions` a `400` only covers a body that is not JSON and a missing or invalid `X-Device-ID`; per-entry problems are acknowledged, not rejected.
 
 ## Sync v1 (clients, deprecated)
 
@@ -52,7 +52,7 @@ Replace the payload and get a new `ETag`.
 | `Content-Encoding: gzip` | body is gzip-compressed |
 | `X-Device-ID`, `X-Device-Name` | optional device identification |
 
-Responses: `200` + `ETag`, `400` body is not a valid backup, `401`, `412`, `413` body larger than `syncMaxBodySizeMB`.
+Responses: `200` + `ETag`, `400` body is not a valid backup, `401`, `412`, `413` body larger than `syncMaxBodySizeMB`. A gzipped payload may inflate to at most four times `syncMaxBodySizeMB`; a larger one is stored and served back verbatim but never imported.
 
 ### `POST /sync/event`
 

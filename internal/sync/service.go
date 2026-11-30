@@ -43,13 +43,14 @@ const (
 	bookkeepingQueue   = 1024
 )
 
-func NewService(log logger.Logger, repo domain.SyncRepo, store domain.SyncStore, notificationSvc notification.Service, apiRepo domain.APIRepo) Service {
+func NewService(log logger.Logger, repo domain.SyncRepo, store domain.SyncStore, notificationSvc notification.Service, apiRepo domain.APIRepo, maxInflatedBytes int64) Service {
 	s := &service{
 		log:                 log.With().Str("module", "sync").Logger(),
 		repo:                repo,
 		store:               store,
 		notificationService: notificationSvc,
 		apiRepo:             apiRepo,
+		maxInflatedBytes:    maxInflatedBytes,
 		locks:               &keyLocks{},
 		bookkeeping:         make(chan func(), bookkeepingQueue),
 	}
@@ -65,6 +66,7 @@ type service struct {
 	store               domain.SyncStore
 	notificationService notification.Service
 	apiRepo             domain.APIRepo
+	maxInflatedBytes    int64
 	locks               *keyLocks
 	scheduleImport      func(apiKey string)
 	scheduleSnapshot    func(apiKey string)

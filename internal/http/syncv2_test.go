@@ -68,7 +68,7 @@ func TestSyncV2_merge(t *testing.T) {
 			if h.Get("X-Sync-Cursor") != "7" || h.Get("X-Sync-Changed") != "true" || h.Get("X-Sync-Full-Requested") != "true" || h.Get("ETag") != "seq=7" {
 				t.Errorf("headers = %v", h)
 			}
-			got, err := backup.Decode(rec.Body.Bytes())
+			got, err := backup.Decode(rec.Body.Bytes(), backup.NoLimit)
 			if err != nil || len(got.BackupManga) != 1 || got.BackupManga[0].Url != "/r" {
 				t.Errorf("body = %v err = %v", got, err)
 			}
@@ -78,6 +78,50 @@ func TestSyncV2_merge(t *testing.T) {
 			}
 			if tt.mock.accessCalls != 1 || !tt.mock.accessWrite {
 				t.Errorf("access recorded = %d write=%v", tt.mock.accessCalls, tt.mock.accessWrite)
+			}
+		})
+	}
+}
+
+func TestSyncV2_mergeInflatedLimit(t *testing.T) {
+	b := &pb.Backup{BackupManga: []*pb.BackupManga{{Source: 1, Url: "/m", Title: strings.Repeat("t", 4096)}}}
+	raw, err := backup.Encode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested, err := backup.EncodeGzip(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inflated := int64(len(raw))
+
+	tests := []struct {
+		name       string
+		limit      int64
+		wantStatus int
+		wantMerge  bool
+	}{
+		{name: "rejects a nested gzip body inflating past the limit", limit: inflated - 1, wantStatus: http.StatusRequestEntityTooLarge},
+		{name: "accepts a nested gzip body inflating to the limit", limit: inflated, wantStatus: http.StatusOK, wantMerge: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mock := &mockSyncService{mergeResp: &sync.MergeResponse{Backup: &pb.Backup{}}}
+			req := httptest.NewRequest(http.MethodPost, "/v2/merge", bytes.NewReader(nested))
+			req.Header.Set("X-API-Token", "key1")
+			req.Header.Set("X-Device-ID", "d")
+			rec := httptest.NewRecorder()
+
+			newRouterWithInflatedLimit(mock, 0, tt.limit).ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %v, want %v (%s)", rec.Code, tt.wantStatus, rec.Body.String())
+			}
+			if merged := mock.mergeReq != nil; merged != tt.wantMerge {
+				t.Errorf("merge called = %v, want %v", merged, tt.wantMerge)
+			}
+			if !tt.wantMerge && !strings.Contains(rec.Body.String(), "request body too large") {
+				t.Errorf("body = %s", rec.Body.String())
 			}
 		})
 	}

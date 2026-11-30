@@ -17,7 +17,7 @@ func loadFixture(t *testing.T) *pb.Backup {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := backup.Decode(raw)
+	b, err := backup.Decode(raw, backup.NoLimit)
 	if err != nil {
 		t.Fatal(err)
 	}

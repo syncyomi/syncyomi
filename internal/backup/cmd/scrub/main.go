@@ -1,6 +1,3 @@
-// Command scrub turns a real Tachiyomi backup into a checked-in test fixture without personal data.
-//
-//	go run ./internal/backup/cmd/scrub -in internal/backup/testdata/private/x.tachibk -out internal/backup/testdata/backup_scrubbed.tachibk
 package main
 
 import (
@@ -25,7 +22,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	b, err := backup.Decode(raw)
+	b, err := backup.Decode(raw, backup.NoLimit)
 	if err != nil {
 		log.Fatal(err)
 	}

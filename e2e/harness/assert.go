@@ -36,7 +36,7 @@ func (s *SyncServer) Snapshot(ctx context.Context) (*pb.Backup, error) {
 	if err != nil {
 		return nil, err
 	}
-	return backup.Decode(data)
+	return backup.Decode(data, backup.NoLimit)
 }
 
 func (s *SyncServer) Seq(ctx context.Context) (int64, error) {
@@ -120,8 +120,7 @@ func SnapshotTitles(b *pb.Backup) []string {
 	return titles
 }
 
-// renamedSchemaViews maps the tables TachiyomiSY renamed in its schema rewrite (manga, chapter, category,
-// manga_category) back to the names these assertions query, so they read either client generation.
+// renamedSchemaViews maps the tables TachiyomiSY renamed in its schema rewrite back to the names these assertions query.
 var renamedSchemaViews = []string{
 	`CREATE TEMP VIEW mangas AS SELECT id AS _id, coalesce(user_title, remote_title) AS title,
 		user_favorite_at IS NOT NULL AS favorite, state_last_modified_at AS last_modified_at FROM main.manga`,

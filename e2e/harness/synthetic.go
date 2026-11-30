@@ -90,7 +90,7 @@ func (c *SyntheticClient) MergeHeaders(ctx context.Context, b *pb.Backup, opts M
 	if len(data) == 0 {
 		return &pb.Backup{}, resp.Header, nil
 	}
-	out, err := backup.Decode(data)
+	out, err := backup.Decode(data, backup.NoLimit)
 	return out, resp.Header, err
 }
 
@@ -102,9 +102,7 @@ func (c *SyntheticClient) Merge(ctx context.Context, b *pb.Backup, opts MergeOpt
 type DeletionItem struct {
 	Kind string `json:"kind"`
 	Key  string `json:"key"`
-	// At is the removal's action time in Unix seconds; omitted when zero, which the server reads as
-	// "no action time" and stamps with its own receipt time.
-	At int64 `json:"at,omitempty"`
+	At   int64  `json:"at,omitempty"`
 }
 
 type DeletionsOptions struct {

@@ -105,8 +105,12 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, err := backup.Decode(data)
+	b, err := backup.Decode(data, h.maxInflatedBytes)
 	if err != nil {
+		if errors.Is(err, backup.ErrTooLarge) {
+			h.bodyTooLarge(w, r)
+			return
+		}
 		bad("body is not a valid backup")
 		return
 	}

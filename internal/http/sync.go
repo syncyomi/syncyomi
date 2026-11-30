@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/SyncYomi/SyncYomi/internal/backup"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/SyncYomi/SyncYomi/internal/sync"
 	"github.com/go-chi/chi/v5"
@@ -19,18 +20,20 @@ import (
 type syncService = sync.Service
 
 type syncHandler struct {
-	encoder      encoder
-	log          zerolog.Logger
-	syncService  syncService
-	maxBodyBytes int64
+	encoder          encoder
+	log              zerolog.Logger
+	syncService      syncService
+	maxBodyBytes     int64
+	maxInflatedBytes int64
 }
 
-func newSyncHandler(encoder encoder, log zerolog.Logger, syncService syncService, maxBodyBytes int64) *syncHandler {
+func newSyncHandler(encoder encoder, log zerolog.Logger, syncService syncService, maxBodyBytes, maxInflatedBytes int64) *syncHandler {
 	return &syncHandler{
-		encoder:      encoder,
-		log:          log.With().Str("handler", "sync").Logger(),
-		syncService:  syncService,
-		maxBodyBytes: maxBodyBytes,
+		encoder:          encoder,
+		log:              log.With().Str("handler", "sync").Logger(),
+		syncService:      syncService,
+		maxBodyBytes:     maxBodyBytes,
+		maxInflatedBytes: maxInflatedBytes,
 	}
 }
 
@@ -139,6 +142,10 @@ func (h syncHandler) putContent(w http.ResponseWriter, r *http.Request) {
 
 var errBodyTooLarge = errors.New("request body too large")
 
+func (h syncHandler) bodyTooLarge(w http.ResponseWriter, r *http.Request) {
+	h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": errBodyTooLarge.Error()}, http.StatusRequestEntityTooLarge)
+}
+
 func (h syncHandler) readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	var body io.Reader = r.Body
 	if h.maxBodyBytes > 0 {
@@ -166,7 +173,7 @@ func (h syncHandler) readBody(w http.ResponseWriter, r *http.Request) ([]byte, b
 	if err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) || errors.Is(err, errBodyTooLarge) {
-			h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "request body too large"}, http.StatusRequestEntityTooLarge)
+			h.bodyTooLarge(w, r)
 			return nil, false
 		}
 		h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": err.Error()}, http.StatusBadRequest)
@@ -315,6 +322,8 @@ func (h syncHandler) restoreHistory(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, domain.ErrNotFound):
 			h.encoder.StatusNotFound(r.Context(), w)
+		case errors.Is(err, backup.ErrTooLarge):
+			h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "history entry is larger than the configured sync limit"}, http.StatusUnprocessableEntity)
 		case errors.Is(err, sync.ErrBadPayload):
 			h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "history entry is not a valid backup"}, http.StatusUnprocessableEntity)
 		default:

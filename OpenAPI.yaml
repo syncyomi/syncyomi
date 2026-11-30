@@ -663,7 +663,9 @@ paths:
         upload again. Without `If-Match` the payload is replaced unconditionally.
 
         The body may be gzip-compressed (`Content-Encoding: gzip`). Bodies larger than the
-        configured `syncMaxBodySizeMB` are rejected with `413`.
+        configured `syncMaxBodySizeMB` are rejected with `413`. A gzipped payload may inflate
+        to at most four times `syncMaxBodySizeMB`; a larger one is stored and served back
+        verbatim but never imported.
       operationId: putSyncContent
       security:
         - ApiKeyAuth: []
@@ -773,6 +775,9 @@ paths:
         present are merged item by item (higher `version` wins, ties keep the server copy);
         items absent are left untouched. Only explicit tombstones delete: category uids listed
         in `X-Sync-Deleted-Categories`, and keys of any kind reported to `sync/v2/deletions`.
+
+        A gzipped backup may inflate to at most four times the configured `syncMaxBodySizeMB`;
+        a larger one is rejected with `413`.
 
         The response is a backup with everything the client is missing: all live categories
         plus manga, chapters and settings changed since `X-Sync-Cursor` by other devices and

@@ -70,12 +70,12 @@ func newRealSyncRouter(t *testing.T) (*chi.Mux, sync.Service, *cancelingStore) {
 		t.Fatal(err)
 	}
 	store := &cancelingStore{SyncStore: database.NewSyncStore(log, db, 3)}
-	svc := sync.NewService(log, database.NewSyncRepo(log, db, 3), store, silentNotifier{}, apiRepo)
+	svc := sync.NewService(log, database.NewSyncRepo(log, db, 3), store, silentNotifier{}, apiRepo, backup.NoLimit)
 	t.Cleanup(svc.Flush)
 
 	r := chi.NewRouter()
 	r.Route("/", func(r chi.Router) {
-		newSyncHandler(encoder{}, zerolog.Nop(), svc, 0).Routes(r)
+		newSyncHandler(encoder{}, zerolog.Nop(), svc, 0, 0).Routes(r)
 	})
 	return r, svc, store
 }
@@ -93,7 +93,7 @@ func disconnectingRequest(t *testing.T, store *cancelingStore, method, target st
 
 func mangaUrls(t *testing.T, data []byte) []string {
 	t.Helper()
-	b, err := backup.Decode(data)
+	b, err := backup.Decode(data, backup.NoLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestPutContent_StoresAfterTheClientDisconnects(t *testing.T) {
 
 func mustDecode(t *testing.T, data []byte) *pb.Backup {
 	t.Helper()
-	b, err := backup.Decode(data)
+	b, err := backup.Decode(data, backup.NoLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestSyncWrites_DoNotLogAnErrorWhenTheClientLeftWhileQueued(t *testing.T) {
 			var logs bytes.Buffer
 			r := chi.NewRouter()
 			r.Route("/", func(r chi.Router) {
-				newSyncHandler(encoder{}, zerolog.New(&logs).Level(zerolog.DebugLevel), tt.mock, 0).Routes(r)
+				newSyncHandler(encoder{}, zerolog.New(&logs).Level(zerolog.DebugLevel), tt.mock, 0, 0).Routes(r)
 			})
 			req := httptest.NewRequest(tt.method, tt.target, bytes.NewReader(tt.body))
 			req.Header.Set("X-API-Token", "key1")

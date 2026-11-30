@@ -48,26 +48,19 @@ func main() {
 		os.Exit(2)
 	}
 
-	// read config
 	cfg := config.New(configPath, version)
 
-	// init new logger
 	log := logger.New(cfg.Config)
 
-	// init dynamic config
 	cfg.DynamicReload(log)
 
-	// setup server-sent-events
 	serverEvents := sse.New()
 	serverEvents.CreateStreamWithOpts("logs", sse.StreamOpts{MaxEntries: 1000, AutoReplay: true})
 
-	// register SSE writer
 	log.RegisterSSEWriter(serverEvents)
 
-	// setup internal eventbus
 	bus := EventBus.New()
 
-	// open database connection
 	db, err := database.NewDB(cfg.Config, log)
 	if err != nil {
 		log.Fatal().Err(err).Msg("could not create new db")
@@ -77,7 +70,6 @@ func main() {
 		log.Fatal().Err(err).Msg("could not open db connection")
 	}
 
-	// setup repos
 	var (
 		apikeyRepo       = database.NewAPIRepo(log, db)
 		notificationRepo = database.NewNotificationRepo(log, db)
@@ -87,14 +79,13 @@ func main() {
 		syncStore        = database.NewSyncStore(log, db, cfg.Config.SyncHistoryLimit)
 	)
 
-	// setup services
 	var (
 		apiService          = api.NewService(log, apikeyRepo)
 		notificationService = notification.NewService(log, notificationRepo)
 		updateService       = update.NewUpdate(log, cfg.Config)
 		schedulingService   = scheduler.NewService(log, cfg.Config, notificationService, updateService)
 		userService         = user.NewService(userRepo)
-		syncService         = sync.NewService(log, syncRepo, syncStore, notificationService, apikeyRepo)
+		syncService         = sync.NewService(log, syncRepo, syncStore, notificationService, apikeyRepo, cfg.Config.SyncMaxInflatedBytes())
 	)
 
 	passkeyService, err := passkey.NewService(log, passkey.Config{Origin: cfg.Config.WebauthnOrigin, RPName: cfg.Config.WebauthnRpName}, passkeyRepo, userService, notificationService)
@@ -122,7 +113,6 @@ func main() {
 		log.Info().Msgf("Passkeys enabled for %s", cfg.Config.WebauthnOrigin)
 	}
 
-	// register event subscribers
 	events.NewSubscribers(log, bus, notificationService)
 
 	errorChannel := make(chan error)

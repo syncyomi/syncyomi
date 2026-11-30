@@ -519,9 +519,9 @@ func (s *service) RestoreHistory(ctx context.Context, apiKey string, id int) (*s
 	if err != nil {
 		return nil, err
 	}
-	b, err := backup.Decode(data)
+	b, err := backup.Decode(data, s.maxInflatedBytes)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrBadPayload, err)
+		return nil, fmt.Errorf("%w: %w", ErrBadPayload, err)
 	}
 	items, err := splitBackup(b)
 	if err != nil {
@@ -610,12 +610,12 @@ func (s *service) prepareImport(ctx context.Context, tx domain.SyncStoreReader) 
 	}
 
 	p := &preparedImport{seq: tx.Seq(), rawETag: raw.ETag, start: time.Now()}
-	p.backup, err = backup.Decode(raw.Data)
+	p.backup, err = backup.Decode(raw.Data, s.maxInflatedBytes)
 	if err == nil {
 		p.items, err = splitBackup(p.backup)
 	}
 	if err != nil {
-		s.log.Error().Err(err).Msg("v1 payload cannot be decoded, serving it verbatim without importing")
+		s.logUnimportable(err)
 		p.undecodable = true
 		return p, nil
 	}
@@ -624,6 +624,14 @@ func (s *service) prepareImport(ctx context.Context, tx domain.SyncStoreReader) 
 		return nil, err
 	}
 	return p, nil
+}
+
+func (s *service) logUnimportable(err error) {
+	if errors.Is(err, backup.ErrTooLarge) {
+		s.log.Error().Err(err).Msg("v1 payload exceeds the size limits derived from syncMaxBodySizeMB, serving it verbatim without importing")
+		return
+	}
+	s.log.Error().Err(err).Msg("v1 payload cannot be decoded, serving it verbatim without importing")
 }
 
 func (s *service) applyImport(ctx context.Context, tx domain.SyncStoreTx, p *preparedImport) (bool, error) {

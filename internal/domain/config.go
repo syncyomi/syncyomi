@@ -20,8 +20,8 @@ type Config struct {
 	PostgresUser       string   `toml:"postgresUser"`
 	PostgresPass       string   `toml:"postgresPass"`
 	PostgresSslMode    string   `toml:"postgresSslMode"`
-	SyncMaxBodySizeMB  int      `toml:"syncMaxBodySizeMB"` // 0 = unlimited
-	SyncHistoryLimit   int      `toml:"syncHistoryLimit"`  // 0 = disabled
+	SyncMaxBodySizeMB  int      `toml:"syncMaxBodySizeMB"`
+	SyncHistoryLimit   int      `toml:"syncHistoryLimit"`
 	WebauthnOrigin     string   `toml:"webauthnOrigin"`
 	WebauthnRpName     string   `toml:"webauthnRpName"`
 	CorsAllowedOrigins []string `toml:"corsAllowedOrigins"`
@@ -32,6 +32,12 @@ func (c *Config) SyncMaxBodyBytes() int64 {
 		return 0
 	}
 	return int64(c.SyncMaxBodySizeMB) << 20
+}
+
+const inflatedBodyAllowance = 4
+
+func (c *Config) SyncMaxInflatedBytes() int64 {
+	return c.SyncMaxBodyBytes() * inflatedBodyAllowance
 }
 
 type ConfigUpdate struct {

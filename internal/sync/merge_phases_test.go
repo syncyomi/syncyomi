@@ -781,7 +781,7 @@ func TestMerge_ImportFollowsAnUploadStoredAfterItWasPrepared(t *testing.T) {
 
 func mangaUrls(t *testing.T, data []byte) []string {
 	t.Helper()
-	b, err := backup.Decode(data)
+	b, err := backup.Decode(data, backup.NoLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
