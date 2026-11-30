@@ -160,7 +160,7 @@ sequenceDiagram
         C->>S: POST /api/sync/v2/merge<br/>X-Sync-Full: true, X-Sync-Part: index/count<br/>X-Sync-Cursor: the cursor held before the run<br/>body: the client's complete content of that part
         S-->>C: what the client lacks in that part<br/>X-Sync-Part: index/count, X-Sync-Cursor
     end
-    C->>C: store the cursor returned by part 0
+    C->>C: store the smallest cursor returned by any part
 ```
 
 ### Request
@@ -181,10 +181,13 @@ The body is the client's complete content for part `index` of `count`:
   part and travel inside the manga, as in any backup.
 - Every manga in the body must belong to the declared part. A manga outside it answers `400`
   and nothing is written, so a client bug cannot spread a library over the wrong parts.
-- Categories may appear in every part and are merged as usual. Settings (sources, preferences,
-  source preferences, extension repositories, saved searches and the unknown-field extra) are merged
-  in whatever part they arrive in; a client sends them in part 0, because the server only returns
-  missing settings in part 0.
+- Every part that carries manga MUST include the complete category list, exactly as a delta
+  does. The server maps a manga's category numbers through that list, so a part with manga but
+  without it strips those manga's category assignments whenever their copy wins. Categories are
+  merged as usual in every part.
+- Settings (sources, preferences, source preferences, extension repositories, saved searches and
+  the unknown-field extra) are merged in whatever part they arrive in; a client sends them in part
+  0, because the server only returns missing settings in part 0.
 - The merge itself is unchanged: what is written, tombstones, `seq`, the device cursor and the
   snapshot scheduling behave as for any other merge request.
 
@@ -203,14 +206,17 @@ complete library it holds only what the client lacks in this part:
 
 1. all live categories;
 2. every item where the server copy won over the uploaded one, including a tombstone that beats
-   an uploaded manga, chapter or history entry (it appears in `deletions`);
+   an uploaded manga, chapter, history entry or category (it appears in `deletions`; the
+   categories ride every part, so a beaten category tombstone is returned in every part);
 3. every manga stored on the server, in this part, that the body did not contain, when it is a
    live favourite or when it or any of its chapters or history entries changed after the
    request's `X-Sync-Cursor` (with cursor 0 every live manga qualifies); a tombstoned manga the
    client did not upload is not listed;
 4. every manga the body did contain for which the server holds a live chapter or history entry
    the body did not contain, with its complete lists;
-5. in part 0 only: every live settings item whose key the body did not contain.
+5. in part 0 only: every live settings item whose key the body did not contain, and every
+   settings tombstone another device made after the request's `X-Sync-Cursor`, listed in
+   `deletions` even when the body uploaded the item again unchanged.
 
 Items written by this very request are not returned. An in-sync client therefore receives
 the category list and nothing else.
@@ -223,23 +229,25 @@ merge, as for any merge. `X-Sync-Full-Requested` keeps its meaning. The response
 ### Running the parts
 
 - A client sends the cursor it held **before** the run in every part, so each part is judged
-  against the same baseline, and after the run stores the cursor returned by the **first**
-  part. A later part's cursor is newer than changes other devices may have made to the parts
-  already answered; storing it would skip them. Keeping the first part's cursor can only make
-  the next sync return a little more.
+  against the same baseline, and after the run stores the **smallest** cursor returned by any
+  part, which is the first part's when the parts run in order. A larger cursor is newer than
+  changes other devices may have made to parts already answered; storing it would skip them.
+  Keeping the smallest can only make the next sync return a little more.
 - A part is independent of the others and idempotent: the same body sent again finds its
   content stored, writes nothing, leaves the cursor where it is and gets the same answer. A
   failed part is retried on its own, and parts may run in any order or concurrently, the server
   serializing them per API key.
 - The server keeps no state between parts.
 - Cost: a part request does work proportional to its part, not to the library. The only
-  library-wide read is the list of manga keys with their `seq`, without payloads; payloads are read
-  for the part's items, the categories, and in part 0 the settings.
+  library-wide read is the list of live manga keys with their `seq`, without payloads. Payloads
+  are read for the part's items, the categories, and in part 0 the settings; the merge's lookup
+  of a kind scans the whole kind once the body names more than 500 keys of it and the key stores
+  at most twice as many, so that read is bounded by about twice the part.
 
 ### Choosing the count
 
 `GET /api/sync/v2/capabilities` carries `"features": ["parts"]` and `"fullSync": {"parts": n}`,
-where `n` is ceil(live chapters of the key / 10000), at least 1 and at most 1024, and 1 when the
+where `n` is ceil(stored chapters of the key / 10000), at least 1 and at most 1024, and 1 when the
 key holds nothing. A client may use another count within 1 to 1024.
 
 ### Compatibility

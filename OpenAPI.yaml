@@ -781,7 +781,9 @@ paths:
                         minimum: 1
                         maximum: 1024
                         example: 39
-                        description: Suggested part count for a full sync, ceil(live chapters of the key / 10000), at least 1
+                        description: Suggested part count for a full sync, ceil(stored chapters of the key / 10000), at least 1
+        '500':
+          description: Internal server error
   /sync/v2/merge:
     post:
       tags:
