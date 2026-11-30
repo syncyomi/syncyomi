@@ -21,11 +21,18 @@ import (
 
 type recordingStore struct {
 	domain.SyncStore
-	mu        gosync.Mutex
-	writes    [][]string
-	reads     [][]string
-	afterRead func(calls []string)
-	failRead  func(writesDone int) error
+	mu          gosync.Mutex
+	writes      [][]string
+	reads       [][]string
+	rows        int
+	applied     int
+	rawBytes    int
+	renderBytes int
+	afterRead   func(calls []string)
+	failRead    func(writesDone int) error
+
+	rewriteRawBlob     func(raw *domain.RawBlob)
+	rewriteRenderCache func(rc *domain.RenderCache)
 
 	firstCall   gosync.Once
 	onFirstCall func()
@@ -41,14 +48,62 @@ func (r *recordingStore) enter() {
 
 func (r *recordingStore) Tx(ctx context.Context, apiKey string, fn func(tx domain.SyncStoreTx) error) error {
 	r.enter()
-	calls := &callLog{}
+	calls := r.newCallLog()
 	err := r.SyncStore.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
 		return fn(&recordingTx{SyncStoreTx: tx, log: calls})
 	})
 	r.mu.Lock()
 	r.writes = append(r.writes, calls.names)
+	r.rows += calls.rows
+	r.applied += calls.applied
+	r.rawBytes += calls.rawBytes
+	r.renderBytes += calls.renderBytes
 	r.mu.Unlock()
 	return err
+}
+
+func (r *recordingStore) newCallLog() *callLog {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return &callLog{rewriteRawBlob: r.rewriteRawBlob, rewriteRenderCache: r.rewriteRenderCache}
+}
+
+func (r *recordingStore) rowsReturned() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.rows
+}
+
+func (r *recordingStore) itemsApplied() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.applied
+}
+
+func (r *recordingStore) rawBytesReturned() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.rawBytes
+}
+
+func (r *recordingStore) renderBytesReturned() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.renderBytes
+}
+
+func (r *recordingStore) callCount(name string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, calls := range append(slices.Clone(r.reads), r.writes...) {
+		for _, call := range calls {
+			if call == name {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func (r *recordingStore) ReadTx(ctx context.Context, apiKey string, fn func(tx domain.SyncStoreReader) error) error {
@@ -61,12 +116,15 @@ func (r *recordingStore) ReadTx(ctx context.Context, apiKey string, fn func(tx d
 			return err
 		}
 	}
-	calls := &callLog{}
+	calls := r.newCallLog()
 	err := r.SyncStore.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
 		return fn(&recordingReader{SyncStoreReader: tx, log: calls})
 	})
 	r.mu.Lock()
 	r.reads = append(r.reads, calls.names)
+	r.rows += calls.rows
+	r.rawBytes += calls.rawBytes
+	r.renderBytes += calls.renderBytes
 	hook := r.afterRead
 	r.mu.Unlock()
 	if hook != nil && err == nil {
@@ -75,9 +133,48 @@ func (r *recordingStore) ReadTx(ctx context.Context, apiKey string, fn func(tx d
 	return err
 }
 
-type callLog struct{ names []string }
+type callLog struct {
+	names       []string
+	rows        int
+	applied     int
+	rawBytes    int
+	renderBytes int
+
+	rewriteRawBlob     func(raw *domain.RawBlob)
+	rewriteRenderCache func(rc *domain.RenderCache)
+}
+
+func (c *callLog) returnedRaw(raw *domain.RawBlob, err error) (*domain.RawBlob, error) {
+	if raw != nil {
+		if c.rewriteRawBlob != nil {
+			c.rewriteRawBlob(raw)
+		}
+		c.rawBytes += len(raw.Data)
+	}
+	return raw, err
+}
+
+func (c *callLog) returnedRender(rc *domain.RenderCache, err error) (*domain.RenderCache, error) {
+	if rc != nil {
+		if c.rewriteRenderCache != nil {
+			c.rewriteRenderCache(rc)
+		}
+		c.renderBytes += len(rc.Data)
+	}
+	return rc, err
+}
 
 func (c *callLog) note(name string) { c.names = append(c.names, name) }
+
+func (c *callLog) returnedItems(items []*merge.Item, err error) ([]*merge.Item, error) {
+	c.rows += len(items)
+	return items, err
+}
+
+func (c *callLog) returnedMap(items map[string]*merge.Item, err error) (map[string]*merge.Item, error) {
+	c.rows += len(items)
+	return items, err
+}
 
 type recordingTx struct {
 	domain.SyncStoreTx
@@ -91,11 +188,11 @@ func (r *recordingTx) Exists() bool {
 }
 func (r *recordingTx) GetItems(ctx context.Context, kind merge.Kind, keys []string) (map[string]*merge.Item, error) {
 	r.log.note("GetItems")
-	return r.SyncStoreTx.GetItems(ctx, kind, keys)
+	return r.log.returnedMap(r.SyncStoreTx.GetItems(ctx, kind, keys))
 }
 func (r *recordingTx) Categories(ctx context.Context) ([]*merge.Item, error) {
 	r.log.note("Categories")
-	return r.SyncStoreTx.Categories(ctx)
+	return r.log.returnedItems(r.SyncStoreTx.Categories(ctx))
 }
 func (r *recordingTx) CountOfKind(ctx context.Context, kind merge.Kind) (int, error) {
 	r.log.note("CountOfKind")
@@ -103,35 +200,36 @@ func (r *recordingTx) CountOfKind(ctx context.Context, kind merge.Kind) (int, er
 }
 func (r *recordingTx) ItemsOfKind(ctx context.Context, kind merge.Kind) ([]*merge.Item, error) {
 	r.log.note("ItemsOfKind")
-	return r.SyncStoreTx.ItemsOfKind(ctx, kind)
+	return r.log.returnedItems(r.SyncStoreTx.ItemsOfKind(ctx, kind))
 }
 func (r *recordingTx) Apply(ctx context.Context, res *merge.Result, device string) (int64, int, error) {
 	r.log.note("Apply")
+	r.log.applied += len(res.Writes) + len(res.Tombstones)
 	return r.SyncStoreTx.Apply(ctx, res, device)
 }
 func (r *recordingTx) AllItems(ctx context.Context) ([]*merge.Item, error) {
 	r.log.note("AllItems")
-	return r.SyncStoreTx.AllItems(ctx)
+	return r.log.returnedItems(r.SyncStoreTx.AllItems(ctx))
 }
 func (r *recordingTx) ItemsSince(ctx context.Context, seq int64) ([]*merge.Item, error) {
 	r.log.note("ItemsSince")
-	return r.SyncStoreTx.ItemsSince(ctx, seq)
+	return r.log.returnedItems(r.SyncStoreTx.ItemsSince(ctx, seq))
 }
 func (r *recordingTx) ItemsByKeys(ctx context.Context, keys map[merge.Kind][]string) ([]*merge.Item, error) {
 	r.log.note("ItemsByKeys")
-	return r.SyncStoreTx.ItemsByKeys(ctx, keys)
+	return r.log.returnedItems(r.SyncStoreTx.ItemsByKeys(ctx, keys))
 }
 func (r *recordingTx) ChildrenOf(ctx context.Context, mangaKeys []string) ([]*merge.Item, error) {
 	r.log.note("ChildrenOf")
-	return r.SyncStoreTx.ChildrenOf(ctx, mangaKeys)
+	return r.log.returnedItems(r.SyncStoreTx.ChildrenOf(ctx, mangaKeys))
 }
 func (r *recordingTx) RenderCache(ctx context.Context) (*domain.RenderCache, error) {
 	r.log.note("RenderCache")
-	return r.SyncStoreTx.RenderCache(ctx)
+	return r.log.returnedRender(r.SyncStoreTx.RenderCache(ctx))
 }
 func (r *recordingTx) RawBlob(ctx context.Context) (*domain.RawBlob, error) {
 	r.log.note("RawBlob")
-	return r.SyncStoreTx.RawBlob(ctx)
+	return r.log.returnedRaw(r.SyncStoreTx.RawBlob(ctx))
 }
 func (r *recordingTx) SetDeviceCursor(ctx context.Context, dc domain.DeviceCursor) error {
 	r.log.note("SetDeviceCursor")
@@ -150,7 +248,43 @@ func (r *recordingReader) Exists() bool {
 }
 func (r *recordingReader) Categories(ctx context.Context) ([]*merge.Item, error) {
 	r.log.note("Categories")
-	return r.SyncStoreReader.Categories(ctx)
+	return r.log.returnedItems(r.SyncStoreReader.Categories(ctx))
+}
+func (r *recordingReader) RenderCache(ctx context.Context) (*domain.RenderCache, error) {
+	r.log.note("RenderCache")
+	return r.log.returnedRender(r.SyncStoreReader.RenderCache(ctx))
+}
+func (r *recordingReader) RawBlob(ctx context.Context) (*domain.RawBlob, error) {
+	r.log.note("RawBlob")
+	return r.log.returnedRaw(r.SyncStoreReader.RawBlob(ctx))
+}
+func (r *recordingReader) GetItems(ctx context.Context, kind merge.Kind, keys []string) (map[string]*merge.Item, error) {
+	r.log.note("GetItems")
+	return r.log.returnedMap(r.SyncStoreReader.GetItems(ctx, kind, keys))
+}
+func (r *recordingReader) CountOfKind(ctx context.Context, kind merge.Kind) (int, error) {
+	r.log.note("CountOfKind")
+	return r.SyncStoreReader.CountOfKind(ctx, kind)
+}
+func (r *recordingReader) ItemsOfKind(ctx context.Context, kind merge.Kind) ([]*merge.Item, error) {
+	r.log.note("ItemsOfKind")
+	return r.log.returnedItems(r.SyncStoreReader.ItemsOfKind(ctx, kind))
+}
+func (r *recordingReader) AllItems(ctx context.Context) ([]*merge.Item, error) {
+	r.log.note("AllItems")
+	return r.log.returnedItems(r.SyncStoreReader.AllItems(ctx))
+}
+func (r *recordingReader) ItemsSince(ctx context.Context, seq int64) ([]*merge.Item, error) {
+	r.log.note("ItemsSince")
+	return r.log.returnedItems(r.SyncStoreReader.ItemsSince(ctx, seq))
+}
+func (r *recordingReader) ItemsByKeys(ctx context.Context, keys map[merge.Kind][]string) ([]*merge.Item, error) {
+	r.log.note("ItemsByKeys")
+	return r.log.returnedItems(r.SyncStoreReader.ItemsByKeys(ctx, keys))
+}
+func (r *recordingReader) ChildrenOf(ctx context.Context, mangaKeys []string) ([]*merge.Item, error) {
+	r.log.note("ChildrenOf")
+	return r.log.returnedItems(r.SyncStoreReader.ChildrenOf(ctx, mangaKeys))
 }
 
 func recordStore(svc *service) *recordingStore {

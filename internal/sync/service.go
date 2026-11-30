@@ -161,6 +161,13 @@ func (s *service) ImportPending(ctx context.Context, apiKey string) (bool, error
 	return imported, err
 }
 
+func rawETagOf(raw *domain.RawState) string {
+	if raw == nil {
+		return ""
+	}
+	return raw.ETag
+}
+
 func (s *service) importPendingLocked(ctx context.Context, apiKey string) (imported bool, seqMoved bool, err error) {
 	var prepared *preparedImport
 	err = s.store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
@@ -174,11 +181,11 @@ func (s *service) importPendingLocked(ctx context.Context, apiKey string) (impor
 
 	err = s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
 		seqBefore := tx.Seq()
-		rawETag, err := tx.RawETag(ctx)
+		raw, err := tx.RawState(ctx)
 		if err != nil {
 			return err
 		}
-		if seqBefore != prepared.seq || rawETag != prepared.rawETag {
+		if seqBefore != prepared.seq || rawETagOf(raw) != prepared.rawETag {
 			imported, err = s.importPending(ctx, tx)
 		} else {
 			imported, err = s.applyImport(ctx, tx, prepared)

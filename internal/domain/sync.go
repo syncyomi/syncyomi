@@ -89,6 +89,17 @@ type RawBlob struct {
 	Pending bool
 }
 
+type RawState struct {
+	ETag    string
+	Seq     int64
+	Pending bool
+}
+
+type RenderState struct {
+	ETag        string
+	RenderedSeq *int64
+}
+
 type DeviceCursor struct {
 	Device   DeviceInfo
 	Cursor   int64
@@ -110,7 +121,8 @@ type SyncStoreReader interface {
 	Seq() int64
 	Exists() bool
 	RawBlob(ctx context.Context) (*RawBlob, error)
-	RawETag(ctx context.Context) (string, error)
+	RawState(ctx context.Context) (*RawState, error)
+	RenderState(ctx context.Context) (*RenderState, error)
 	RenderCache(ctx context.Context) (*RenderCache, error)
 	GetItems(ctx context.Context, kind merge.Kind, keys []string) (map[string]*merge.Item, error)
 	Categories(ctx context.Context) ([]*merge.Item, error)

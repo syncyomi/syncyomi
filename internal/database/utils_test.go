@@ -1,7 +1,12 @@
 package database
 
 import (
+	"context"
+	"database/sql"
 	"testing"
+
+	sq "github.com/Masterminds/squirrel"
+	"github.com/rs/zerolog"
 )
 
 func TestSQLiteWritersQueueForThirtySeconds(t *testing.T) {
@@ -14,6 +19,75 @@ func TestSQLiteWritersQueueForThirtySeconds(t *testing.T) {
 
 	if want := int64(30_000); busyTimeoutMs != want {
 		t.Errorf("busy_timeout = %d ms, want %d ms", busyTimeoutMs, want)
+	}
+}
+
+func TestSQLiteEveryPooledConnectionGetsTheTunedPragmas(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	first, err := db.handler.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, err := db.handler.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+
+	tests := []struct {
+		pragma string
+		want   int64
+	}{
+		{pragma: "synchronous", want: 1},
+		{pragma: "cache_size", want: -8192},
+		{pragma: "temp_store", want: 0},
+		{pragma: "journal_size_limit", want: 67108864},
+	}
+	for _, tt := range tests {
+		for name, conn := range map[string]*sql.Conn{"first": first, "second": second} {
+			t.Run(tt.pragma+"/"+name, func(t *testing.T) {
+				var got int64
+				if err := conn.QueryRowContext(ctx, "PRAGMA "+tt.pragma).Scan(&got); err != nil {
+					t.Fatal(err)
+				}
+				if got != tt.want {
+					t.Errorf("PRAGMA %s = %d, want %d", tt.pragma, got, tt.want)
+				}
+			})
+		}
+	}
+}
+
+func TestSQLiteUsesFullSynchronousWhenWALIsRefused(t *testing.T) {
+	databaseDriver = "sqlite"
+	db := &DB{
+		squirrel: sq.StatementBuilder.PlaceholderFormat(sq.Dollar),
+		log:      zerolog.Nop(),
+		Driver:   "sqlite",
+		DSN:      ":memory:",
+	}
+	db.ctx, db.cancel = context.WithCancel(context.Background())
+	if err := db.openSQLite(); err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	var journalMode string
+	if err := db.handler.QueryRow(`PRAGMA journal_mode`).Scan(&journalMode); err != nil {
+		t.Fatal(err)
+	}
+	var synchronous int64
+	if err := db.handler.QueryRow(`PRAGMA synchronous`).Scan(&synchronous); err != nil {
+		t.Fatal(err)
+	}
+
+	if journalMode == "wal" {
+		t.Fatalf("journal_mode = wal, want a database that refuses WAL")
+	}
+	if want := int64(2); synchronous != want {
+		t.Errorf("PRAGMA synchronous = %d without WAL, want %d (FULL)", synchronous, want)
 	}
 }
 

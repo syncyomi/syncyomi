@@ -35,8 +35,6 @@ type SyncStoreRepo struct {
 	history SyncRepo
 }
 
-// Tx runs fn in one transaction holding the key's sync_state row. On Postgres the row is
-// locked with FOR UPDATE so a second instance queues; SQLite serialises writers itself.
 func (r *SyncStoreRepo) Tx(ctx context.Context, apiKey string, fn func(tx domain.SyncStoreTx) error) error {
 	tx, err := r.db.handler.BeginTx(ctx, nil)
 	if err != nil {
@@ -87,17 +85,20 @@ type syncStoreTx struct {
 func (t *syncStoreTx) Seq() int64   { return t.seq }
 func (t *syncStoreTx) Exists() bool { return t.exists }
 
-func (t *syncStoreTx) loadState(ctx context.Context) error {
-	query := `SELECT seq FROM sync_state WHERE user_api_key = $1`
+func (t *syncStoreTx) rowLockClause() string {
 	if databaseDriver == "postgres" && !t.readOnly {
-		query += " FOR UPDATE"
+		return " FOR UPDATE"
 	}
+	return ""
+}
+
+func (t *syncStoreTx) loadState(ctx context.Context) error {
+	query := `SELECT seq FROM sync_state WHERE user_api_key = $1` + t.rowLockClause()
 	err := t.tx.QueryRowContext(ctx, query, t.apiKey).Scan(&t.seq)
 	switch {
 	case err == nil:
 		t.exists = true
 	case stderrors.Is(err, sql.ErrNoRows):
-		// created lazily by the first Apply
 	default:
 		return errors.Wrap(err, "error loading sync state")
 	}
@@ -299,8 +300,7 @@ const upsertItemSuffix = `ON CONFLICT (user_api_key, kind, key) DO UPDATE SET
 	modified_at = EXCLUDED.modified_at, deleted = EXCLUDED.deleted, refs = EXCLUDED.refs,
 	payload = EXCLUDED.payload, seq = EXCLUDED.seq, origin_device = EXCLUDED.origin_device`
 
-// writeItems upserts rows. modernc sqlite binds thousands of parameters very slowly, so it
-// gets a prepared single-row statement; Postgres is round-trip bound and gets multi-row batches.
+// writeItems gives SQLite a prepared single-row statement because modernc binds thousands of parameters very slowly.
 func (t *syncStoreTx) writeItems(ctx context.Context, items []*merge.Item, seq int64, device string) error {
 	if len(items) == 0 {
 		return nil
@@ -320,7 +320,6 @@ func (t *syncStoreTx) writeItems(ctx context.Context, items []*merge.Item, seq i
 		return nil
 	}
 
-	// Postgres refuses to touch a row twice in one statement
 	items = uniqueItems(items)
 	const batch = 100
 	for start := 0; start < len(items); start += batch {
@@ -338,6 +337,7 @@ func (t *syncStoreTx) writeItems(ctx context.Context, items []*merge.Item, seq i
 	return nil
 }
 
+// uniqueItems exists because Postgres refuses to touch a row twice in one statement.
 func uniqueItems(items []*merge.Item) []*merge.Item {
 	type id struct {
 		kind merge.Kind
@@ -455,30 +455,62 @@ func (t *syncStoreTx) RawBlob(ctx context.Context) (*domain.RawBlob, error) {
 	return &rb, nil
 }
 
-func (t *syncStoreTx) RawETag(ctx context.Context) (string, error) {
-	var etag sql.NullString
+func (t *syncStoreTx) RawState(ctx context.Context) (*domain.RawState, error) {
+	var (
+		st   domain.RawState
+		etag sql.NullString
+		seq  sql.NullInt64
+	)
 	err := t.repo.db.squirrel.
-		Select("raw_etag").
+		Select("raw_etag", "raw_seq", "raw_pending").
 		From("sync_data").
 		Where(sq.Eq{"user_api_key": t.apiKey}).
 		RunWith(t.tx).
 		QueryRowContext(ctx).
-		Scan(&etag)
+		Scan(&etag, &seq, &st.Pending)
 	if err != nil {
 		if stderrors.Is(err, sql.ErrNoRows) {
-			return "", nil
+			return nil, nil
 		}
-		return "", errors.Wrap(err, "error reading raw etag")
+		return nil, errors.Wrap(err, "error reading raw state")
 	}
-	return etag.String, nil
+	if !seq.Valid {
+		return nil, nil
+	}
+	st.ETag = etag.String
+	st.Seq = seq.Int64
+	return &st, nil
+}
+
+func (t *syncStoreTx) RenderState(ctx context.Context) (*domain.RenderState, error) {
+	var (
+		st  domain.RenderState
+		seq sql.NullInt64
+	)
+	err := t.repo.db.squirrel.
+		Select("data_etag", "rendered_seq").
+		From("sync_data").
+		Where(sq.Eq{"user_api_key": t.apiKey}).
+		RunWith(t.tx).
+		QueryRowContext(ctx).
+		Scan(&st.ETag, &seq)
+	if err != nil {
+		if stderrors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, errors.Wrap(err, "error reading render state")
+	}
+	if seq.Valid {
+		st.RenderedSeq = &seq.Int64
+	}
+	return &st, nil
 }
 
 func (t *syncStoreTx) SetRawBlob(ctx context.Context, data []byte, etag string, seq int64, pending bool) error {
 	if data == nil {
-		data = []byte{} // a zero-byte upload is valid; nil violates NOT NULL columns
+		data = []byte{}
 	}
 	now := time.Now().UTC()
-	// the INSERT arm needs a value for the NOT NULL render columns; never touch them on conflict
 	_, err := t.repo.db.squirrel.
 		Insert("sync_data").
 		Columns("user_api_key", "created_at", "updated_at", "data", "data_etag", "raw_data", "raw_etag", "raw_seq", "raw_pending").

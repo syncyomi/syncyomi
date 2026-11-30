@@ -27,10 +27,59 @@ Sizing note: with history enabled the database holds up to `syncHistoryLimit + 1
 
 ## Databases
 
-- **SQLite** (default): `syncyomi.db` next to `config.toml`, WAL mode, no extra setup. Fine for personal use. Writers queue for the single write lock for up to 30 s before failing.
+- **SQLite** (default): `syncyomi.db` next to `config.toml`, WAL mode, no extra setup. Fine for personal use. Writers queue for the single write lock for up to 30 s before failing. See [SQLite settings](#sqlite-settings).
 - **PostgreSQL**: set `databaseType = "postgres"` and the `postgres*` keys. `docker-compose.yml` in the repository shows a working pairing. The database must be owned by the configured user (PostgreSQL 15+ no longer grants `CREATE` on `public` to everyone).
 
 Schema migrations run automatically at start-up, inside one transaction. SQLite tracks the version in `PRAGMA user_version`, PostgreSQL in `schema_migrations`. Downgrading the binary below the schema version is refused.
+
+## Diagnosing a slow or failed sync
+
+Look at the `merged` line first. Every v2 sync (`POST /api/sync/v2/merge`) writes exactly one entry to the log when it finishes, at `info` level on success:
+
+```json
+{"level":"info","device":"A","full":false,"cursor":1,"uploaded_items":2,"written":1,"tombstones":0,"seq":2,"returned_manga":0,"lock_wait":0.00241,"settle":0.09886,"prepare":0.179029,"write":0.195849,"respond":0.736805,"total":1.224583,"message":"merged"}
+```
+
+| Field | Meaning |
+|---|---|
+| `device` | the device key the client sent (`X-Device-ID`); never the API key |
+| `full` | the client asked for a full sync |
+| `cursor` | the cursor the client sent |
+| `seq` | the cursor in the response; missing when the sync failed before a response existed |
+| `uploaded_items` | items (categories, manga, chapters, history entries, sources, preferences) the upload split into |
+| `written` | items that were new or newer than the server's copy and got stored |
+| `tombstones` | deletions stored |
+| `returned_manga` | manga in the response; a delta returns only what other devices changed |
+| `lock_wait` | time queued behind another sync of the same API key |
+| `settle` | importing a pending v1 upload first (zero for pure v2 libraries) |
+| `prepare` | comparing the upload with the stored items, in a read transaction |
+| `write` | storing the result, the only part that holds the database write lock |
+| `respond` | building the response |
+| `total` | the whole sync, from the moment the service receives the decoded upload; reading and decoding the request body happens before and is not counted |
+
+Durations are milliseconds (fractional). A phase that never ran is `0`. Titles, URLs and the API key are never logged.
+
+What the numbers say:
+
+- A one-chapter delta has `uploaded_items` and `written` in single digits and `total` in milliseconds. If a small sync shows a large `prepare` or `respond`, report it with the line.
+- Large `lock_wait` means the same API key had another sync or import running.
+- A full sync of a library that has not changed since the last one has `written` at `0`.
+- `full: true` with a large `returned_manga` is expected: a full sync returns the whole library.
+
+A sync that fails logs the same fields at `error` level with message `merge failed` and an `error` field, keeping the durations of the phases that ran. A client that disconnected while queued logs the same entry at `debug`, since nothing is wrong on the server.
+
+## SQLite settings
+
+Every SQLite connection is opened with these settings:
+
+| Setting | Value | Why |
+|---|---|---|
+| `busy_timeout` | 30 s | writers queue for the write lock instead of failing |
+| `synchronous` | `NORMAL` (`FULL` without WAL) | one `fsync` per WAL checkpoint instead of one per commit; much cheaper writes |
+| `cache_size` | 8 MB per connection | four times SQLite's default of about 2 MB; the pool is not capped, so each concurrent connection can hold this much, which stays modest on a small NAS or Raspberry Pi |
+| `journal_size_limit` | 64 MB | the WAL file is truncated back to 64 MB after a checkpoint instead of keeping its peak size |
+
+`synchronous=NORMAL` is safe with WAL: a crash or power loss cannot corrupt the database. If SQLite refuses WAL (see the `SQLite refused WAL mode` warning), the server reopens the database with `synchronous=FULL`, because NORMAL can corrupt a database without WAL on power loss, and every commit is then synced to disk. The trade-off with WAL is durability: after a power loss (not after a process crash) the last few committed syncs can be lost. A client whose cursor is ahead of what the server kept is asked for a full sync. The settings are not configurable.
 
 ## Backups
 

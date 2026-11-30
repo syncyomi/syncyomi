@@ -3,17 +3,50 @@ package database
 import (
 	"database/sql"
 	"fmt"
+	"net/url"
 	"time"
 
 	"github.com/SyncYomi/SyncYomi/pkg/errors"
 	_ "modernc.org/sqlite"
 )
 
-const sqliteBusyTimeout = 30 * time.Second
+const (
+	sqliteBusyTimeout = 30 * time.Second
+
+	// sqliteSynchronousWAL NORMAL under WAL can lose the last commits on power loss but never corrupts the database.
+	sqliteSynchronousWAL = "NORMAL"
+
+	// sqliteSynchronousRollbackJournal FULL is needed without WAL, where NORMAL can corrupt the database on power loss.
+	sqliteSynchronousRollbackJournal = "FULL"
+
+	sqliteCacheSizeKiB     = 8 * 1024
+	sqliteJournalSizeLimit = 64 * 1024 * 1024
+)
 
 // sqliteDSN takes the write lock at BEGIN so concurrent writers queue instead of failing with SQLITE_BUSY after having read.
-func sqliteDSN(base string) string {
-	return fmt.Sprintf("%s?_pragma=busy_timeout%%3d%d&_txlock=immediate", base, sqliteBusyTimeout.Milliseconds())
+func sqliteDSN(base, synchronous string) string {
+	query := url.Values{}
+	for _, pragma := range []string{
+		fmt.Sprintf("busy_timeout=%d", sqliteBusyTimeout.Milliseconds()),
+		"synchronous=" + synchronous,
+		fmt.Sprintf("cache_size=-%d", sqliteCacheSizeKiB),
+		fmt.Sprintf("journal_size_limit=%d", sqliteJournalSizeLimit),
+	} {
+		query.Add("_pragma", pragma)
+	}
+	query.Set("_txlock", "immediate")
+	return base + "?" + query.Encode()
+}
+
+func (db *DB) connectSQLite(synchronous string) (journalMode string, err error) {
+	if db.handler, err = sql.Open("sqlite", sqliteDSN(db.DSN, synchronous)); err != nil {
+		db.log.Fatal().Err(err).Msg("could not open db connection")
+		return "", err
+	}
+	if err = db.handler.QueryRow(`PRAGMA journal_mode = wal;`).Scan(&journalMode); err != nil {
+		return "", errors.Wrap(err, "enable wal")
+	}
+	return journalMode, nil
 }
 
 func (db *DB) openSQLite() error {
@@ -21,19 +54,18 @@ func (db *DB) openSQLite() error {
 		return errors.New("DSN required")
 	}
 
-	var err error
-
-	if db.handler, err = sql.Open("sqlite", sqliteDSN(db.DSN)); err != nil {
-		db.log.Fatal().Err(err).Msg("could not open db connection")
+	journalMode, err := db.connectSQLite(sqliteSynchronousWAL)
+	if err != nil {
 		return err
 	}
-
-	var journalMode string
-	if err = db.handler.QueryRow(`PRAGMA journal_mode = wal;`).Scan(&journalMode); err != nil {
-		return errors.Wrap(err, "enable wal")
-	}
 	if journalMode != "wal" {
-		db.log.Warn().Str("journal_mode", journalMode).Msg("SQLite refused WAL mode; readers will wait for writers, keep the database on a local filesystem")
+		db.log.Warn().Str("journal_mode", journalMode).Msg("SQLite refused WAL mode; readers will wait for writers and every commit is synced to disk, keep the database on a local filesystem")
+		if err = db.handler.Close(); err != nil {
+			return errors.Wrap(err, "close wal-less handler")
+		}
+		if _, err = db.connectSQLite(sqliteSynchronousRollbackJournal); err != nil {
+			return err
+		}
 	}
 
 	if _, err = db.handler.Exec(`PRAGMA wal_checkpoint(TRUNCATE);`); err != nil {

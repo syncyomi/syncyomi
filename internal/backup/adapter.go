@@ -39,10 +39,6 @@ func SavedSearchKey(s *pb.BackupSavedSearch) string {
 	return s.Name + "|" + strconv.FormatInt(s.Source, 10)
 }
 
-// Split turns a Backup into merge items. Manga payloads carry neither chapters, history nor
-// categories: chapters and history entries are items of their own, since reading changes
-// them without bumping the manga, and category membership lives in Refs (category keys),
-// so it survives differing category orders between devices.
 func Split(b *pb.Backup) ([]*merge.Item, error) {
 	var items []*merge.Item
 
@@ -145,9 +141,6 @@ func Split(b *pb.Backup) ([]*merge.Item, error) {
 	return dedupe(items), nil
 }
 
-// dedupe keeps one item per (kind, key): backups can repeat a chapter url or a category,
-// and a single write must not touch the same row twice. The highest version wins, version
-// ties fall to the newer ModifiedAt, and full ties go to the later occurrence.
 func dedupe(items []*merge.Item) []*merge.Item {
 	type id struct {
 		kind merge.Kind
@@ -159,9 +152,6 @@ func dedupe(items []*merge.Item) []*merge.Item {
 		k := id{it.Kind, it.Key}
 		if i, ok := index[k]; ok {
 			cur := out[i]
-			// dedupe runs before Merge normalizes, so it normalizes its own comparison:
-			// two copies of one key that differ only below a second must tie here, as they
-			// did when Split normalized them on the way out.
 			if it.Version > cur.Version || (it.Version == cur.Version && merge.NormalizeTimestamp(it.ModifiedAt) >= merge.NormalizeTimestamp(cur.ModifiedAt)) {
 				out[i] = it
 			}
@@ -184,7 +174,7 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 		}
 		c := &pb.BackupCategory{}
 		if err := proto.Unmarshal(it.Payload, c); err != nil {
-			return nil, fmt.Errorf("category %s: %w", it.Key, err)
+			return nil, fmt.Errorf("decode category: %w", err)
 		}
 		if strings.HasPrefix(it.Key, "uid:") {
 			if uid, err := strconv.ParseInt(strings.TrimPrefix(it.Key, "uid:"), 10, 64); err == nil && uid != 0 {
@@ -207,7 +197,7 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 		}
 		ch := &pb.BackupChapter{}
 		if err := proto.Unmarshal(it.Payload, ch); err != nil {
-			return nil, fmt.Errorf("chapter %s: %w", it.Key, err)
+			return nil, fmt.Errorf("decode chapter: %w", err)
 		}
 		chaptersByManga[it.ParentKey] = append(chaptersByManga[it.ParentKey], ch)
 	}
@@ -219,7 +209,7 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 		}
 		h := &pb.BackupHistory{}
 		if err := proto.Unmarshal(it.Payload, h); err != nil {
-			return nil, fmt.Errorf("history %s: %w", it.Key, err)
+			return nil, fmt.Errorf("decode history: %w", err)
 		}
 		historyByManga[it.ParentKey] = append(historyByManga[it.ParentKey], h)
 	}
@@ -232,7 +222,7 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 		}
 		m := &pb.BackupManga{}
 		if err := proto.Unmarshal(it.Payload, m); err != nil {
-			return nil, fmt.Errorf("manga %s: %w", it.Key, err)
+			return nil, fmt.Errorf("decode manga: %w", err)
 		}
 		m.Categories = nil
 		for _, ref := range it.Refs {
@@ -268,20 +258,20 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 		case merge.KindSource:
 			s := &pb.BackupSource{}
 			if err := proto.Unmarshal(it.Payload, s); err != nil {
-				return nil, fmt.Errorf("source %s: %w", it.Key, err)
+				return nil, fmt.Errorf("decode source: %w", err)
 			}
 			sourceListed[s.SourceId] = true
 			b.BackupSources = append(b.BackupSources, s)
 		case merge.KindAppPref:
 			p := &pb.BackupPreference{}
 			if err := proto.Unmarshal(it.Payload, p); err != nil {
-				return nil, fmt.Errorf("preference %s: %w", it.Key, err)
+				return nil, fmt.Errorf("decode preference: %w", err)
 			}
 			b.BackupPreferences = append(b.BackupPreferences, p)
 		case merge.KindSourcePref:
 			p := &pb.BackupPreference{}
 			if err := proto.Unmarshal(it.Payload, p); err != nil {
-				return nil, fmt.Errorf("source preference %s: %w", it.Key, err)
+				return nil, fmt.Errorf("decode source preference: %w", err)
 			}
 			group, ok := sourcePrefs[it.ParentKey]
 			if !ok {
@@ -293,13 +283,13 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 		case merge.KindExtStore:
 			e := &pb.BackupExtensionStore{}
 			if err := proto.Unmarshal(it.Payload, e); err != nil {
-				return nil, fmt.Errorf("extension store %s: %w", it.Key, err)
+				return nil, fmt.Errorf("decode extension store: %w", err)
 			}
 			b.BackupExtensionStores = append(b.BackupExtensionStores, e)
 		case merge.KindSavedSearch:
 			s := &pb.BackupSavedSearch{}
 			if err := proto.Unmarshal(it.Payload, s); err != nil {
-				return nil, fmt.Errorf("saved search %s: %w", it.Key, err)
+				return nil, fmt.Errorf("decode saved search: %w", err)
 			}
 			b.BackupSavedSearches = append(b.BackupSavedSearches, s)
 		case merge.KindExtra:
@@ -360,7 +350,6 @@ func encodeMsg(m proto.Message) ([]byte, error) {
 	return proto.MarshalOptions{Deterministic: true}.Marshal(m)
 }
 
-// SameContent compares two payloads of one kind ignoring their modification timestamps.
 func SameContent(kind merge.Kind, a, b []byte) bool {
 	if bytes.Equal(a, b) {
 		return true
@@ -397,7 +386,6 @@ func clearTimestamps(m proto.Message) {
 	}
 }
 
-// MangaKeyParts splits a manga key back into source id and url.
 func MangaKeyParts(key string) (int64, string, bool) {
 	i := strings.IndexByte(key, '|')
 	if i < 0 {
