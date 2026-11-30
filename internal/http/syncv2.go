@@ -107,7 +107,6 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// an empty body is a valid (empty) backup: "nothing changed on my side"
 	data, ok := h.readBody(w, r)
 	if !ok {
 		return
@@ -161,7 +160,6 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// deletions reports the accepted entry count, duplicates included, because legacy clients compare it with their pending queue length.
 func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	bad := func(msg string) {
@@ -207,8 +205,6 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 	for _, it := range body.Items {
 		kind, known := merge.ParseKind(it.Kind)
 		if !known {
-			// an entry we cannot apply is still acknowledged: a 200 means every key was
-			// processed, so a newer client can clear an entry an older server does not know
 			acknowledged++
 			continue
 		}

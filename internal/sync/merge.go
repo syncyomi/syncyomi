@@ -54,7 +54,6 @@ type Snapshot struct {
 
 func etagFor(seq int64) string { return "seq=" + strconv.FormatInt(seq, 10) }
 
-// rawETag mints the "uuid=<uuid4>" etag form of pre-1.3 servers, which v1 clients echo back verbatim.
 func rawETag() string { return "uuid=" + uuid.NewString() }
 
 type keyLocks struct {

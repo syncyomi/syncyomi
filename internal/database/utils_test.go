@@ -4,8 +4,6 @@ import (
 	"testing"
 )
 
-// The toNull* helpers all treat the zero value as SQL NULL.
-
 func TestSQLiteWritersQueueForThirtySeconds(t *testing.T) {
 	db := newTestDB(t)
 

@@ -34,7 +34,6 @@ func newSyncHandler(encoder encoder, log zerolog.Logger, syncService syncService
 	}
 }
 
-// syncEventRequest is the body for POST /api/sync/event (device-reported sync status).
 type syncEventRequest struct {
 	Event      string `json:"event"`
 	DeviceID   string `json:"device_id"`
@@ -42,7 +41,6 @@ type syncEventRequest struct {
 	Message    string `json:"message"`
 }
 
-// Routes are the client-facing sync endpoints (API key auth).
 func (h syncHandler) Routes(r chi.Router) {
 	compress := middleware.Compress(5, "application/octet-stream")
 	r.With(compress).Get("/content", h.getContent)
@@ -57,7 +55,6 @@ func (h syncHandler) Routes(r chi.Router) {
 	})
 }
 
-// AdminRoutes expose per-key status for the web UI and must be mounted behind session auth only.
 func (h syncHandler) AdminRoutes(r chi.Router) {
 	r.Get("/{apikey}/status", h.getStatus)
 	r.Get("/{apikey}/devices", h.listDevices)
@@ -97,7 +94,6 @@ func (h syncHandler) getContent(w http.ResponseWriter, r *http.Request) {
 	h.syncService.RecordContentAccess(r.Context(), apiKey, deviceFromRequest(r), false, sync.ProtocolV1)
 
 	if etag := r.Header.Get("If-None-Match"); etag != "" && etag == snap.ETag {
-		// see: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/If-None-Match
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -125,7 +121,6 @@ func (h syncHandler) putContent(w http.ResponseWriter, r *http.Request) {
 	etag, err := h.syncService.PutContent(writeCtx, apiKey, deviceFromRequest(r), r.Header.Get("If-Match"), requestData)
 	if err != nil {
 		if errors.Is(err, sync.ErrPreconditionFailed) {
-			// see: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/If-Match
 			w.WriteHeader(http.StatusPreconditionFailed)
 			return
 		}
@@ -142,8 +137,6 @@ func (h syncHandler) putContent(w http.ResponseWriter, r *http.Request) {
 
 var errBodyTooLarge = errors.New("request body too large")
 
-// readBody reads the (optionally gzipped) request body within the size limit and writes
-// the error response itself when it fails.
 func (h syncHandler) readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	var body io.Reader = r.Body
 	if h.maxBodyBytes > 0 {
@@ -296,7 +289,6 @@ func (h syncHandler) downloadHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// gzipped payloads are complete .tachibk backups the apps can import directly
 	ext := ".bin"
 	if len(data) > 2 && data[0] == 0x1f && data[1] == 0x8b {
 		ext = ".tachibk"

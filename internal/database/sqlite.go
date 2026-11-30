@@ -11,6 +11,7 @@ import (
 
 const sqliteBusyTimeout = 30 * time.Second
 
+// sqliteDSN takes the write lock at BEGIN so concurrent writers queue instead of failing with SQLITE_BUSY after having read.
 func sqliteDSN(base string) string {
 	return fmt.Sprintf("%s?_pragma=busy_timeout%%3d%d&_txlock=immediate", base, sqliteBusyTimeout.Milliseconds())
 }
@@ -22,23 +23,11 @@ func (db *DB) openSQLite() error {
 
 	var err error
 
-	// _txlock=immediate takes the write lock at BEGIN so concurrent merges queue instead of
-	// failing with SQLITE_BUSY after having read.
 	if db.handler, err = sql.Open("sqlite", sqliteDSN(db.DSN)); err != nil {
 		db.log.Fatal().Err(err).Msg("could not open db connection")
 		return err
 	}
 
-	// Set busy timeout
-	//if _, err = db.handler.Exec(`PRAGMA busy_timeout = 5000;`); err != nil {
-	//	return errors.New("busy timeout pragma: %w", err)
-	//}
-
-	// Enable WAL. SQLite performs better with the WAL  because it allows
-	// multiple readers to operate while data is being written.
-	// The pragma answers with the mode actually in effect: SQLite silently keeps the
-	// rollback journal on filesystems without shared memory (network mounts, some Docker
-	// volume drivers), and there every reader blocks behind a running import.
 	var journalMode string
 	if err = db.handler.QueryRow(`PRAGMA journal_mode = wal;`).Scan(&journalMode); err != nil {
 		return errors.Wrap(err, "enable wal")
@@ -47,24 +36,10 @@ func (db *DB) openSQLite() error {
 		db.log.Warn().Str("journal_mode", journalMode).Msg("SQLite refused WAL mode; readers will wait for writers, keep the database on a local filesystem")
 	}
 
-	// When tachi-desk-server does not cleanly shut down, the WAL will still be present and not committed.
-	// This is a no-op if the WAL is empty, and a commit when the WAL is not to start fresh.
-	// When commits hit 1000, PRAGMA wal_checkpoint(PASSIVE); is invoked which tries its best
-	// to commit from the WAL (and can fail to commit all pending operations).
-	// Forcing a PRAGMA wal_checkpoint(RESTART); in the future on a "quiet period" could be
-	// considered.
 	if _, err = db.handler.Exec(`PRAGMA wal_checkpoint(TRUNCATE);`); err != nil {
 		return errors.Wrap(err, "commit wal")
 	}
 
-	// Enable foreign key checks. For historical reasons, SQLite does not check
-	// foreign key constraints by default. There's some overhead on inserts to
-	// verify foreign key integrity, but it's definitely worth it.
-	//if _, err = db.handler.Exec(`PRAGMA foreign_keys = ON;`); err != nil {
-	//	return errors.New("foreign keys pragma: %w", err)
-	//}
-
-	// migrate db
 	if err = db.migrateSQLite(); err != nil {
 		db.log.Fatal().Err(err).Msg("could not migrate db")
 		return err
