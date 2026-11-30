@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"os/exec"
@@ -140,6 +142,9 @@ func (s *Suwayomi) waitReady(ctx context.Context) error {
 		if err := s.GraphQL(ctx, `{ aboutServer { version } }`, nil, &out); err == nil && out.Data.AboutServer.Version != "" {
 			return nil
 		}
+		if cause, crashed := suwayomiStartupCrash(s.log()); crashed {
+			return fmt.Errorf("suwayomi crashed during startup: %s (log: %s)", cause, s.LogPath)
+		}
 		time.Sleep(time.Second)
 	}
 	return fmt.Errorf("suwayomi not ready (log: %s)", s.LogPath)
@@ -150,39 +155,128 @@ func (s *Suwayomi) GraphQL(ctx context.Context, query string, variables map[stri
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.BaseURL+"/api/graphql", bytes.NewReader(payload))
+	return s.postGraphQL(ctx, "application/json", bytes.NewReader(payload), out)
+}
+
+const graphQLErrorBodyLimit = 4096
+
+func (s *Suwayomi) postGraphQL(ctx context.Context, contentType string, body io.Reader, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.BaseURL+"/api/graphql", body)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("graphql: status %d", resp.StatusCode)
+		reason, _ := io.ReadAll(io.LimitReader(resp.Body, graphQLErrorBodyLimit))
+		return fmt.Errorf("graphql: status %d: %s", resp.StatusCode, bytes.TrimSpace(reason))
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+const (
+	suwayomiRestoreBackup = `mutation ($backup: Upload!) { restoreBackup(input: {backup: $backup}) { id } }`
+	suwayomiRestoreStatus = `query ($id: String!) { restoreStatus(id: $id) { state } }`
+	suwayomiRestoreBudget = 10 * time.Minute
+)
+
 func (s *Suwayomi) ImportBackup(ctx context.Context, gz []byte) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.BaseURL+"/api/v1/backup/import", bytes.NewReader(gz))
+	id, err := s.uploadBackup(ctx, gz)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/octet-stream")
-	resp, err := http.DefaultClient.Do(req)
+	return s.waitForRestore(ctx, id)
+}
+
+func (s *Suwayomi) uploadBackup(ctx context.Context, gz []byte) (restoreID string, err error) {
+	operations, err := json.Marshal(map[string]any{
+		"query":     suwayomiRestoreBackup,
+		"variables": map[string]any{"backup": nil},
+	})
 	if err != nil {
-		return err
+		return "", err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		payload, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("import backup: status %d: %s", resp.StatusCode, payload)
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	if err := form.WriteField("operations", string(operations)); err != nil {
+		return "", err
 	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	return nil
+	if err := form.WriteField("map", `{"0":["variables.backup"]}`); err != nil {
+		return "", err
+	}
+	file, err := form.CreateFormFile("0", "backup.tachibk")
+	if err != nil {
+		return "", err
+	}
+	if _, err := file.Write(gz); err != nil {
+		return "", err
+	}
+	if err := form.Close(); err != nil {
+		return "", err
+	}
+
+	var out struct {
+		Data struct {
+			RestoreBackup struct {
+				ID string `json:"id"`
+			} `json:"restoreBackup"`
+		} `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := s.postGraphQL(ctx, form.FormDataContentType(), &body, &out); err != nil {
+		return "", fmt.Errorf("restore backup: %w", err)
+	}
+	if len(out.Errors) > 0 {
+		return "", fmt.Errorf("restore backup: %s", out.Errors[0].Message)
+	}
+	if out.Data.RestoreBackup.ID == "" {
+		return "", errors.New("restore backup: the server returned no restore id")
+	}
+	return out.Data.RestoreBackup.ID, nil
+}
+
+func (s *Suwayomi) waitForRestore(ctx context.Context, restoreID string) error {
+	deadline := time.Now().Add(suwayomiRestoreBudget)
+	for time.Now().Before(deadline) {
+		var out struct {
+			Data struct {
+				RestoreStatus *struct {
+					State string `json:"state"`
+				} `json:"restoreStatus"`
+			} `json:"data"`
+			Errors []struct {
+				Message string `json:"message"`
+			} `json:"errors"`
+		}
+		if err := s.GraphQL(ctx, suwayomiRestoreStatus, map[string]any{"id": restoreID}, &out); err != nil {
+			return fmt.Errorf("restore status: %w", err)
+		}
+		if len(out.Errors) > 0 {
+			return fmt.Errorf("restore status: %s", out.Errors[0].Message)
+		}
+		status := out.Data.RestoreStatus
+		if status == nil {
+			return fmt.Errorf("suwayomi has no restore %s (log: %s)", restoreID, s.LogPath)
+		}
+		switch status.State {
+		case "SUCCESS":
+			return nil
+		case "FAILURE":
+			return fmt.Errorf("suwayomi restore %s ended in FAILURE (log: %s)", restoreID, s.LogPath)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+	return fmt.Errorf("suwayomi restore %s still running after %s (log: %s)", restoreID, suwayomiRestoreBudget, s.LogPath)
 }
 
 func (s *Suwayomi) StartSync(ctx context.Context) (string, error) {
@@ -373,11 +467,7 @@ func (s *Suwayomi) ChapterCount(ctx context.Context, mangaID int) (int, error) {
 }
 
 func (s *Suwayomi) OOMCount() int {
-	data, err := os.ReadFile(s.LogPath)
-	if err != nil {
-		return 0
-	}
-	return strings.Count(string(data), "OutOfMemoryError")
+	return strings.Count(s.log(), "OutOfMemoryError")
 }
 
 func (s *Suwayomi) LibraryTitles(ctx context.Context) ([]string, error) {
@@ -571,4 +661,27 @@ func (s *Suwayomi) Stop() {
 	if s.logFile != nil {
 		s.logFile.Close()
 	}
+}
+
+// suwayomiMainThreadCrash is logged by Suwayomi's uncaught-exception handler when startup dies on the main thread while a non-daemon looper thread keeps the JVM alive.
+const suwayomiMainThreadCrash = "[main] ERROR suwayomi.tachidesk.server.ServerSetup -- unhandled exception\n"
+
+func suwayomiStartupCrash(log string) (cause string, crashed bool) {
+	_, afterMarker, found := strings.Cut(log, suwayomiMainThreadCrash)
+	if !found {
+		return "", false
+	}
+	exception, _, written := strings.Cut(afterMarker, "\n")
+	if !written {
+		return "", false
+	}
+	return strings.TrimSpace(exception), true
+}
+
+func (s *Suwayomi) log() string {
+	data, err := os.ReadFile(s.LogPath)
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }

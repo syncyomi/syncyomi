@@ -1,0 +1,11 @@
+kotlin-logging: initializing... active logger factory: Slf4jLoggerFactory
+00:10:39.756 [Thread-2] INFO suwayomi.tachidesk.server.ServerSetup -- Starting Android Main Loop
+00:10:40.032 [main] INFO suwayomi.tachidesk.server.ServerSetup -- Running Suwayomi-Server v2.4.1
+00:10:40.179 [main] INFO suwayomi.tachidesk.server.util.AppMutex -- Mutex status is clear, Resuming startup.
+00:10:40.190 [main] ERROR suwayomi.tachidesk.server.ServerSetup -- unhandled exception
+java.lang.NoSuchMethodError: 'void android.net.Network.<init>(int)'
+	at android.net.ConnectivityManager.<clinit>(ConnectivityManager.java:58)
+	at xyz.nulldev.androidcompat.androidimpl.CustomContext.<init>(CustomContext.java:83)
+	at xyz.nulldev.androidcompat.androidimpl.CustomContext.<init>(CustomContext.java:56)
+	at xyz.nulldev.androidcompat.AndroidCompatModuleKt.androidCompatModule$lambda$0$5(AndroidCompatModule.kt:29)
+	at org.koin.core.instance.InstanceFactory.create(InstanceFactory.kt:49)

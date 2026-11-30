@@ -1,0 +1,5 @@
+kotlin-logging: initializing... active logger factory: Slf4jLoggerFactory
+00:10:39.756 [Thread-2] INFO suwayomi.tachidesk.server.ServerSetup -- Starting Android Main Loop
+00:10:40.032 [main] INFO suwayomi.tachidesk.server.ServerSetup -- Running Suwayomi-Server v2.4.1
+00:10:40.179 [main] INFO suwayomi.tachidesk.server.util.AppMutex -- Mutex status is clear, Resuming startup.
+00:10:44.512 [main] INFO io.javalin.Javalin -- Listening on http://0.0.0.0:4568/
