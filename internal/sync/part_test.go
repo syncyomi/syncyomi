@@ -36,8 +36,8 @@ func TestParsePart(t *testing.T) {
 			got, err := ParsePart(tt.in)
 
 			if tt.wantErr {
-				if !errors.Is(err, ErrInvalidPart) {
-					t.Fatalf("ParsePart(%q) error = %v, want ErrInvalidPart", tt.in, err)
+				if !errors.Is(err, errInvalidPart) {
+					t.Fatalf("ParsePart(%q) error = %v, want errInvalidPart", tt.in, err)
 				}
 				return
 			}
@@ -75,8 +75,8 @@ func TestPart_ContainsFollowsTheCRC32Bucket(t *testing.T) {
 			}
 
 			for index := 0; index < v.count; index++ {
-				if got, want := (Part{Index: index, Count: v.count}).Contains(v.mangaKey), index == v.index; got != want {
-					t.Errorf("Part{%d, %d}.Contains(%q) = %v, want %v", index, v.count, v.mangaKey, got, want)
+				if got, want := (Part{Index: index, Count: v.count}).contains(v.mangaKey), index == v.index; got != want {
+					t.Errorf("Part{%d, %d}.contains(%q) = %v, want %v", index, v.count, v.mangaKey, got, want)
 				}
 			}
 		})
@@ -93,8 +93,8 @@ func TestSuggestedParts(t *testing.T) {
 		{chapters: chaptersPerPart, want: 1},
 		{chapters: chaptersPerPart + 1, want: 2},
 		{chapters: 384_000, want: 39},
-		{chapters: MaxParts * chaptersPerPart, want: MaxParts},
-		{chapters: MaxParts*chaptersPerPart + 1, want: MaxParts},
+		{chapters: maxParts * chaptersPerPart, want: maxParts},
+		{chapters: maxParts*chaptersPerPart + 1, want: maxParts},
 		{chapters: -5, want: 1},
 	}
 	for _, tt := range tests {

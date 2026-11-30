@@ -42,9 +42,9 @@ func (g *partReadGuard) read(items ...*merge.Item) {
 func (g *partReadGuard) allows(it *merge.Item) bool {
 	switch {
 	case it.Kind == merge.KindManga:
-		return g.part.Contains(it.Key)
+		return g.part.contains(it.Key)
 	case it.Kind == merge.KindChapter || it.Kind == merge.KindHistory:
-		return g.part.Contains(it.ParentKey)
+		return g.part.contains(it.ParentKey)
 	case it.Kind == merge.KindCategory:
 		return true
 	default:
@@ -108,7 +108,7 @@ func (r *guardedReader) LiveItemRefsOfKind(ctx context.Context, kind merge.Kind)
 
 func (r *guardedReader) ChildRefsOf(ctx context.Context, mangaKeys []string) ([]domain.ItemRef, error) {
 	for _, key := range mangaKeys {
-		if !r.guard.part.Contains(key) {
+		if !r.guard.part.contains(key) {
 			r.guard.violate("child refs of %q outside part %s", key, r.guard.part)
 		}
 	}

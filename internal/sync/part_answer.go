@@ -30,7 +30,7 @@ func (k keySet) has(kind merge.Kind, key string) bool {
 
 func checkMangaInPart(part Part, items []*merge.Item) error {
 	for _, it := range items {
-		if it.Kind == merge.KindManga && !part.Contains(it.Key) {
+		if it.Kind == merge.KindManga && !part.contains(it.Key) {
 			return fmt.Errorf("%w %s", ErrMangaOutsidePart, part)
 		}
 	}
@@ -117,7 +117,7 @@ func (s *service) partMembers(ctx context.Context, tx domain.SyncStoreReader, q 
 	members := map[string]*partMember{}
 	var keys []string
 	for _, ref := range refs {
-		if !q.part.Contains(ref.Key) {
+		if !q.part.contains(ref.Key) {
 			continue
 		}
 		members[ref.Key] = &partMember{ref: ref, inBody: q.body.has(merge.KindManga, ref.Key), changedSeq: ref.Seq}

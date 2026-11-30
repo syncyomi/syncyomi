@@ -13,12 +13,12 @@ import (
 )
 
 const (
-	MaxParts        = 1024
+	maxParts        = 1024
 	chaptersPerPart = 10000
 )
 
 var (
-	ErrInvalidPart      = errors.New("invalid part")
+	errInvalidPart      = errors.New("invalid part")
 	ErrMangaOutsidePart = fmt.Errorf("%w: a manga is outside the declared part", ErrBadPayload)
 )
 
@@ -30,18 +30,18 @@ type Part struct {
 func ParsePart(s string) (Part, error) {
 	rawIndex, rawCount, ok := strings.Cut(s, "/")
 	if !ok {
-		return Part{}, fmt.Errorf("%w: %q is not <index>/<count>", ErrInvalidPart, s)
+		return Part{}, fmt.Errorf("%w: %q is not <index>/<count>", errInvalidPart, s)
 	}
 	index, err := strconv.ParseUint(rawIndex, 10, 16)
 	if err != nil {
-		return Part{}, fmt.Errorf("%w: index %q", ErrInvalidPart, rawIndex)
+		return Part{}, fmt.Errorf("%w: index %q", errInvalidPart, rawIndex)
 	}
 	count, err := strconv.ParseUint(rawCount, 10, 16)
 	if err != nil {
-		return Part{}, fmt.Errorf("%w: count %q", ErrInvalidPart, rawCount)
+		return Part{}, fmt.Errorf("%w: count %q", errInvalidPart, rawCount)
 	}
-	if count < 1 || count > MaxParts || index >= count {
-		return Part{}, fmt.Errorf("%w: %q needs 0 <= index < count <= %d", ErrInvalidPart, s, MaxParts)
+	if count < 1 || count > maxParts || index >= count {
+		return Part{}, fmt.Errorf("%w: %q needs 0 <= index < count <= %d", errInvalidPart, s, maxParts)
 	}
 	return Part{Index: int(index), Count: int(count)}, nil
 }
@@ -50,12 +50,12 @@ func (p Part) String() string {
 	return strconv.Itoa(p.Index) + "/" + strconv.Itoa(p.Count)
 }
 
-func (p Part) Contains(mangaKey string) bool {
+func (p Part) contains(mangaKey string) bool {
 	return int(crc32.ChecksumIEEE([]byte(mangaKey))%uint32(p.Count)) == p.Index
 }
 
 func SuggestedParts(liveChapters int) int {
-	return min(max((liveChapters+chaptersPerPart-1)/chaptersPerPart, 1), MaxParts)
+	return min(max((liveChapters+chaptersPerPart-1)/chaptersPerPart, 1), maxParts)
 }
 
 func (s *service) LiveChapterCount(ctx context.Context, apiKey string) (int, error) {

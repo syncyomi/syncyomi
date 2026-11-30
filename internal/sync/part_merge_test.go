@@ -48,7 +48,7 @@ func mangaKeyOf(m *pb.BackupManga) string { return backup.MangaKey(m.Source, m.U
 
 func partOf(m *pb.BackupManga, count int) Part {
 	for index := 0; index < count; index++ {
-		if part := (Part{Index: index, Count: count}); part.Contains(mangaKeyOf(m)) {
+		if part := (Part{Index: index, Count: count}); part.contains(mangaKeyOf(m)) {
 			return part
 		}
 	}
@@ -58,7 +58,7 @@ func partOf(m *pb.BackupManga, count int) Part {
 func bodyForPart(lib *pb.Backup, part Part) *pb.Backup {
 	body := &pb.Backup{BackupCategories: lib.BackupCategories}
 	for _, m := range lib.BackupManga {
-		if part.Contains(mangaKeyOf(m)) {
+		if part.contains(mangaKeyOf(m)) {
 			body.BackupManga = append(body.BackupManga, m)
 		}
 	}
@@ -438,7 +438,7 @@ func TestPartMerge_ARunOfPartsMovesTheWholeLibraryBetweenDevicesExactlyOnce(t *t
 	for index, resp := range answers {
 		for _, m := range resp.Backup.BackupManga {
 			returned[m.Url]++
-			if !(Part{Index: index, Count: count}).Contains(mangaKeyOf(m)) {
+			if !(Part{Index: index, Count: count}).contains(mangaKeyOf(m)) {
 				t.Errorf("part %d returned %s from another part", index, m.Url)
 			}
 			if len(m.Chapters) != partTestChapters || len(m.History) != 1 {
