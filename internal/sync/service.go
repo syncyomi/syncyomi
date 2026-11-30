@@ -14,43 +14,31 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// ErrInvalidSyncEvent is returned by ReportSyncEvent when the event string is not a valid sync event type.
 var ErrInvalidSyncEvent = errors.New("invalid sync event")
 
 type Service interface {
-	// v2 protocol
 	Merge(ctx context.Context, req MergeRequest) (*MergeResponse, error)
 	Snapshot(ctx context.Context, apiKey string, cursor int64) (*Snapshot, error)
-	// v1 protocol, served from the same item store
 	GetContent(ctx context.Context, apiKey string) (*Snapshot, error)
 	PutContent(ctx context.Context, apiKey string, dev domain.DeviceInfo, ifMatch string, data []byte) (string, error)
 
-	// ReportSyncEvent persists a device-reported sync event and sends it to the notification service.
 	ReportSyncEvent(ctx context.Context, apiKey string, event string, dev domain.DeviceInfo, detailMessage string) error
-	// RecordContentAccess updates device/status bookkeeping after a successful GET or PUT of the
-	// content, tagging the key and device with the protocol used. Errors are logged, not returned.
 	RecordContentAccess(ctx context.Context, apiKey string, dev domain.DeviceInfo, write bool, protocol string)
 
 	ListHistory(ctx context.Context, apiKey string) ([]domain.SyncHistoryEntry, error)
 	RestoreHistory(ctx context.Context, apiKey string, id int) (*string, error)
-	// GetHistoryData returns the stored payload of a history entry. domain.ErrNotFound if id is unknown.
 	GetHistoryData(ctx context.Context, apiKey string, id int) ([]byte, error)
 	ListDevices(ctx context.Context, apiKey string) ([]domain.SyncDevice, error)
-	// DeleteDevice removes a device row. domain.ErrNotFound if id is unknown for the key.
 	DeleteDevice(ctx context.Context, apiKey string, id int) error
 	GetStatus(ctx context.Context, apiKey string) (*domain.SyncStatus, error)
 	DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error)
-	// Flush waits for the bookkeeping writes that RecordContentAccess and ReportSyncEvent
-	// run in the background.
 	Flush()
 }
 
 const (
-	importDelay      = 20 * time.Second
-	importTimeout    = 10 * time.Minute
-	snapshotInterval = 15 * time.Minute
-	// bookkeepingTimeout bounds a background device/status write; it matches the SQLite
-	// busy timeout so a write never waits longer than one lock acquisition would.
+	importDelay        = 20 * time.Second
+	importTimeout      = 10 * time.Minute
+	snapshotInterval   = 15 * time.Minute
 	bookkeepingTimeout = 5 * time.Second
 	bookkeepingQueue   = 1024
 )
@@ -171,9 +159,6 @@ func (s *service) runImport(apiKey string) {
 	}
 }
 
-// ImportPending imports the pending v1 upload into the item store. The merge is prepared
-// against a read snapshot, so the write lock is only held while the result is written:
-// the per-key lock keeps the store still in between, and the seq is re-checked anyway.
 func (s *service) ImportPending(ctx context.Context, apiKey string) (bool, error) {
 	unlock, err := s.locks.lock(ctx, apiKey)
 	if err != nil {
@@ -224,12 +209,7 @@ func (s *service) GetStatus(ctx context.Context, apiKey string) (*domain.SyncSta
 	return s.repo.GetStatus(ctx, apiKey)
 }
 
-// bookkeep queues a device/status write to run off the request path, in order. Those rows
-// queue behind the SQLite write lock, which a large import can hold for many seconds, and
-// v1 clients hang up after 10 s: the response must not wait for them. One worker keeps the
-// writes ordered (an event reported right after a PUT sees the PUT's status row) and stops
-// them piling up while the lock is held. The request context is detached so a client that
-// already gave up does not cancel the write.
+// bookkeep runs device and status writes off the request path because v1 clients hang up after 10 s while the SQLite write lock can be held longer.
 func (s *service) bookkeep(ctx context.Context, fn func(ctx context.Context)) {
 	s.bg.Add(1)
 	ctx = context.WithoutCancel(ctx)
@@ -264,7 +244,6 @@ func (s *service) RecordContentAccess(ctx context.Context, apiKey string, dev do
 			s.log.Warn().Err(err).Msg("failed to record device")
 		}
 
-		// reads record the protocol too: a v1-only fleet must be flagged even if it never PUTs
 		st := domain.SyncStatus{LastProtocol: protocol}
 		if write {
 			st.LastSyncedAt = &now
@@ -284,10 +263,6 @@ func (s *service) ReportSyncEvent(ctx context.Context, apiKey string, event stri
 
 	now := time.Now().UTC()
 	status := statusFromEvent(ev)
-	// v1 requests carry no device identity, so the anonymous upload and the named event
-	// rows for the same phone cannot be joined directly. When the key's last sync was v1,
-	// tag the event's device row (only if it has no protocol yet) so the UI can show one
-	// device instead of a named row plus the "legacy" aggregate.
 	s.bookkeep(ctx, func(ctx context.Context) {
 		protocolHint := ""
 		if st, err := s.repo.GetStatus(ctx, apiKey); err == nil && st != nil && st.LastProtocol == ProtocolV1 {
