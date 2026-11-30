@@ -183,6 +183,23 @@ func TestMerge_LogsAPanickingMergeAsFailedAndLetsThePanicThrough(t *testing.T) {
 	}
 }
 
+func TestMerge_LogsAMalformedUploadAtWarn(t *testing.T) {
+	svc, _ := newTestService(t)
+	logs := captureLogs(svc)
+	malformed := mangaOf(1, "/m", 1, true)
+	malformed.Title = "\xff"
+
+	_, err := svc.Merge(context.Background(), MergeRequest{APIKey: "key1", Device: domain.DeviceInfo{ID: "A"}, Backup: &pb.Backup{BackupManga: []*pb.BackupManga{malformed}}})
+
+	if !errors.Is(err, ErrBadPayload) {
+		t.Fatalf("merge err = %v, want ErrBadPayload", err)
+	}
+	entries := logs.entries(t)
+	if len(entries) != 1 || entries[0]["level"] != "warn" || entries[0]["message"] != "merge failed" {
+		t.Errorf("entries = %v, want one warn merge failed", entries)
+	}
+}
+
 func TestMerge_LogsAClientThatLeftWhileQueuedAtDebug(t *testing.T) {
 	svc, _ := newTestService(t)
 	release, err := svc.locks.lock(context.Background(), "key1")

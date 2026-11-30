@@ -78,6 +78,8 @@ func eventFor(log zerolog.Logger, err error) *zerolog.Event {
 		return log.Info()
 	case errors.Is(err, context.Canceled):
 		return log.Debug().Err(err)
+	case errors.Is(err, ErrBadPayload):
+		return log.Warn().Err(err)
 	default:
 		return log.Error().Err(err)
 	}
