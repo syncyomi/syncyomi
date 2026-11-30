@@ -3,10 +3,13 @@ package database
 import (
 	"context"
 	"database/sql"
+	stderrors "errors"
+
 	sq "github.com/Masterminds/squirrel"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/SyncYomi/SyncYomi/internal/logger"
 	"github.com/SyncYomi/SyncYomi/pkg/errors"
+	"github.com/lib/pq"
 	"github.com/rs/zerolog"
 )
 
@@ -97,6 +100,9 @@ func (r *UserRepo) StoreFirst(ctx context.Context, user domain.User) error {
 	defer func() { _ = tx.Rollback() }()
 
 	result, err := tx.ExecContext(ctx, query, args...)
+	if lostFirstUserRace(err) {
+		return domain.ErrUserExists
+	}
 	if err != nil {
 		return errors.Wrap(err, "error executing query")
 	}
@@ -109,7 +115,11 @@ func (r *UserRepo) StoreFirst(ctx context.Context, user domain.User) error {
 		return domain.ErrUserExists
 	}
 
-	if err := tx.Commit(); err != nil {
+	err = tx.Commit()
+	if lostFirstUserRace(err) {
+		return domain.ErrUserExists
+	}
+	if err != nil {
 		return errors.Wrap(err, "error committing transaction")
 	}
 
@@ -179,4 +189,11 @@ func (r *UserRepo) RehashPassword(ctx context.Context, id int, oldHash, newHash 
 	}
 
 	return affected > 0, nil
+}
+
+const postgresSerializationFailure = "40001"
+
+func lostFirstUserRace(err error) bool {
+	var pqErr *pq.Error
+	return stderrors.As(err, &pqErr) && pqErr.Code == postgresSerializationFailure
 }

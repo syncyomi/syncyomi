@@ -8,8 +8,7 @@ import (
 	"testing"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
-	"github.com/SyncYomi/SyncYomi/internal/user"
-
+	"github.com/lib/pq"
 	"github.com/rs/zerolog"
 )
 
@@ -115,32 +114,59 @@ func TestUserRepo_StoreFirst(t *testing.T) {
 			t.Errorf("users = %d, want 1", got)
 		}
 	})
-}
 
-func TestUserService_CreateUser(t *testing.T) {
-	t.Run("stores one user when several are created at once", func(t *testing.T) {
+	t.Run("lets one of several concurrent callers store the first user", func(t *testing.T) {
 		const rounds, callers = 20, 8
 
 		for round := range rounds {
 			repo, db := newTestUserRepo(t)
-			svc := user.NewService(repo)
 			start := make(chan struct{})
+			results := make([]error, callers)
 			var wg sync.WaitGroup
 
 			for caller := range callers {
 				wg.Go(func() {
 					<-start
-					_ = svc.CreateUser(context.Background(), domain.User{Username: fmt.Sprintf("user-%d", caller), Password: "h", Stamp: "s"})
+					results[caller] = repo.StoreFirst(ctx, domain.User{Username: fmt.Sprintf("user-%d", caller), Password: "h", Stamp: "s"})
 				})
 			}
 			close(start)
 			wg.Wait()
 
-			if got := countUsers(t, db); got != 1 {
-				t.Fatalf("round %d: users = %d, want 1", round, got)
+			stored := 0
+			for caller, err := range results {
+				switch {
+				case err == nil:
+					stored++
+				case !errors.Is(err, domain.ErrUserExists):
+					t.Fatalf("round %d caller %d: StoreFirst() error = %v, want nil or %v", round, caller, err, domain.ErrUserExists)
+				}
+			}
+			if got := countUsers(t, db); stored != 1 || got != 1 {
+				t.Fatalf("round %d: %d callers stored, users = %d, want 1 and 1", round, stored, got)
 			}
 		}
 	})
+}
+
+func TestLostFirstUserRace(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"a postgres serialization failure", &pq.Error{Code: "40001"}, true},
+		{"a wrapped postgres serialization failure", fmt.Errorf("commit: %w", &pq.Error{Code: "40001"}), true},
+		{"another postgres error", &pq.Error{Code: "08006"}, false},
+		{"a non-postgres error", errors.New("disk full"), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := lostFirstUserRace(tt.err); got != tt.want {
+				t.Errorf("lostFirstUserRace(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
 }
 
 func countUsers(t *testing.T, db *DB) int {
