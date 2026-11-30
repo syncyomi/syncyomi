@@ -16,12 +16,16 @@ dir="$(dirname "$0")"
 echo "$*" >> "$dir/commands"
 `
 
-const adbReportingTheDeviceOfflineOnce = "#!/bin/sh\n" + fakeAdbRecovery + `if [ "$(wc -l < "$dir/commands")" -eq 1 ]; then
-  echo "error: device offline" >&2
+func adbRefusingOnce(message string) string {
+	return "#!/bin/sh\n" + fakeAdbRecovery + `if [ "$(wc -l < "$dir/commands")" -eq 1 ]; then
+  echo "` + message + `" >&2
   exit 1
 fi
 printf 'stdin=%s' "$(cat)"
 `
+}
+
+var adbReportingTheDeviceOfflineOnce = adbRefusingOnce("error: device offline")
 
 const adbDroppingMidCommandOnce = "#!/bin/sh\n" + fakeAdbRecovery + `if [ "$(wc -l < "$dir/commands")" -eq 1 ]; then
   exit 255
@@ -41,6 +45,9 @@ func fakeAdb(t *testing.T, script string) (commands func() []string) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return func() []string {
 		data, _ := os.ReadFile(filepath.Join(dir, "commands"))
+		if len(data) == 0 {
+			return nil
+		}
 		return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	}
 }
@@ -78,18 +85,27 @@ func TestAdbDoesNotRepeatACommandThatDroppedMidRun(t *testing.T) {
 	if err == nil {
 		t.Fatal("Adb() error = nil, want the dropped command reported")
 	}
-	if got := len(commands()); got != 1 {
-		t.Errorf("command ran %d times, want it sent once: it may already have taken effect", got)
+	if got := commands(); len(got) != 1 || got[0] != "-s emulator-5554 shell am broadcast -a TRIGGER_SYNC" {
+		t.Errorf("adb received %q, want the broadcast sent once: it may already have taken effect", got)
 	}
 }
 
 func TestAdbRetriesACommandTheDeviceNeverReceived(t *testing.T) {
-	commands := fakeAdb(t, adbReportingTheDeviceOfflineOnce)
+	refusals := []string{
+		"error: device offline",
+		"error: closed",
+		"adb: device 'emulator-5554' not found",
+	}
+	for _, refusal := range refusals {
+		t.Run(refusal, func(t *testing.T) {
+			commands := fakeAdb(t, adbRefusingOnce(refusal))
 
-	_, err := testEmulator().Adb(t.Context(), "shell", "am", "broadcast", "-a", "TRIGGER_SYNC")
+			_, err := testEmulator().Adb(t.Context(), "shell", "am", "broadcast", "-a", "TRIGGER_SYNC")
 
-	if err != nil || len(commands()) != 2 {
-		t.Errorf("Adb() error = %v after %d runs, want it retried once and succeed", err, len(commands()))
+			if err != nil || len(commands()) != 2 {
+				t.Errorf("Adb() error = %v after %d runs, want it retried once and succeed", err, len(commands()))
+			}
+		})
 	}
 }
 
@@ -120,19 +136,27 @@ func TestAdbPassesEveryArgumentToTheCommand(t *testing.T) {
 func TestAdbShellStdinNamesTheCommandThatFailed(t *testing.T) {
 	fakeAdb(t, "#!/bin/sh\necho 'run-as: package not debuggable' >&2\nexit 1\n")
 
-	_, err := testEmulator().AdbShellStdin(t.Context(), "", "dumpsys notification --noredact")
+	_, err := testEmulator().AdbShellStdin(t.Context(), "<map/>", "run-as app sh -c 'cat > shared_prefs/app.xml'")
 
-	if err == nil || !strings.Contains(err.Error(), "dumpsys notification") || !strings.Contains(err.Error(), "package not debuggable") {
+	if err == nil || !strings.Contains(err.Error(), "cat > shared_prefs/app.xml") || !strings.Contains(err.Error(), "package not debuggable") {
 		t.Errorf("AdbShellStdin() error = %v, want the command and adb's output", err)
 	}
 }
 
-func TestNotificationDumpRetriesAfterAMidCommandDrop(t *testing.T) {
-	commands := fakeAdb(t, adbDroppingMidCommandOnce)
+func TestDeviceReadsRetryAfterAMidCommandDrop(t *testing.T) {
+	reads := map[string]func(*Emulator) (string, error){
+		"the notification dump": func(e *Emulator) (string, error) { return e.notificationDump(t.Context()) },
+		"the sync prefs":        func(e *Emulator) (string, error) { return e.ReadSyncPrefs(t.Context()) },
+	}
+	for name, read := range reads {
+		t.Run(name, func(t *testing.T) {
+			commands := fakeAdb(t, adbDroppingMidCommandOnce)
 
-	_, err := testEmulator().notificationDump(t.Context())
+			_, err := read(testEmulator())
 
-	if err != nil || len(commands()) != 2 {
-		t.Errorf("notificationDump() error = %v after %d runs, want it retried once and succeed", err, len(commands()))
+			if err != nil || len(commands()) != 2 {
+				t.Errorf("read error = %v after %d runs, want it retried once and succeed", err, len(commands()))
+			}
+		})
 	}
 }
