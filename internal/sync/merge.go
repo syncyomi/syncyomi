@@ -131,7 +131,7 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, 
 	if err != nil {
 		return nil, err
 	}
-	applied, storeMoved, err := s.writeMerge(ctx, req, items, prepared)
+	applied, storeMoved, err := s.writeMerge(ctx, req, prepared)
 	if err != nil {
 		return nil, err
 	}
@@ -225,13 +225,16 @@ func (s *service) prepareMerge(ctx context.Context, req MergeRequest, items []*m
 	return prepared, err
 }
 
-func (s *service) writeMerge(ctx context.Context, req MergeRequest, items []*merge.Item, prepared *preparedMerge) (applied *merge.Result, storeMoved bool, err error) {
+func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *preparedMerge) (applied *merge.Result, storeMoved bool, err error) {
 	err = s.store.Tx(ctx, req.APIKey, func(tx domain.SyncStoreTx) error {
 		seqBefore := tx.Seq()
 		applied = prepared.res
 		if seqBefore != prepared.seq {
-			var err error
-			if applied, err = s.mergeBackup(ctx, tx, items, req.Device.Key(), req.DeletedCategories); err != nil {
+			fresh, err := splitBackup(req.Backup)
+			if err != nil {
+				return err
+			}
+			if applied, err = s.mergeBackup(ctx, tx, fresh, req.Device.Key(), req.DeletedCategories); err != nil {
 				return err
 			}
 		}

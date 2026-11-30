@@ -308,3 +308,59 @@ func TestMerge_ImportsAPendingUploadOutsideTheWriteTransaction(t *testing.T) {
 		}
 	}
 }
+
+func TestMerge_RecomputeStartsFromTheUploadNotFromThePreparedMerge(t *testing.T) {
+	svc, _ := newTestService(t)
+	plain := svc.store
+	seed := sync2(t, svc, "A", 0, true, &pb.Backup{BackupCategories: []*pb.BackupCategory{
+		{Name: "Fav", Order: 0, Uid: 9, Version: 1},
+	}})
+	rec := recordStore(svc)
+	fired := false
+	rec.afterRead = func(calls []string) {
+		if fired || !slices.Contains(calls, "Categories") {
+			return
+		}
+		fired = true
+		writeThroughPlainStore(t, svc, plain, "C", &pb.Backup{BackupCategories: []*pb.BackupCategory{
+			{Name: "Reading", Order: 0, Uid: 9, Version: 2},
+		}})
+	}
+	upload := mangaOf(1, "/m", 1, true)
+	upload.Categories = []int64{0}
+
+	sync2(t, svc, "B", seed.Cursor, false, &pb.Backup{
+		BackupCategories: []*pb.BackupCategory{{Name: "Fav", Order: 0, Uid: 5, Version: 1}},
+		BackupManga:      []*pb.BackupManga{upload},
+	})
+
+	if !fired {
+		t.Fatal("the merge never prepared against a read transaction")
+	}
+	ctx := context.Background()
+	err := plain.ReadTx(ctx, "key1", func(tx domain.SyncStoreReader) error {
+		cats, err := tx.Categories(ctx)
+		if err != nil {
+			return err
+		}
+		keyByName := map[string]string{}
+		for _, c := range cats {
+			keyByName[c.Name] = c.Key
+		}
+		if keyByName["Fav"] == "" {
+			t.Errorf("categories = %v, want a Fav category", keyByName)
+		}
+		mangas, err := tx.GetItems(ctx, merge.KindManga, []string{"1|/m"})
+		if err != nil {
+			return err
+		}
+		refs := mangas["1|/m"].Refs
+		if !slices.Equal(refs, []string{keyByName["Fav"]}) {
+			t.Errorf("manga refs = %v, want the Fav category %q (categories: %v)", refs, keyByName["Fav"], keyByName)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
