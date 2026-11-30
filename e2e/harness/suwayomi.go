@@ -155,11 +155,15 @@ func (s *Suwayomi) GraphQL(ctx context.Context, query string, variables map[stri
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.BaseURL+"/api/graphql", bytes.NewReader(payload))
+	return s.postGraphQL(ctx, "application/json", bytes.NewReader(payload), out)
+}
+
+func (s *Suwayomi) postGraphQL(ctx context.Context, contentType string, body io.Reader, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.BaseURL+"/api/graphql", body)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
@@ -176,17 +180,6 @@ const (
 	suwayomiRestoreStatus = `query ($id: String!) { restoreStatus(id: $id) { state } }`
 	suwayomiRestoreBudget = 10 * time.Minute
 )
-
-type graphQLErrors []struct {
-	Message string `json:"message"`
-}
-
-func (e graphQLErrors) asError(operation string) error {
-	if len(e) == 0 {
-		return nil
-	}
-	return fmt.Errorf("%s: %s", operation, e[0].Message)
-}
 
 func (s *Suwayomi) ImportBackup(ctx context.Context, gz []byte) error {
 	id, err := s.uploadBackup(ctx, gz)
@@ -223,33 +216,21 @@ func (s *Suwayomi) uploadBackup(ctx context.Context, gz []byte) (restoreID strin
 		return "", err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.BaseURL+"/api/graphql", &body)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", form.FormDataContentType())
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		payload, _ := io.ReadAll(resp.Body)
-		return "", fmt.Errorf("restore backup: status %d: %s", resp.StatusCode, payload)
-	}
 	var out struct {
 		Data struct {
 			RestoreBackup struct {
 				ID string `json:"id"`
 			} `json:"restoreBackup"`
 		} `json:"data"`
-		Errors graphQLErrors `json:"errors"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := s.postGraphQL(ctx, form.FormDataContentType(), &body, &out); err != nil {
 		return "", fmt.Errorf("restore backup: %w", err)
 	}
-	if err := out.Errors.asError("restore backup"); err != nil {
-		return "", err
+	if len(out.Errors) > 0 {
+		return "", fmt.Errorf("restore backup: %s", out.Errors[0].Message)
 	}
 	if out.Data.RestoreBackup.ID == "" {
 		return "", errors.New("restore backup: the server returned no restore id")
@@ -266,21 +247,25 @@ func (s *Suwayomi) waitForRestore(ctx context.Context, restoreID string) error {
 					State string `json:"state"`
 				} `json:"restoreStatus"`
 			} `json:"data"`
-			Errors graphQLErrors `json:"errors"`
+			Errors []struct {
+				Message string `json:"message"`
+			} `json:"errors"`
 		}
 		if err := s.GraphQL(ctx, suwayomiRestoreStatus, map[string]any{"id": restoreID}, &out); err != nil {
 			return fmt.Errorf("restore status: %w", err)
 		}
-		if err := out.Errors.asError("restore status"); err != nil {
-			return err
+		if len(out.Errors) > 0 {
+			return fmt.Errorf("restore status: %s", out.Errors[0].Message)
 		}
-		if status := out.Data.RestoreStatus; status != nil {
-			switch status.State {
-			case "SUCCESS":
-				return nil
-			case "FAILURE":
-				return fmt.Errorf("suwayomi restore %s ended in FAILURE (log: %s)", restoreID, s.LogPath)
-			}
+		status := out.Data.RestoreStatus
+		if status == nil {
+			return fmt.Errorf("suwayomi has no restore %s (log: %s)", restoreID, s.LogPath)
+		}
+		switch status.State {
+		case "SUCCESS":
+			return nil
+		case "FAILURE":
+			return fmt.Errorf("suwayomi restore %s ended in FAILURE (log: %s)", restoreID, s.LogPath)
 		}
 		select {
 		case <-ctx.Done():

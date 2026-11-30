@@ -81,6 +81,8 @@ func TestSuwayomiWaitReadyGivesUpWhenStartupCrashed(t *testing.T) {
 	}
 }
 
+const fakeRestoreID = "restore-1"
+
 type fakeSuwayomiRestore struct {
 	statuses       []string
 	uploaded       []byte
@@ -93,7 +95,19 @@ func (f *fakeSuwayomiRestore) serve(t *testing.T) *Suwayomi {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-			state := f.statuses[min(f.statusQueries, len(f.statuses)-1)]
+			var status struct {
+				Variables struct {
+					ID string `json:"id"`
+				} `json:"variables"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&status); err != nil || status.Variables.ID != fakeRestoreID {
+				t.Errorf("status query polls id %q (decode error %v), want %q", status.Variables.ID, err, fakeRestoreID)
+			}
+			if f.statusQueries >= len(f.statuses) {
+				_, _ = io.WriteString(w, `{"data":{"restoreStatus":null}}`)
+				return
+			}
+			state := f.statuses[f.statusQueries]
 			f.statusQueries++
 			_, _ = io.WriteString(w, `{"data":{"restoreStatus":{"state":"`+state+`"}}}`)
 			return
@@ -116,10 +130,21 @@ func (f *fakeSuwayomiRestore) serve(t *testing.T) *Suwayomi {
 			f.uploaded, _ = io.ReadAll(file)
 			f.mappedVariable = variables
 		}
-		if !strings.Contains(r.FormValue("operations"), "restoreBackup") {
-			t.Errorf("operations = %q, want the restoreBackup mutation", r.FormValue("operations"))
+		var operations struct {
+			Query     string                     `json:"query"`
+			Variables map[string]json.RawMessage `json:"variables"`
 		}
-		_, _ = io.WriteString(w, `{"data":{"restoreBackup":{"id":"restore-1"}}}`)
+		if err := json.Unmarshal([]byte(r.FormValue("operations")), &operations); err != nil {
+			t.Errorf("decode operations %q: %v", r.FormValue("operations"), err)
+			return
+		}
+		if !strings.Contains(operations.Query, "restoreBackup") || !strings.Contains(operations.Query, "$backup: Upload!") {
+			t.Errorf("query = %q, want restoreBackup taking a non-null Upload", operations.Query)
+		}
+		if placeholder, declared := operations.Variables["backup"]; !declared || string(placeholder) != "null" {
+			t.Errorf("variables = %v, want a null backup placeholder for the server to fill", operations.Variables)
+		}
+		_, _ = io.WriteString(w, `{"data":{"restoreBackup":{"id":"`+fakeRestoreID+`"}}}`)
 	}))
 	t.Cleanup(srv.Close)
 	return &Suwayomi{BaseURL: srv.URL}
@@ -153,6 +178,16 @@ func TestSuwayomiImportBackup(t *testing.T) {
 
 		if err == nil || !strings.Contains(err.Error(), "FAILURE") {
 			t.Errorf("ImportBackup() error = %v, want the failed restore", err)
+		}
+	})
+	t.Run("reports a restore the server no longer knows", func(t *testing.T) {
+		fake := &fakeSuwayomiRestore{}
+		server := fake.serve(t)
+
+		err := server.ImportBackup(t.Context(), backup)
+
+		if err == nil || !strings.Contains(err.Error(), fakeRestoreID) {
+			t.Errorf("ImportBackup() error = %v, want it to name the unknown restore", err)
 		}
 	})
 }
