@@ -95,7 +95,8 @@ type writeStart struct {
 	seq                 int64
 }
 
-// writeTx runs fn under the per-key lock and one transaction, after the legacy promotion and pending import.
+// writeTx runs fn under the per-key lock and one transaction, after the legacy promotion and pending import,
+// and schedules a snapshot once the transaction has committed with a changed seq.
 func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx context.Context, tx domain.SyncStoreTx, start writeStart) error) error {
 	unlock, err := s.locks.lock(ctx, apiKey)
 	if err != nil {
@@ -103,7 +104,9 @@ func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx contex
 	}
 	defer unlock()
 
-	return s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
+	var seqBefore, seqAfter int64
+	err = s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
+		seqBefore = tx.Seq()
 		if err := s.promoteLegacy(ctx, tx); err != nil {
 			return err
 		}
@@ -112,8 +115,16 @@ func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx contex
 			return err
 		}
 		start.seq = tx.Seq()
-		return fn(ctx, tx, start)
+		if err := fn(ctx, tx, start); err != nil {
+			return err
+		}
+		seqAfter = tx.Seq()
+		return nil
 	})
+	if err == nil && seqAfter != seqBefore {
+		s.scheduleSnapshot(apiKey)
+	}
+	return err
 }
 
 // Merge is the v2 sync: merge the client's items into the store and return what it lacks.
@@ -163,11 +174,6 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, 
 			}
 		}
 
-		if newSeq != start.seq {
-			if err := s.refreshRenderCache(ctx, tx, full, out); err != nil {
-				return err
-			}
-		}
 		if err := tx.SetDeviceCursor(ctx, domain.DeviceCursor{Device: req.Device, Cursor: newSeq, Protocol: ProtocolV2}); err != nil {
 			return err
 		}
@@ -405,7 +411,7 @@ func (s *service) RestoreHistory(ctx context.Context, apiKey string, id int) (*s
 		if newSeq == startSeq {
 			// an empty backup writes nothing, so the seq cannot signal the change; rewrite
 			// the render in place or v2 readers keep the pre-restore content
-			if err := s.refreshRenderCache(ctx, tx, false, nil); err != nil {
+			if err := s.refreshRenderCache(ctx, tx); err != nil {
 				return err
 			}
 		}
@@ -536,14 +542,11 @@ func (s *service) DeleteItems(ctx context.Context, apiKey string, dev domain.Dev
 			return err
 		}
 		res := merge.Merge(view, merge.Request{DeviceID: dev.Key(), Tombstones: tombstones})
-		newSeq, appliedTombstones, err := tx.Apply(ctx, res, dev.Key())
+		_, appliedTombstones, err := tx.Apply(ctx, res, dev.Key())
 		if err != nil {
 			return err
 		}
 		applied = appliedTombstones
-		if newSeq != start.seq {
-			return s.refreshRenderCache(ctx, tx, false, nil)
-		}
 		return nil
 	})
 	if err != nil {
@@ -730,17 +733,15 @@ func (s *service) delta(ctx context.Context, tx domain.SyncStoreTx, cursor int64
 	return out, changed, nil
 }
 
-// refreshRenderCache stores the full backup for v1 clients and the history. rendered can be
-// passed when the caller already holds a full render.
-func (s *service) refreshRenderCache(ctx context.Context, tx domain.SyncStoreTx, haveFull bool, rendered *pb.Backup) error {
-	if !haveFull || rendered == nil {
-		all, err := tx.AllItems(ctx)
-		if err != nil {
-			return err
-		}
-		if rendered, err = backup.Render(all); err != nil {
-			return err
-		}
+// refreshRenderCache stores the full backup for v1 clients and the history.
+func (s *service) refreshRenderCache(ctx context.Context, tx domain.SyncStoreTx) error {
+	all, err := tx.AllItems(ctx)
+	if err != nil {
+		return err
+	}
+	rendered, err := backup.Render(all)
+	if err != nil {
+		return err
 	}
 	data, err := backup.Encode(rendered)
 	if err != nil {
@@ -757,7 +758,7 @@ func (s *service) currentRender(ctx context.Context, tx domain.SyncStoreTx) (*do
 	if rc != nil && rc.RenderedSeq != nil && *rc.RenderedSeq == tx.Seq() {
 		return rc, nil
 	}
-	if err := s.refreshRenderCache(ctx, tx, false, nil); err != nil {
+	if err := s.refreshRenderCache(ctx, tx); err != nil {
 		return nil, err
 	}
 	return tx.RenderCache(ctx)
