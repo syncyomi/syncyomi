@@ -80,7 +80,6 @@ func TestSyncStore_ApplyAndRead(t *testing.T) {
 			t.Errorf("all = %d items", len(all))
 		}
 
-		// second write bumps seq only for touched rows
 		seq, _, err := tx.Apply(ctx, write(&merge.Item{Kind: merge.KindManga, Key: "1|/m", Version: 5, Payload: []byte("m2")}), "B")
 		if err != nil {
 			return err
@@ -100,7 +99,6 @@ func TestSyncStore_ApplyAndRead(t *testing.T) {
 			t.Errorf("ItemsSince(1) kinds = %v (categories always included)", kinds)
 		}
 
-		// no-op apply keeps seq
 		seq, _, err = tx.Apply(ctx, write(), "B")
 		if err != nil || seq != 2 {
 			t.Errorf("empty apply seq=%d err=%v", seq, err)
@@ -725,7 +723,6 @@ func TestSyncStore_RenderCacheAndHistory(t *testing.T) {
 	store, db := newTestStore(t)
 	ctx := context.Background()
 
-	// a pre-v2 blob has no rendered_seq
 	if _, err := db.handler.Exec(`INSERT INTO sync_data (user_api_key, data, data_etag) VALUES ('key1', X'01', 'uuid=old')`); err != nil {
 		t.Fatal(err)
 	}
@@ -759,7 +756,6 @@ func TestSyncStore_RenderCacheAndHistory(t *testing.T) {
 		t.Errorf("history = %+v", history)
 	}
 
-	// nothing stored at all
 	insertTestAPIKey(t, db, "key2")
 	err = store.Tx(ctx, "key2", func(tx domain.SyncStoreTx) error {
 		rc, err := tx.RenderCache(ctx)
@@ -856,7 +852,6 @@ func TestSyncStore_RawBlob(t *testing.T) {
 			t.Errorf("raw blob = %+v", raw)
 		}
 
-		// renders and raw blobs live in the same row without clobbering each other
 		if err := tx.SetRenderCache(ctx, []byte("rendered"), "seq=3", 3); err != nil {
 			return err
 		}
@@ -885,7 +880,6 @@ func TestSyncStore_RawBlob(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// raw uploads are recorded in the history
 	history, err := store.history.ListHistory(ctx, "key1")
 	if err != nil {
 		t.Fatal(err)
@@ -894,7 +888,6 @@ func TestSyncStore_RawBlob(t *testing.T) {
 		t.Errorf("history = %+v", history)
 	}
 
-	// a row whose raw columns are NULL (render-only key) yields nil
 	insertTestAPIKey(t, db, "key2")
 	err = store.Tx(ctx, "key2", func(tx domain.SyncStoreTx) error {
 		if err := tx.SetRenderCache(ctx, []byte("r"), "seq=1", 1); err != nil {

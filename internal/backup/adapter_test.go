@@ -95,8 +95,6 @@ func TestSplitRenderFixtureRoundTrip(t *testing.T) {
 	}
 }
 
-// Render order is deterministic (categories by order, chapters by source order); the
-// fixture's order may differ, so compare sorted copies.
 func normalize(b *pb.Backup) *pb.Backup {
 	c := proto.Clone(b).(*pb.Backup)
 	sort.SliceStable(c.BackupCategories, func(i, j int) bool { return c.BackupCategories[i].Order < c.BackupCategories[j].Order })
@@ -223,7 +221,7 @@ func TestRenderSkipsTombstonedChapters(t *testing.T) {
 
 func TestSplitKeepsUnknownTopLevelFields(t *testing.T) {
 	b := &pb.Backup{}
-	b.ProtoReflect().SetUnknown([]byte{0xc2, 0xb2, 0x04, 0x01, 0x41}) // field 9000 bytes "A"
+	b.ProtoReflect().SetUnknown([]byte{0xc2, 0xb2, 0x04, 0x01, 0x41})
 	items, err := Split(b)
 	if err != nil {
 		t.Fatal(err)
@@ -288,7 +286,6 @@ func TestSplitPopulatesModifiedAt(t *testing.T) {
 				{Url: "/c", LastModifiedAt: lm + 2},
 				{Url: "/c2", LastModifiedAt: lm + 2, DateFetch: 1_700_000_000_000},
 			}},
-			// version tie deduped by the newer timestamp
 			{Source: 1, Url: "/dup", LastModifiedAt: lm + 9},
 			{Source: 1, Url: "/dup", LastModifiedAt: lm + 3},
 		},
@@ -347,7 +344,6 @@ func TestSplitMovesHistoryIntoItems(t *testing.T) {
 	}
 }
 
-// splitStore serves an empty merge store, so Merge writes every item it is given.
 type splitStore struct{}
 
 func (splitStore) Get(merge.Kind, string) *merge.Item { return nil }

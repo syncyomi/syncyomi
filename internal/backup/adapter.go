@@ -39,10 +39,6 @@ func SavedSearchKey(s *pb.BackupSavedSearch) string {
 	return s.Name + "|" + strconv.FormatInt(s.Source, 10)
 }
 
-// Split turns a Backup into merge items. Manga payloads carry neither chapters, history nor
-// categories: chapters and history entries are items of their own, since reading changes
-// them without bumping the manga, and category membership lives in Refs (category keys),
-// so it survives differing category orders between devices.
 func Split(b *pb.Backup) ([]*merge.Item, error) {
 	var items []*merge.Item
 
@@ -145,9 +141,6 @@ func Split(b *pb.Backup) ([]*merge.Item, error) {
 	return dedupe(items), nil
 }
 
-// dedupe keeps one item per (kind, key): backups can repeat a chapter url or a category,
-// and a single write must not touch the same row twice. The highest version wins, version
-// ties fall to the newer ModifiedAt, and full ties go to the later occurrence.
 func dedupe(items []*merge.Item) []*merge.Item {
 	type id struct {
 		kind merge.Kind
@@ -159,9 +152,6 @@ func dedupe(items []*merge.Item) []*merge.Item {
 		k := id{it.Kind, it.Key}
 		if i, ok := index[k]; ok {
 			cur := out[i]
-			// dedupe runs before Merge normalizes, so it normalizes its own comparison:
-			// two copies of one key that differ only below a second must tie here, as they
-			// did when Split normalized them on the way out.
 			if it.Version > cur.Version || (it.Version == cur.Version && merge.NormalizeTimestamp(it.ModifiedAt) >= merge.NormalizeTimestamp(cur.ModifiedAt)) {
 				out[i] = it
 			}
@@ -360,7 +350,6 @@ func encodeMsg(m proto.Message) ([]byte, error) {
 	return proto.MarshalOptions{Deterministic: true}.Marshal(m)
 }
 
-// SameContent compares two payloads of one kind ignoring their modification timestamps.
 func SameContent(kind merge.Kind, a, b []byte) bool {
 	if bytes.Equal(a, b) {
 		return true
@@ -397,7 +386,6 @@ func clearTimestamps(m proto.Message) {
 	}
 }
 
-// MangaKeyParts splits a manga key back into source id and url.
 func MangaKeyParts(key string) (int64, string, bool) {
 	i := strings.IndexByte(key, '|')
 	if i < 0 {
