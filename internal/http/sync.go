@@ -120,7 +120,9 @@ func (h syncHandler) putContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	etag, err := h.syncService.PutContent(r.Context(), apiKey, deviceFromRequest(r), r.Header.Get("If-Match"), requestData)
+	writeCtx, cancel := detachedWriteContext(r)
+	defer cancel()
+	etag, err := h.syncService.PutContent(writeCtx, apiKey, deviceFromRequest(r), r.Header.Get("If-Match"), requestData)
 	if err != nil {
 		if errors.Is(err, sync.ErrPreconditionFailed) {
 			// see: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/If-Match

@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
@@ -24,7 +25,12 @@ const (
 	headerDeletedCategories = "X-Sync-Deleted-Categories"
 	maxDeviceIDLen          = 128
 	maxDeletionKeyLen       = 4096
+	syncWriteTimeout        = requestTimeout
 )
+
+func detachedWriteContext(r *http.Request) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(r.Context()), syncWriteTimeout)
+}
 
 type deletionsRequest struct {
 	Items             []deletionItem `json:"items"`
@@ -112,7 +118,9 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := h.syncService.Merge(ctx, sync.MergeRequest{
+	writeCtx, cancel := detachedWriteContext(r)
+	defer cancel()
+	resp, err := h.syncService.Merge(writeCtx, sync.MergeRequest{
 		APIKey:            r.Header.Get("X-API-Token"),
 		Device:            dev,
 		Cursor:            cursor,
@@ -216,7 +224,9 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 	applied := 0
 	if len(tombstones) > 0 {
 		var err error
-		applied, err = h.syncService.DeleteItems(ctx, r.Header.Get("X-API-Token"), dev, tombstones)
+		writeCtx, cancel := detachedWriteContext(r)
+		defer cancel()
+		applied, err = h.syncService.DeleteItems(writeCtx, r.Header.Get("X-API-Token"), dev, tombstones)
 		if err != nil {
 			h.log.Error().Err(err).Msg("deletions failed")
 			h.encoder.StatusInternalError(w)
