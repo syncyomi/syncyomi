@@ -87,7 +87,7 @@ Body: a backup with everything the client is missing:
 |---|---|
 | `X-Sync-Cursor` | send it back next time |
 | `X-Sync-Changed` | `false` when the body carries nothing new; the client can skip the restore |
-| `X-Sync-Full-Requested` | `true` when the server wants a full library next time: to a delta-less request (cursor 0 without `X-Sync-Full`) on a key that holds a v1 upload, which a retry repeats, after a server-side restore, or a client cursor ahead of the server's `seq`. A tombstone is never a reason — it travels in `deletions` |
+| `X-Sync-Full-Requested` | `true` when the server wants a full library next time: sent in answer to a delta with cursor 0 on a key that holds a v1 upload or a restored backup (a retry gets the same answer), or when the client's cursor is ahead of the server's `seq`. A tombstone is never a reason — it travels in `deletions` |
 | `ETag` | `seq=<cursor>`, the same value v1 clients see |
 
 Clients apply the response with their normal restore (upsert). Deleted categories are
