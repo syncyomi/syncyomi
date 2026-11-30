@@ -21,6 +21,7 @@ const (
 	headerFull              = "X-Sync-Full"
 	headerFullRequested     = "X-Sync-Full-Requested"
 	headerChanged           = "X-Sync-Changed"
+	headerPart              = "X-Sync-Part"
 	headerDeletedCategories = "X-Sync-Deleted-Categories"
 	maxDeviceIDLen          = 128
 	maxDeletionKeyLen       = 4096
@@ -69,11 +70,22 @@ func (u *unixSeconds) UnmarshalJSON(data []byte) error {
 }
 
 func (h syncHandler) capabilities(w http.ResponseWriter, r *http.Request) {
+	chapters, err := h.syncService.LiveChapterCount(r.Context(), r.Header.Get("X-API-Token"))
+	if err != nil {
+		if clientGone(err) {
+			return
+		}
+		h.log.Error().Err(err).Msg("capabilities failed")
+		h.encoder.StatusInternalError(w)
+		return
+	}
 	render.JSON(w, r, map[string]any{
 		"version":   2,
 		"merge":     "/api/sync/v2/merge",
 		"snapshot":  "/api/sync/v2/snapshot",
 		"deletions": "/api/sync/v2/deletions",
+		"features":  []string{"parts"},
+		"fullSync":  map[string]int{"parts": sync.SuggestedParts(chapters)},
 	})
 }
 
@@ -101,6 +113,13 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	full := strings.EqualFold(r.Header.Get(headerFull), "true")
+	part, err := parsePart(r.Header, full)
+	if err != nil {
+		bad(err.Error())
+		return
+	}
+
 	data, ok := h.readBody(w, r)
 	if !ok {
 		return
@@ -119,11 +138,16 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		APIKey:            r.Header.Get("X-API-Token"),
 		Device:            dev,
 		Cursor:            cursor,
-		Full:              strings.EqualFold(r.Header.Get(headerFull), "true"),
+		Full:              full,
+		Part:              part,
 		Backup:            b,
 		DeletedCategories: deleted,
 	})
 	if err != nil {
+		if errors.Is(err, sync.ErrMangaOutsidePart) {
+			bad("a manga in the body is outside the part declared in " + headerPart)
+			return
+		}
 		if errors.Is(err, sync.ErrBadPayload) {
 			bad("body is not a valid backup")
 			return
@@ -148,6 +172,9 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(headerChanged, strconv.FormatBool(resp.Changed))
 	if resp.FullRequested {
 		w.Header().Set(headerFullRequested, "true")
+	}
+	if resp.Part != nil {
+		w.Header().Set(headerPart, resp.Part.String())
 	}
 	w.Header().Set("ETag", "seq="+strconv.FormatInt(resp.Cursor, 10))
 	w.Header().Set("Content-Type", "application/octet-stream")
@@ -276,6 +303,26 @@ func parseCursor(s string) (int64, error) {
 		return 0, errors.New("invalid cursor")
 	}
 	return v, nil
+}
+
+var (
+	errInvalidPartHeader = errors.New("invalid " + headerPart)
+	errPartWithoutFull   = errors.New(headerPart + " requires " + headerFull + ": true")
+)
+
+func parsePart(header http.Header, full bool) (*sync.Part, error) {
+	values, present := header[headerPart]
+	if !present {
+		return nil, nil
+	}
+	if !full {
+		return nil, errPartWithoutFull
+	}
+	part, err := sync.ParsePart(values[0])
+	if err != nil {
+		return nil, errInvalidPartHeader
+	}
+	return &part, nil
 }
 
 func parseDeletedCategories(s string) ([]int64, error) {
