@@ -40,9 +40,9 @@ type mockSyncService struct {
 	deleteApplied int
 	deleteErr     error
 
-	chapterCount    int
-	chapterCountErr error
-	chapterCountKey string
+	suggestedParts    int
+	suggestedPartsErr error
+	suggestedPartsKey string
 
 	reportedDevice domain.DeviceInfo
 	accessDevice   domain.DeviceInfo
@@ -75,9 +75,9 @@ func (m *mockSyncService) DeleteItems(ctx context.Context, apiKey string, dev do
 	return m.deleteApplied, nil
 }
 
-func (m *mockSyncService) LiveChapterCount(ctx context.Context, apiKey string) (int, error) {
-	m.chapterCountKey = apiKey
-	return m.chapterCount, m.chapterCountErr
+func (m *mockSyncService) SuggestedParts(ctx context.Context, apiKey string) (int, error) {
+	m.suggestedPartsKey = apiKey
+	return m.suggestedParts, m.suggestedPartsErr
 }
 
 func (m *mockSyncService) Snapshot(ctx context.Context, apiKey string, cursor int64) (*sync.Snapshot, error) {

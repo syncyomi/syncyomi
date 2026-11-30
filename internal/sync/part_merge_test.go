@@ -531,22 +531,28 @@ func TestPartMerge_LogsThePartOnARejectedPartRequest(t *testing.T) {
 	}
 }
 
-func TestLiveChapterCount(t *testing.T) {
-	svc, _ := newTestService(t)
-	empty, err := svc.LiveChapterCount(context.Background(), "key1")
-	if err != nil || empty != 0 {
-		t.Fatalf("count on a key without data = %d, %v, want 0", empty, err)
+func TestSuggestedParts(t *testing.T) {
+	tests := []struct {
+		name     string
+		chapters int
+		want     int
+	}{
+		{name: "a key without data", chapters: 0, want: 1},
+		{name: "a small library", chapters: partTestChapters, want: 1},
+		{name: "one chapter past a part", chapters: chaptersPerPart + 1, want: 2},
 	}
-	lib := partLibrary()
-	syncParts(t, svc, "A", 0, 2, lib)
-	gone := backup.ChapterKey(mangaKeyOf(lib.BackupManga[0]), lib.BackupManga[0].Chapters[0].Url)
-	if _, err := svc.DeleteItems(context.Background(), "key1", domain.DeviceInfo{ID: "A"}, []merge.Tombstone{{Kind: merge.KindChapter, Key: gone}}); err != nil {
-		t.Fatal(err)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, _ := newTestService(t)
+			if tt.chapters > 0 {
+				syncPart(t, svc, "A", 0, Part{Index: 0, Count: 1}, benchBackup(1, tt.chapters))
+			}
 
-	got, err := svc.LiveChapterCount(context.Background(), "key1")
+			got, err := svc.SuggestedParts(context.Background(), "key1")
 
-	if want := partTestManga*partTestChapters - 1; err != nil || got != want {
-		t.Errorf("live chapters = %d, %v, want %d", got, err, want)
+			if err != nil || got != tt.want {
+				t.Errorf("SuggestedParts = %d, %v, want %d", got, err, tt.want)
+			}
+		})
 	}
 }

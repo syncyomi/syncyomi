@@ -70,7 +70,7 @@ func (u *unixSeconds) UnmarshalJSON(data []byte) error {
 }
 
 func (h syncHandler) capabilities(w http.ResponseWriter, r *http.Request) {
-	chapters, err := h.syncService.LiveChapterCount(r.Context(), r.Header.Get("X-API-Token"))
+	parts, err := h.syncService.SuggestedParts(r.Context(), r.Header.Get("X-API-Token"))
 	if err != nil {
 		if clientGone(err) {
 			return
@@ -84,8 +84,8 @@ func (h syncHandler) capabilities(w http.ResponseWriter, r *http.Request) {
 		"merge":     "/api/sync/v2/merge",
 		"snapshot":  "/api/sync/v2/snapshot",
 		"deletions": "/api/sync/v2/deletions",
-		"features":  []string{"parts"},
-		"fullSync":  map[string]int{"parts": sync.SuggestedParts(chapters)},
+		"features":  []string{sync.FeatureParts},
+		"fullSync":  map[string]int{"parts": parts},
 	})
 }
 

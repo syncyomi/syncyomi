@@ -118,20 +118,10 @@ func TestSyncV2_mergeNamesTheOutsidePartMangaInTheBadRequest(t *testing.T) {
 	}
 }
 
-func TestSyncV2_capabilitiesAdvertisePartsAndSuggestACount(t *testing.T) {
-	tests := []struct {
-		chapters int
-		want     float64
-	}{
-		{chapters: 0, want: 1},
-		{chapters: 1, want: 1},
-		{chapters: 10000, want: 1},
-		{chapters: 10001, want: 2},
-		{chapters: 384000, want: 39},
-	}
-	for _, tt := range tests {
-		t.Run(fmt.Sprintf("%d chapters", tt.chapters), func(t *testing.T) {
-			mock := &mockSyncService{chapterCount: tt.chapters}
+func TestSyncV2_capabilitiesAdvertisePartsAndTheSuggestedCount(t *testing.T) {
+	for _, parts := range []int{1, 2, 39, 1024} {
+		t.Run(fmt.Sprintf("%d parts", parts), func(t *testing.T) {
+			mock := &mockSyncService{suggestedParts: parts}
 			req := httptest.NewRequest(http.MethodGet, "/v2/capabilities", nil)
 			req.Header.Set("X-API-Token", "key1")
 			rec := httptest.NewRecorder()
@@ -144,23 +134,23 @@ func TestSyncV2_capabilitiesAdvertisePartsAndSuggestACount(t *testing.T) {
 			}
 			features, _ := caps["features"].([]any)
 			fullSync, _ := caps["fullSync"].(map[string]any)
-			if len(features) != 1 || features[0] != "parts" || fullSync["parts"] != tt.want {
-				t.Errorf("features = %v fullSync = %v, want [parts] and parts = %v", caps["features"], caps["fullSync"], tt.want)
+			if len(features) != 1 || features[0] != sync.FeatureParts || fullSync["parts"] != float64(parts) {
+				t.Errorf("features = %v fullSync = %v, want [%s] and parts = %d", caps["features"], caps["fullSync"], sync.FeatureParts, parts)
 			}
 			if caps["version"] != float64(2) || caps["merge"] != "/api/sync/v2/merge" || caps["snapshot"] != "/api/sync/v2/snapshot" || caps["deletions"] != "/api/sync/v2/deletions" {
 				t.Errorf("existing capabilities lost: %v", caps)
 			}
-			if mock.chapterCountKey != "key1" {
-				t.Errorf("chapters counted for key %q, want the X-API-Token key1", mock.chapterCountKey)
+			if mock.suggestedPartsKey != "key1" {
+				t.Errorf("parts suggested for key %q, want the X-API-Token key1", mock.suggestedPartsKey)
 			}
 		})
 	}
 }
 
-func TestSyncV2_capabilitiesFailWhenTheChaptersCannotBeCounted(t *testing.T) {
+func TestSyncV2_capabilitiesFailWhenThePartsCannotBeSuggested(t *testing.T) {
 	rec := httptest.NewRecorder()
 
-	newRouter(&mockSyncService{chapterCountErr: errors.New("db")}, 0).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v2/capabilities", nil))
+	newRouter(&mockSyncService{suggestedPartsErr: errors.New("db")}, 0).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v2/capabilities", nil))
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want 500", rec.Code)

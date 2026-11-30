@@ -38,29 +38,6 @@ func seedRefsLibrary(t *testing.T, store *SyncStoreRepo) {
 	}
 }
 
-func TestSyncStore_CountLiveOfKindSkipsTombstones(t *testing.T) {
-	store, _ := newTestStore(t)
-	seedRefsLibrary(t, store)
-
-	err := store.ReadTx(context.Background(), "key1", func(tx domain.SyncStoreReader) error {
-		live, err := tx.CountLiveOfKind(context.Background(), merge.KindChapter)
-		if err != nil {
-			return err
-		}
-		all, err := tx.CountOfKind(context.Background(), merge.KindChapter)
-		if err != nil {
-			return err
-		}
-		if live != 2 || all != 3 {
-			t.Errorf("live chapters = %d, all chapters = %d, want 2 and 3", live, all)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestSyncStore_LiveItemRefsOfKindListsOnlyLiveItems(t *testing.T) {
 	store, _ := newTestStore(t)
 	seedRefsLibrary(t, store)

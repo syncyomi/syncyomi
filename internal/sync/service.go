@@ -32,7 +32,7 @@ type Service interface {
 	DeleteDevice(ctx context.Context, apiKey string, id int) error
 	GetStatus(ctx context.Context, apiKey string) (*domain.SyncStatus, error)
 	DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error)
-	LiveChapterCount(ctx context.Context, apiKey string) (int, error)
+	SuggestedParts(ctx context.Context, apiKey string) (int, error)
 	Flush()
 }
 

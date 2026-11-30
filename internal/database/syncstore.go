@@ -142,21 +142,6 @@ func (t *syncStoreTx) CountOfKind(ctx context.Context, kind merge.Kind) (int, er
 	return n, nil
 }
 
-func (t *syncStoreTx) CountLiveOfKind(ctx context.Context, kind merge.Kind) (int, error) {
-	var n int
-	err := t.repo.db.squirrel.
-		Select("COUNT(*)").
-		From("sync_item").
-		Where(sq.Eq{"user_api_key": t.apiKey, "kind": string(kind), "deleted": false}).
-		RunWith(t.tx).
-		QueryRowContext(ctx).
-		Scan(&n)
-	if err != nil {
-		return 0, errors.Wrap(err, "error counting live sync items")
-	}
-	return n, nil
-}
-
 func (t *syncStoreTx) LiveItemRefsOfKind(ctx context.Context, kind merge.Kind) ([]domain.ItemRef, error) {
 	return t.queryRefs(ctx, sq.Eq{"user_api_key": t.apiKey, "kind": string(kind), "deleted": false})
 }

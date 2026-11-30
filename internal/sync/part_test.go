@@ -83,7 +83,7 @@ func TestPart_ContainsFollowsTheCRC32Bucket(t *testing.T) {
 	}
 }
 
-func TestSuggestedParts(t *testing.T) {
+func TestPartCountFor(t *testing.T) {
 	tests := []struct {
 		chapters int
 		want     int
@@ -98,8 +98,8 @@ func TestSuggestedParts(t *testing.T) {
 		{chapters: -5, want: 1},
 	}
 	for _, tt := range tests {
-		if got := SuggestedParts(tt.chapters); got != tt.want {
-			t.Errorf("SuggestedParts(%d) = %d, want %d", tt.chapters, got, tt.want)
+		if got := partCountFor(tt.chapters); got != tt.want {
+			t.Errorf("partCountFor(%d) = %d, want %d", tt.chapters, got, tt.want)
 		}
 	}
 }
