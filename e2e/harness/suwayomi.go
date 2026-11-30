@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"os/exec"
@@ -169,23 +171,124 @@ func (s *Suwayomi) GraphQL(ctx context.Context, query string, variables map[stri
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+const (
+	suwayomiRestoreBackup = `mutation ($backup: Upload!) { restoreBackup(input: {backup: $backup}) { id } }`
+	suwayomiRestoreStatus = `query ($id: String!) { restoreStatus(id: $id) { state } }`
+	suwayomiRestoreBudget = 10 * time.Minute
+)
+
+type graphQLErrors []struct {
+	Message string `json:"message"`
+}
+
+func (e graphQLErrors) asError(operation string) error {
+	if len(e) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s: %s", operation, e[0].Message)
+}
+
 func (s *Suwayomi) ImportBackup(ctx context.Context, gz []byte) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.BaseURL+"/api/v1/backup/import", bytes.NewReader(gz))
+	id, err := s.uploadBackup(ctx, gz)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/octet-stream")
+	return s.waitForRestore(ctx, id)
+}
+
+func (s *Suwayomi) uploadBackup(ctx context.Context, gz []byte) (restoreID string, err error) {
+	operations, err := json.Marshal(map[string]any{
+		"query":     suwayomiRestoreBackup,
+		"variables": map[string]any{"backup": nil},
+	})
+	if err != nil {
+		return "", err
+	}
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	if err := form.WriteField("operations", string(operations)); err != nil {
+		return "", err
+	}
+	if err := form.WriteField("map", `{"0":["variables.backup"]}`); err != nil {
+		return "", err
+	}
+	file, err := form.CreateFormFile("0", "backup.tachibk")
+	if err != nil {
+		return "", err
+	}
+	if _, err := file.Write(gz); err != nil {
+		return "", err
+	}
+	if err := form.Close(); err != nil {
+		return "", err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.BaseURL+"/api/graphql", &body)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", form.FormDataContentType())
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		payload, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("import backup: status %d: %s", resp.StatusCode, payload)
+		return "", fmt.Errorf("restore backup: status %d: %s", resp.StatusCode, payload)
 	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	return nil
+	var out struct {
+		Data struct {
+			RestoreBackup struct {
+				ID string `json:"id"`
+			} `json:"restoreBackup"`
+		} `json:"data"`
+		Errors graphQLErrors `json:"errors"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return "", fmt.Errorf("restore backup: %w", err)
+	}
+	if err := out.Errors.asError("restore backup"); err != nil {
+		return "", err
+	}
+	if out.Data.RestoreBackup.ID == "" {
+		return "", errors.New("restore backup: the server returned no restore id")
+	}
+	return out.Data.RestoreBackup.ID, nil
+}
+
+func (s *Suwayomi) waitForRestore(ctx context.Context, restoreID string) error {
+	deadline := time.Now().Add(suwayomiRestoreBudget)
+	for time.Now().Before(deadline) {
+		var out struct {
+			Data struct {
+				RestoreStatus *struct {
+					State string `json:"state"`
+				} `json:"restoreStatus"`
+			} `json:"data"`
+			Errors graphQLErrors `json:"errors"`
+		}
+		if err := s.GraphQL(ctx, suwayomiRestoreStatus, map[string]any{"id": restoreID}, &out); err != nil {
+			return fmt.Errorf("restore status: %w", err)
+		}
+		if err := out.Errors.asError("restore status"); err != nil {
+			return err
+		}
+		if status := out.Data.RestoreStatus; status != nil {
+			switch status.State {
+			case "SUCCESS":
+				return nil
+			case "FAILURE":
+				return fmt.Errorf("suwayomi restore %s ended in FAILURE (log: %s)", restoreID, s.LogPath)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+	return fmt.Errorf("suwayomi restore %s still running after %s (log: %s)", restoreID, suwayomiRestoreBudget, s.LogPath)
 }
 
 func (s *Suwayomi) StartSync(ctx context.Context) (string, error) {
