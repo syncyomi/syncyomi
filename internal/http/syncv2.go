@@ -101,7 +101,6 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// an empty body is a valid (empty) backup: "nothing changed on my side"
 	data, ok := h.readBody(w, r)
 	if !ok {
 		return
@@ -123,6 +122,10 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, sync.ErrBadPayload) {
 			bad("body is not a valid backup")
+			return
+		}
+		if clientGone(err) {
+			h.log.Debug().Err(err).Msg("merge abandoned: client left while queued")
 			return
 		}
 		h.log.Error().Err(err).Msg("merge failed")
@@ -153,7 +156,6 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// deletions reports the accepted entry count, duplicates included, because legacy clients compare it with their pending queue length.
 func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	bad := func(msg string) {
@@ -199,8 +201,6 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 	for _, it := range body.Items {
 		kind, known := merge.ParseKind(it.Kind)
 		if !known {
-			// an entry we cannot apply is still acknowledged: a 200 means every key was
-			// processed, so a newer client can clear an entry an older server does not know
 			acknowledged++
 			continue
 		}
@@ -218,6 +218,10 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 		var err error
 		applied, err = h.syncService.DeleteItems(ctx, r.Header.Get("X-API-Token"), dev, tombstones)
 		if err != nil {
+			if clientGone(err) {
+				h.log.Debug().Err(err).Msg("deletions abandoned: client left while queued")
+				return
+			}
 			h.log.Error().Err(err).Msg("deletions failed")
 			h.encoder.StatusInternalError(w)
 			return

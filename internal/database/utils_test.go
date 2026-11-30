@@ -4,7 +4,18 @@ import (
 	"testing"
 )
 
-// The toNull* helpers all treat the zero value as SQL NULL.
+func TestSQLiteWritersQueueForThirtySeconds(t *testing.T) {
+	db := newTestDB(t)
+
+	var busyTimeoutMs int64
+	if err := db.handler.QueryRow(`PRAGMA busy_timeout`).Scan(&busyTimeoutMs); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := int64(30_000); busyTimeoutMs != want {
+		t.Errorf("busy_timeout = %d ms, want %d ms", busyTimeoutMs, want)
+	}
+}
 
 func TestToNullString(t *testing.T) {
 	tests := []struct {

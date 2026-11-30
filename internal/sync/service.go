@@ -157,6 +157,11 @@ func (s *service) ImportPending(ctx context.Context, apiKey string) (bool, error
 	}
 	defer unlock()
 
+	imported, _, err := s.importPendingLocked(ctx, apiKey)
+	return imported, err
+}
+
+func (s *service) importPendingLocked(ctx context.Context, apiKey string) (imported bool, seqMoved bool, err error) {
 	var prepared *preparedImport
 	err = s.store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
 		var err error
@@ -164,20 +169,24 @@ func (s *service) ImportPending(ctx context.Context, apiKey string) (bool, error
 		return err
 	})
 	if err != nil || prepared == nil {
-		return false, err
+		return false, false, err
 	}
 
-	var imported bool
 	err = s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
-		var err error
-		if tx.Seq() != prepared.seq {
-			imported, err = s.importPending(ctx, tx)
+		seqBefore := tx.Seq()
+		rawETag, err := tx.RawETag(ctx)
+		if err != nil {
 			return err
 		}
-		imported, err = s.applyImport(ctx, tx, prepared)
+		if seqBefore != prepared.seq || rawETag != prepared.rawETag {
+			imported, err = s.importPending(ctx, tx)
+		} else {
+			imported, err = s.applyImport(ctx, tx, prepared)
+		}
+		seqMoved = tx.Seq() != seqBefore
 		return err
 	})
-	return imported, err
+	return imported, seqMoved && err == nil, err
 }
 
 func (s *service) ListHistory(ctx context.Context, apiKey string) ([]domain.SyncHistoryEntry, error) {

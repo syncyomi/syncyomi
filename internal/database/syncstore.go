@@ -455,6 +455,24 @@ func (t *syncStoreTx) RawBlob(ctx context.Context) (*domain.RawBlob, error) {
 	return &rb, nil
 }
 
+func (t *syncStoreTx) RawETag(ctx context.Context) (string, error) {
+	var etag sql.NullString
+	err := t.repo.db.squirrel.
+		Select("raw_etag").
+		From("sync_data").
+		Where(sq.Eq{"user_api_key": t.apiKey}).
+		RunWith(t.tx).
+		QueryRowContext(ctx).
+		Scan(&etag)
+	if err != nil {
+		if stderrors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		return "", errors.Wrap(err, "error reading raw etag")
+	}
+	return etag.String, nil
+}
+
 func (t *syncStoreTx) SetRawBlob(ctx context.Context, data []byte, etag string, seq int64, pending bool) error {
 	if data == nil {
 		data = []byte{} // a zero-byte upload is valid; nil violates NOT NULL columns

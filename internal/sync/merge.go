@@ -54,7 +54,6 @@ type Snapshot struct {
 
 func etagFor(seq int64) string { return "seq=" + strconv.FormatInt(seq, 10) }
 
-// rawETag mints the "uuid=<uuid4>" etag form of pre-1.3 servers, which v1 clients echo back verbatim.
 func rawETag() string { return "uuid=" + uuid.NewString() }
 
 type keyLocks struct {
@@ -79,36 +78,47 @@ func (k *keyLocks) lock(ctx context.Context, key string) (func(), error) {
 	select {
 	case ch <- struct{}{}:
 		return func() { <-ch }, nil
+	default:
+	}
+	select {
+	case ch <- struct{}{}:
+		return func() { <-ch }, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
 }
 
-type writeStart struct {
-	existedBeforeImport bool
-	importedLegacy      bool
-	seq                 int64
+func (k *keyLocks) lockForWrite(ctx context.Context, key string) (context.Context, func(), error) {
+	unlock, err := k.lock(ctx, key)
+	if err != nil {
+		return nil, nil, err
+	}
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), backgroundTimeout)
+	return writeCtx, func() {
+		cancel()
+		unlock()
+	}, nil
 }
 
-func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx context.Context, tx domain.SyncStoreTx, start writeStart) error) error {
-	unlock, err := s.locks.lock(ctx, apiKey)
+func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx context.Context, tx domain.SyncStoreTx) error) error {
+	ctx, unlock, err := s.locks.lockForWrite(ctx, apiKey)
 	if err != nil {
 		return err
 	}
 	defer unlock()
 
+	importMoved, err := s.settleLegacy(ctx, apiKey)
+	if importMoved {
+		s.scheduleSnapshot(apiKey)
+	}
+	if err != nil {
+		return err
+	}
+
 	var seqBefore, seqAfter int64
 	err = s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
 		seqBefore = tx.Seq()
-		if err := s.promoteLegacy(ctx, tx); err != nil {
-			return err
-		}
-		start := writeStart{existedBeforeImport: tx.Exists()}
-		if start.importedLegacy, err = s.importPending(ctx, tx); err != nil {
-			return err
-		}
-		start.seq = tx.Seq()
-		if err := fn(ctx, tx, start); err != nil {
+		if err := fn(ctx, tx); err != nil {
 			return err
 		}
 		seqAfter = tx.Seq()
@@ -126,54 +136,172 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, 
 		return nil, err
 	}
 
-	var resp *MergeResponse
-	err = s.writeTx(ctx, req.APIKey, func(ctx context.Context, tx domain.SyncStoreTx, start writeStart) error {
-		cursor := req.Cursor
-		fullRequested := start.importedLegacy && !start.existedBeforeImport && !req.Full
-		if cursor > start.seq {
-			s.log.Warn().Int64("cursor", cursor).Int64("seq", start.seq).Msg("client cursor ahead of server, asking for a full sync")
-			cursor, fullRequested = 0, true
-		}
-		full := req.Full || cursor == 0
+	ctx, unlock, err := s.locks.lockForWrite(ctx, req.APIKey)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 
+	importMoved, err := s.settleLegacy(ctx, req.APIKey)
+	if importMoved {
+		s.scheduleSnapshot(req.APIKey)
+	}
+	if err != nil {
+		return nil, err
+	}
+	prepared, err := s.prepareMerge(ctx, req, items)
+	if err != nil {
+		return nil, err
+	}
+	applied, storeMoved, err := s.writeMerge(ctx, req, prepared)
+	if storeMoved {
+		s.scheduleSnapshot(req.APIKey)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.respondMerge(ctx, req, prepared.seq, applied)
+}
+
+type legacyState struct {
+	promotable bool
+	pending    bool
+}
+
+func (s *service) settleLegacy(ctx context.Context, apiKey string) (seqMoved bool, err error) {
+	var state legacyState
+	err = s.store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
+		var err error
+		state, err = s.legacyStateOf(ctx, tx)
+		return err
+	})
+	if err != nil || !state.promotable && !state.pending {
+		return false, err
+	}
+
+	if state.promotable {
+		err = s.store.Tx(ctx, apiKey, func(tx domain.SyncStoreTx) error {
+			return s.promoteLegacy(ctx, tx)
+		})
+		if err != nil {
+			return false, err
+		}
+	}
+	_, seqMoved, err = s.importPendingLocked(ctx, apiKey)
+	return seqMoved, err
+}
+
+func (s *service) legacyStateOf(ctx context.Context, tx domain.SyncStoreReader) (legacyState, error) {
+	raw, err := tx.RawBlob(ctx)
+	if err != nil {
+		return legacyState{}, err
+	}
+	rc, err := promotablePayload(ctx, tx, raw)
+	if err != nil {
+		return legacyState{}, err
+	}
+	return legacyState{promotable: rc != nil, pending: raw != nil && raw.Pending}, nil
+}
+
+func promotablePayload(ctx context.Context, tx domain.SyncStoreReader, raw *domain.RawBlob) (*domain.RenderCache, error) {
+	if tx.Exists() || raw != nil {
+		return nil, nil
+	}
+	rc, err := tx.RenderCache(ctx)
+	if err != nil || rc == nil || rc.RenderedSeq != nil {
+		return nil, err
+	}
+	return rc, nil
+}
+
+type preparedMerge struct {
+	seq int64
+	res *merge.Result
+}
+
+func (s *service) prepareMerge(ctx context.Context, req MergeRequest, items []*merge.Item) (*preparedMerge, error) {
+	var prepared *preparedMerge
+	err := s.store.ReadTx(ctx, req.APIKey, func(tx domain.SyncStoreReader) error {
 		res, err := s.mergeBackup(ctx, tx, items, req.Device.Key(), req.DeletedCategories)
 		if err != nil {
 			return err
 		}
-		newSeq, _, err := tx.Apply(ctx, res, req.Device.Key())
+		prepared = &preparedMerge{seq: tx.Seq(), res: res}
+		return nil
+	})
+	return prepared, err
+}
+
+func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *preparedMerge) (applied *merge.Result, storeMoved bool, err error) {
+	err = s.store.Tx(ctx, req.APIKey, func(tx domain.SyncStoreTx) error {
+		seqBefore := tx.Seq()
+		applied = prepared.res
+		if seqBefore != prepared.seq {
+			fresh, err := splitBackup(req.Backup)
+			if err != nil {
+				return err
+			}
+			if applied, err = s.mergeBackup(ctx, tx, fresh, req.Device.Key(), req.DeletedCategories); err != nil {
+				return err
+			}
+		}
+		newSeq, _, err := tx.Apply(ctx, applied, req.Device.Key())
 		if err != nil {
 			return err
+		}
+		storeMoved = newSeq != seqBefore
+		return tx.SetDeviceCursor(ctx, domain.DeviceCursor{Device: req.Device, Cursor: newSeq, Protocol: ProtocolV2})
+	})
+	return applied, storeMoved && err == nil, err
+}
+
+func (s *service) respondMerge(ctx context.Context, req MergeRequest, preparedSeq int64, applied *merge.Result) (*MergeResponse, error) {
+	var resp *MergeResponse
+	err := s.store.ReadTx(ctx, req.APIKey, func(tx domain.SyncStoreReader) error {
+		cursor := req.Cursor
+		fullRequested := false
+		if !req.Full && cursor == 0 {
+			var err error
+			if fullRequested, err = holdsImportedV1Upload(ctx, tx); err != nil {
+				return err
+			}
+		}
+		if cursor > preparedSeq {
+			s.log.Warn().Int64("cursor", cursor).Int64("seq", preparedSeq).Msg("client cursor ahead of server, asking for a full sync")
+			cursor, fullRequested = 0, true
 		}
 
 		var (
 			out     *pb.Backup
 			changed bool
+			err     error
 		)
-		if full {
-			all, err := tx.AllItems(ctx)
-			if err != nil {
-				return err
-			}
-			out, err = backup.Render(all)
-			if err != nil {
-				return err
-			}
+		if req.Full || cursor == 0 {
+			out, err = s.renderAll(ctx, tx)
 			changed = true
 		} else {
-			out, changed, err = s.delta(ctx, tx, cursor, req.Device.Key(), res)
-			if err != nil {
-				return err
-			}
+			out, changed, err = s.delta(ctx, tx, cursor, req.Device.Key(), applied)
 		}
-
-		if err := tx.SetDeviceCursor(ctx, domain.DeviceCursor{Device: req.Device, Cursor: newSeq, Protocol: ProtocolV2}); err != nil {
+		if err != nil {
 			return err
 		}
-
-		resp = &MergeResponse{Backup: out, Cursor: newSeq, Changed: changed, FullRequested: fullRequested}
+		resp = &MergeResponse{Backup: out, Cursor: tx.Seq(), Changed: changed, FullRequested: fullRequested}
 		return nil
 	})
 	return resp, err
+}
+
+func holdsImportedV1Upload(ctx context.Context, tx domain.SyncStoreReader) (bool, error) {
+	raw, err := tx.RawBlob(ctx)
+	return raw != nil && !raw.Pending, err
+}
+
+func (s *service) renderAll(ctx context.Context, tx domain.SyncStoreReader) (*pb.Backup, error) {
+	all, err := tx.AllItems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return backup.Render(all)
 }
 
 func (s *service) Snapshot(ctx context.Context, apiKey string, cursor int64) (*Snapshot, error) {
@@ -327,7 +455,7 @@ func (s *service) PutContent(ctx context.Context, apiKey string, dev domain.Devi
 }
 
 func (s *service) storeRaw(ctx context.Context, apiKey string, dev domain.DeviceInfo, ifMatch string, data []byte) (string, error) {
-	unlock, err := s.locks.lock(ctx, apiKey)
+	ctx, unlock, err := s.locks.lockForWrite(ctx, apiKey)
 	if err != nil {
 		return "", err
 	}
@@ -414,15 +542,12 @@ func (s *service) promoteLegacy(ctx context.Context, tx domain.SyncStoreTx) erro
 		return nil
 	}
 	raw, err := tx.RawBlob(ctx)
-	if err != nil || raw != nil {
-		return err
-	}
-	rc, err := tx.RenderCache(ctx)
 	if err != nil {
 		return err
 	}
-	if rc == nil || rc.RenderedSeq != nil {
-		return nil
+	rc, err := promotablePayload(ctx, tx, raw)
+	if err != nil || rc == nil {
+		return err
 	}
 	return tx.SetRawBlob(ctx, rc.Data, rc.ETag, tx.Seq(), true)
 }
@@ -437,6 +562,7 @@ func (s *service) importPending(ctx context.Context, tx domain.SyncStoreTx) (boo
 
 type preparedImport struct {
 	seq         int64
+	rawETag     string
 	start       time.Time
 	backup      *pb.Backup
 	items       []*merge.Item
@@ -450,7 +576,7 @@ func (s *service) prepareImport(ctx context.Context, tx domain.SyncStoreReader) 
 		return nil, err
 	}
 
-	p := &preparedImport{seq: tx.Seq(), start: time.Now()}
+	p := &preparedImport{seq: tx.Seq(), rawETag: raw.ETag, start: time.Now()}
 	p.backup, err = backup.Decode(raw.Data)
 	if err == nil {
 		p.items, err = splitBackup(p.backup)
@@ -511,7 +637,7 @@ func (s *service) mergeBackup(ctx context.Context, tx domain.SyncStoreReader, it
 
 func (s *service) DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error) {
 	var applied int
-	err := s.writeTx(ctx, apiKey, func(ctx context.Context, tx domain.SyncStoreTx, start writeStart) error {
+	err := s.writeTx(ctx, apiKey, func(ctx context.Context, tx domain.SyncStoreTx) error {
 		view, err := loadStoreView(ctx, tx, nil, tombstones)
 		if err != nil {
 			return err
@@ -617,7 +743,7 @@ func (v *storeView) CategoryByName(name string) *merge.Item {
 	return nil
 }
 
-func (s *service) delta(ctx context.Context, tx domain.SyncStoreTx, cursor int64, device string, res *merge.Result) (out *pb.Backup, changed bool, err error) {
+func (s *service) delta(ctx context.Context, tx domain.SyncStoreReader, cursor int64, device string, res *merge.Result) (out *pb.Backup, changed bool, err error) {
 	since, err := tx.ItemsSince(ctx, cursor)
 	if err != nil {
 		return nil, false, err
@@ -702,11 +828,7 @@ func (s *service) delta(ctx context.Context, tx domain.SyncStoreTx, cursor int64
 }
 
 func (s *service) refreshRenderCache(ctx context.Context, tx domain.SyncStoreTx) error {
-	all, err := tx.AllItems(ctx)
-	if err != nil {
-		return err
-	}
-	rendered, err := backup.Render(all)
+	rendered, err := s.renderAll(ctx, tx)
 	if err != nil {
 		return err
 	}
