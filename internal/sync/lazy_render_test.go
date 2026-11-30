@@ -1,7 +1,6 @@
 package sync
 
 import (
-	"bytes"
 	"context"
 	"slices"
 	"strconv"
@@ -287,15 +286,12 @@ func TestRunSnapshot_ImportsPendingV1UploadBeforeRendering(t *testing.T) {
 
 	svc.runSnapshot("key1")
 
-	snap, err := svc.Snapshot(ctx, "key1", 0)
-	if err != nil {
-		t.Fatal(err)
+	state := readRenderedState(t, svc)
+	if state.seq == 0 || state.renderedSeq == nil || *state.renderedSeq != state.seq {
+		t.Errorf("rendered seq = %s at seq %d, want a render of the imported store", describeSeq(state.renderedSeq), state.seq)
 	}
-	if b, _ := backup.Decode(snap.Data); len(b.BackupManga) != 1 {
-		t.Errorf("snapshot manga = %v, want the imported upload", b.GetBackupManga())
-	}
-	if bytes.Equal(snap.Data, blob) {
-		t.Error("snapshot is the raw upload, want the rendered store")
+	if pending, _, _ := rawState(t, svc); pending {
+		t.Error("raw upload is still pending after the snapshot")
 	}
 	if got := historyCount(t, svc); got != historyBefore+1 {
 		t.Errorf("history entries = %d, want %d", got, historyBefore+1)
