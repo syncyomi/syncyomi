@@ -124,6 +124,9 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, 
 	defer unlock()
 
 	settled, err := s.settleLegacy(ctx, req.APIKey)
+	if settled.seqMoved {
+		s.scheduleSnapshot(req.APIKey)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -132,17 +135,13 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (*MergeResponse, 
 		return nil, err
 	}
 	applied, storeMoved, err := s.writeMerge(ctx, req, prepared)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := s.respondMerge(ctx, req, settled, prepared.seq, applied)
-	if err != nil {
-		return nil, err
-	}
-	if settled.seqMoved || storeMoved {
+	if storeMoved {
 		s.scheduleSnapshot(req.APIKey)
 	}
-	return resp, nil
+	if err != nil {
+		return nil, err
+	}
+	return s.respondMerge(ctx, req, settled, prepared.seq, applied)
 }
 
 type legacySettlement struct {

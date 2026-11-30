@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"slices"
 	gosync "sync"
 	"testing"
@@ -18,6 +19,7 @@ type recordingStore struct {
 	writes    [][]string
 	reads     [][]string
 	afterRead func(calls []string)
+	failRead  func(writesDone int) error
 }
 
 func (r *recordingStore) Tx(ctx context.Context, apiKey string, fn func(tx domain.SyncStoreTx) error) error {
@@ -32,6 +34,14 @@ func (r *recordingStore) Tx(ctx context.Context, apiKey string, fn func(tx domai
 }
 
 func (r *recordingStore) ReadTx(ctx context.Context, apiKey string, fn func(tx domain.SyncStoreReader) error) error {
+	r.mu.Lock()
+	failRead, writesDone := r.failRead, len(r.writes)
+	r.mu.Unlock()
+	if failRead != nil {
+		if err := failRead(writesDone); err != nil {
+			return err
+		}
+	}
 	calls := &callLog{}
 	err := r.SyncStore.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
 		return fn(&recordingReader{SyncStoreReader: tx, log: calls})
@@ -362,5 +372,55 @@ func TestMerge_RecomputeStartsFromTheUploadNotFromThePreparedMerge(t *testing.T)
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func failReadsAfterAWrite(rec *recordingStore) {
+	rec.failRead = func(writesDone int) error {
+		if writesDone >= 1 {
+			return errors.New("read failed")
+		}
+		return nil
+	}
+}
+
+func TestMerge_SchedulesASnapshotWhenTheResponseReadFailsAfterTheWrite(t *testing.T) {
+	svc, _ := newTestService(t)
+	seed := sync2(t, svc, "A", 0, true, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true, chapterOf("/c1", 1, false))}})
+	var scheduled []string
+	svc.scheduleSnapshot = func(apiKey string) { scheduled = append(scheduled, apiKey) }
+	failReadsAfterAWrite(recordStore(svc))
+
+	_, err := svc.Merge(context.Background(), MergeRequest{
+		APIKey: "key1", Device: domain.DeviceInfo{ID: "A"}, Cursor: seed.Cursor,
+		Backup: &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 2, true, chapterOf("/c1", 2, true))}},
+	})
+
+	if err == nil {
+		t.Fatal("merge succeeded, want the failed response read")
+	}
+	if !slices.Equal(scheduled, []string{"key1"}) {
+		t.Errorf("scheduled keys = %v, want [key1] for the committed write", scheduled)
+	}
+}
+
+func TestMerge_SchedulesASnapshotWhenTheMergeFailsAfterTheImport(t *testing.T) {
+	svc, _ := newTestService(t)
+	svc.scheduleImport = func(string) {}
+	blob, _ := backup.Encode(&pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/v1", 1, true)}})
+	if _, err := svc.PutContent(context.Background(), "key1", domain.DeviceInfo{}, "", blob); err != nil {
+		t.Fatal(err)
+	}
+	var scheduled []string
+	svc.scheduleSnapshot = func(apiKey string) { scheduled = append(scheduled, apiKey) }
+	failReadsAfterAWrite(recordStore(svc))
+
+	_, err := svc.Merge(context.Background(), MergeRequest{APIKey: "key1", Device: domain.DeviceInfo{ID: "N"}, Backup: &pb.Backup{}})
+
+	if err == nil {
+		t.Fatal("merge succeeded, want the failed read after the import")
+	}
+	if !slices.Equal(scheduled, []string{"key1"}) {
+		t.Errorf("scheduled keys = %v, want [key1] for the committed import", scheduled)
 	}
 }
