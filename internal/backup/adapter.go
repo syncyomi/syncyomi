@@ -184,7 +184,7 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 		}
 		c := &pb.BackupCategory{}
 		if err := proto.Unmarshal(it.Payload, c); err != nil {
-			return nil, fmt.Errorf("category %s: %w", it.Key, err)
+			return nil, fmt.Errorf("decode category: %w", err)
 		}
 		if strings.HasPrefix(it.Key, "uid:") {
 			if uid, err := strconv.ParseInt(strings.TrimPrefix(it.Key, "uid:"), 10, 64); err == nil && uid != 0 {
@@ -207,7 +207,7 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 		}
 		ch := &pb.BackupChapter{}
 		if err := proto.Unmarshal(it.Payload, ch); err != nil {
-			return nil, fmt.Errorf("chapter %s: %w", it.Key, err)
+			return nil, fmt.Errorf("decode chapter: %w", err)
 		}
 		chaptersByManga[it.ParentKey] = append(chaptersByManga[it.ParentKey], ch)
 	}
@@ -219,7 +219,7 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 		}
 		h := &pb.BackupHistory{}
 		if err := proto.Unmarshal(it.Payload, h); err != nil {
-			return nil, fmt.Errorf("history %s: %w", it.Key, err)
+			return nil, fmt.Errorf("decode history: %w", err)
 		}
 		historyByManga[it.ParentKey] = append(historyByManga[it.ParentKey], h)
 	}
@@ -232,7 +232,7 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 		}
 		m := &pb.BackupManga{}
 		if err := proto.Unmarshal(it.Payload, m); err != nil {
-			return nil, fmt.Errorf("manga %s: %w", it.Key, err)
+			return nil, fmt.Errorf("decode manga: %w", err)
 		}
 		m.Categories = nil
 		for _, ref := range it.Refs {
@@ -268,20 +268,20 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 		case merge.KindSource:
 			s := &pb.BackupSource{}
 			if err := proto.Unmarshal(it.Payload, s); err != nil {
-				return nil, fmt.Errorf("source %s: %w", it.Key, err)
+				return nil, fmt.Errorf("decode source: %w", err)
 			}
 			sourceListed[s.SourceId] = true
 			b.BackupSources = append(b.BackupSources, s)
 		case merge.KindAppPref:
 			p := &pb.BackupPreference{}
 			if err := proto.Unmarshal(it.Payload, p); err != nil {
-				return nil, fmt.Errorf("preference %s: %w", it.Key, err)
+				return nil, fmt.Errorf("decode preference: %w", err)
 			}
 			b.BackupPreferences = append(b.BackupPreferences, p)
 		case merge.KindSourcePref:
 			p := &pb.BackupPreference{}
 			if err := proto.Unmarshal(it.Payload, p); err != nil {
-				return nil, fmt.Errorf("source preference %s: %w", it.Key, err)
+				return nil, fmt.Errorf("decode source preference: %w", err)
 			}
 			group, ok := sourcePrefs[it.ParentKey]
 			if !ok {
@@ -293,13 +293,13 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 		case merge.KindExtStore:
 			e := &pb.BackupExtensionStore{}
 			if err := proto.Unmarshal(it.Payload, e); err != nil {
-				return nil, fmt.Errorf("extension store %s: %w", it.Key, err)
+				return nil, fmt.Errorf("decode extension store: %w", err)
 			}
 			b.BackupExtensionStores = append(b.BackupExtensionStores, e)
 		case merge.KindSavedSearch:
 			s := &pb.BackupSavedSearch{}
 			if err := proto.Unmarshal(it.Payload, s); err != nil {
-				return nil, fmt.Errorf("saved search %s: %w", it.Key, err)
+				return nil, fmt.Errorf("decode saved search: %w", err)
 			}
 			b.BackupSavedSearches = append(b.BackupSavedSearches, s)
 		case merge.KindExtra:

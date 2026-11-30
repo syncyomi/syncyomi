@@ -2,12 +2,37 @@ package backup
 
 import (
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
 	"github.com/SyncYomi/SyncYomi/internal/merge"
 	"google.golang.org/protobuf/proto"
 )
+
+func TestRenderErrorsNameTheKindButNotTheItemKey(t *testing.T) {
+	const secretKey = "3|/manga/secret-title"
+	kinds := []merge.Kind{
+		merge.KindCategory, merge.KindChapter, merge.KindHistory, merge.KindManga, merge.KindSource,
+		merge.KindAppPref, merge.KindSourcePref, merge.KindExtStore, merge.KindSavedSearch,
+	}
+	for _, kind := range kinds {
+		t.Run(string(kind), func(t *testing.T) {
+			corrupt := &merge.Item{Kind: kind, Key: secretKey, ParentKey: "parent", Payload: []byte{0xff, 0xff, 0xff}}
+
+			_, err := Render([]*merge.Item{corrupt})
+
+			if err == nil {
+				t.Fatal("Render succeeded, want the corrupt payload to fail")
+			}
+			for _, leaked := range []string{"secret-title", "3|/manga"} {
+				if strings.Contains(err.Error(), leaked) {
+					t.Errorf("error %q contains %q", err, leaked)
+				}
+			}
+		})
+	}
+}
 
 func TestSameContentIgnoresTimestamps(t *testing.T) {
 	enc := func(m proto.Message) []byte {
