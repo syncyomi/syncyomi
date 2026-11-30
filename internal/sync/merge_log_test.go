@@ -155,6 +155,34 @@ func TestMerge_LogsOneErrorLineWithTheMeasuredPhasesWhenTheMergeFails(t *testing
 	}
 }
 
+func TestMerge_LogsAPanickingMergeAsFailedAndLetsThePanicThrough(t *testing.T) {
+	svc, _ := newTestService(t)
+	seed := sync2(t, svc, "A", 0, true, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}})
+	recordStore(svc).afterRead = func([]string) { panic("store exploded") }
+	logs := captureLogs(svc)
+
+	var recovered any
+	func() {
+		defer func() { recovered = recover() }()
+		_, _ = svc.Merge(context.Background(), MergeRequest{APIKey: "key1", Device: domain.DeviceInfo{ID: "A"}, Cursor: seed.Cursor, Backup: &pb.Backup{}})
+	}()
+
+	if recovered != "store exploded" {
+		t.Errorf("recovered = %v, want the original panic value", recovered)
+	}
+	entries := logs.entries(t)
+	if len(entries) != 1 {
+		t.Fatalf("log entries = %d, want exactly one: %s", len(entries), logs.raw())
+	}
+	entry := entries[0]
+	if entry["level"] != "error" || entry["message"] != "merge failed" {
+		t.Errorf("entry = %v/%v, want error/merge failed", entry["level"], entry["message"])
+	}
+	if msg, _ := entry["error"].(string); !strings.Contains(msg, "store exploded") {
+		t.Errorf("error = %v, want it to describe the panic", entry["error"])
+	}
+}
+
 func TestMerge_LogsAClientThatLeftWhileQueuedAtDebug(t *testing.T) {
 	svc, _ := newTestService(t)
 	release, err := svc.locks.lock(context.Background(), "key1")

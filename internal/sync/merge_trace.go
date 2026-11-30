@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -40,6 +41,14 @@ func (t *mergeTrace) lap(phase *time.Duration) {
 	now := time.Now()
 	*phase = now.Sub(t.lapFrom)
 	t.lapFrom = now
+}
+
+func (t *mergeTrace) finish(log zerolog.Logger, resp **MergeResponse, err *error) {
+	if recovered := recover(); recovered != nil {
+		t.emit(log, nil, fmt.Errorf("merge panicked: %v", recovered))
+		panic(recovered)
+	}
+	t.emit(log, *resp, *err)
 }
 
 func (t *mergeTrace) emit(log zerolog.Logger, resp *MergeResponse, err error) {

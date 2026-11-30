@@ -132,7 +132,7 @@ func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx contex
 
 func (s *service) Merge(ctx context.Context, req MergeRequest) (resp *MergeResponse, err error) {
 	trace := startMergeTrace(req)
-	defer func() { trace.emit(s.log, resp, err) }()
+	defer trace.finish(s.log, &resp, &err)
 
 	items, err := splitBackup(req.Backup)
 	if err != nil {
