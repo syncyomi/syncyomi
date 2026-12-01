@@ -14,6 +14,9 @@ const (
 	prefsFile   = AppPackage + "_preferences.xml"
 	mainAct     = AppPackage + "/eu.kanade.tachiyomi.ui.main.MainActivity"
 	deviceDBDir = "databases"
+
+	syncServiceOff      = 0
+	syncServiceSyncYomi = 1
 )
 
 type SyncPrefs struct {
@@ -21,12 +24,19 @@ type SyncPrefs struct {
 	APIKey string
 }
 
+func (p SyncPrefs) service() int {
+	if p.Host == "" {
+		return syncServiceOff
+	}
+	return syncServiceSyncYomi
+}
+
 func prefsXML(p SyncPrefs) string {
 	return fmt.Sprintf(`<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>
     <string name="sync_client_host">%s</string>
     <string name="sync_client_api_key">%s</string>
-    <int name="sync_service" value="1" />
+    <int name="sync_service" value="%d" />
     <boolean name="__APP_STATE_onboarding_complete" value="true" />
     <boolean name="eh_debug_toggle_enable_debug_overlay" value="false" />
     <boolean name="appSettings" value="false" />
@@ -34,7 +44,7 @@ func prefsXML(p SyncPrefs) string {
     <boolean name="sourceSettings" value="false" />
     <boolean name="privateSettings" value="false" />
 </map>
-`, p.Host, p.APIKey)
+`, p.Host, p.APIKey, p.service())
 }
 
 func (e *Emulator) InstallApp(ctx context.Context, apkPath string) error {
@@ -106,6 +116,15 @@ func (e *Emulator) PushBackup(ctx context.Context, localPath string) (string, er
 		return "", err
 	}
 	return "/data/user/0/" + AppPackage + "/cache/" + name, nil
+}
+
+func (e *Emulator) DeleteStagedBackup(ctx context.Context, localPath string) error {
+	name := filepath.Base(localPath)
+	if _, err := e.Adb(ctx, "shell", "rm", "-f", "/data/local/tmp/"+name); err != nil {
+		return err
+	}
+	_, err := e.Adb(ctx, "shell", "run-as", AppPackage, "rm", "-f", "cache/"+name)
+	return err
 }
 
 func (e *Emulator) OpenBackupFile(ctx context.Context, devicePath string) error {

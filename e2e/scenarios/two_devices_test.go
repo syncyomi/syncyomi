@@ -137,14 +137,19 @@ const (
 
 func syncViaUI(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harness.SyncServer) string {
 	t.Helper()
-	return syncWith(t, ctx, e, srv, func() error {
+	return syncWithin(t, ctx, e, srv, syncWaitTimeout, func() error {
 		return e.RunFlow(ctx, harness.FlowPath("sync_now.yaml"), artifactDir, nil)
 	})
 }
 
 func syncViaBroadcast(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harness.SyncServer) string {
 	t.Helper()
-	return syncWith(t, ctx, e, srv, func() error {
+	return syncViaBroadcastWithin(t, ctx, e, srv, syncWaitTimeout)
+}
+
+func syncViaBroadcastWithin(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harness.SyncServer, timeout time.Duration) string {
+	t.Helper()
+	return syncWithin(t, ctx, e, srv, timeout, func() error {
 		if err := e.LaunchApp(ctx); err != nil {
 			return err
 		}
@@ -152,9 +157,12 @@ func syncViaBroadcast(t *testing.T, ctx context.Context, e *harness.Emulator, sr
 	})
 }
 
-func syncWith(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harness.SyncServer, trigger func() error) string {
+func syncWithin(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harness.SyncServer, timeout time.Duration, trigger func() error) string {
 	t.Helper()
 	for attempt := 1; ; attempt++ {
+		if err := e.RequireLocalSync(ctx, srv.HostURLForEmulator()); err != nil {
+			t.Fatalf("refusing to sync: %v", err)
+		}
 		ensureHostReachable(t, ctx, e, srv)
 		base, err := e.SyncBaseline(ctx)
 		if err != nil {
@@ -164,7 +172,7 @@ func syncWith(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harne
 		if err := trigger(); err != nil {
 			t.Fatalf("trigger sync on %s: %v", e.AVD, err)
 		}
-		err = e.WaitForSyncResult(ctx, base, syncWaitTimeout)
+		err = e.WaitForSyncResult(ctx, base, timeout)
 		if err == nil {
 			device, err := srv.WaitForDeviceSync(ctx, start, serverSeenWait)
 			if err != nil {

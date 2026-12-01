@@ -70,3 +70,28 @@ func TestSyncErrorTransient(t *testing.T) {
 		})
 	}
 }
+
+func TestLatestNotificationWhen(t *testing.T) {
+	restoreDump := loadDump(t, "dumpsys_notification_restore_complete.txt")
+	syncDump := loadDump(t, "dumpsys_notification_sync_complete.txt")
+	tests := []struct {
+		name   string
+		dump   string
+		marker string
+		want   int64
+	}{
+		{name: "the restore's own notification", dump: restoreDump, marker: restoreCompleteMarker, want: 1790473000000},
+		{name: "the sync's notification", dump: syncDump, marker: syncCompleteMarker, want: 1790473999999},
+		{name: "a sync notification is not a restore", dump: syncDump, marker: restoreCompleteMarker, want: 0},
+		{name: "a restore notification is not a sync", dump: restoreDump, marker: syncCompleteMarker, want: 0},
+		{name: "a restore that never completed", dump: loadDump(t, "dumpsys_notification_sync_running.txt"), marker: restoreCompleteMarker, want: 0},
+		{name: "an empty dump", dump: "", marker: restoreCompleteMarker, want: 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := latestNotificationWhen(tc.dump, tc.marker); got != tc.want {
+				t.Errorf("got %d, want %d", got, tc.want)
+			}
+		})
+	}
+}

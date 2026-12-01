@@ -102,13 +102,7 @@ func TestS34_SuwayomiFullSyncInParts(t *testing.T) {
 	suggested := suggestedPartsFor(t, ctx, srv)
 
 	suwa := startSuwayomi(t, ctx, srv)
-	suwaStart := time.Now()
-	suwaSyncWithin(t, ctx, suwa, 5*time.Minute)
-	suwaDevice, err := srv.WaitForDeviceSync(ctx, suwaStart, serverSeenWait)
-	if err != nil {
-		t.Fatalf("suwayomi synced but the server saw no device: %v", err)
-	}
-	suwaParts := partMergesOf(t, srv, suwaDevice.DeviceID)
+	suwaParts := suwaSyncMerges(t, ctx, srv, suwa, 5*time.Minute)
 	requirePartsClient(t, suwaParts, "the Suwayomi under test, on its first sync of a 12,000 chapter library")
 	if n := requireFullCoverage(t, suwaParts); n != suggested {
 		t.Errorf("suwayomi used %d parts, want the server's suggestion %d", n, suggested)
@@ -186,6 +180,17 @@ func suggestedPartsFor(t *testing.T, ctx context.Context, srv *harness.SyncServe
 	return caps.SuggestedParts
 }
 
+func suwaSyncMerges(t *testing.T, ctx context.Context, srv *harness.SyncServer, suwa *harness.Suwayomi, timeout time.Duration) []harness.PartMerge {
+	t.Helper()
+	start := time.Now()
+	suwaSyncWithin(t, ctx, suwa, timeout)
+	device, err := srv.WaitForDeviceSync(ctx, start, serverSeenWait)
+	if err != nil {
+		t.Fatalf("suwayomi synced but the server saw no device: %v", err)
+	}
+	return partMergesOf(t, srv, device.DeviceID)
+}
+
 func partMergesOf(t *testing.T, srv *harness.SyncServer, device string) []harness.PartMerge {
 	t.Helper()
 	merges, err := srv.PartMerges()
@@ -195,12 +200,16 @@ func partMergesOf(t *testing.T, srv *harness.SyncServer, device string) []harnes
 	return harness.PartMergesOf(merges, device)
 }
 
+func partsRequired() bool {
+	return os.Getenv(requirePartsEnv) == "1"
+}
+
 func requirePartsClient(t *testing.T, merges []harness.PartMerge, who string) {
 	t.Helper()
 	if len(merges) > 0 {
 		return
 	}
-	if os.Getenv(requirePartsEnv) == "1" {
+	if partsRequired() {
 		t.Fatalf("%s sent no part merge, and %s=1 says its build has full sync in parts", who, requirePartsEnv)
 	}
 	t.Skipf("%s sent no part merge: its build has no full sync in parts (set %s=1 to fail instead)", who, requirePartsEnv)

@@ -15,18 +15,35 @@ var (
 	connectFailureRe   = regexp.MustCompile(`(?i)^failed to connect to `)
 )
 
-func (e *Emulator) LastRestoreCompleteNotification(ctx context.Context) (int64, error) {
+const (
+	syncCompleteMarker    = "Library sync complete"
+	restoreCompleteMarker = "android.title=String (Restore completed)"
+)
+
+func latestNotificationWhen(dump, marker string) int64 {
+	var best int64
+	for _, record := range splitNotificationRecords(dump) {
+		if strings.Contains(record, marker) {
+			best = max(best, latestWhen(record))
+		}
+	}
+	return best
+}
+
+func (e *Emulator) LastSyncCompleteNotification(ctx context.Context) (int64, error) {
 	dump, err := e.notificationDump(ctx)
 	if err != nil {
 		return 0, err
 	}
-	var best int64
-	for _, record := range splitNotificationRecords(dump) {
-		if strings.Contains(record, "Library sync complete") {
-			best = max(best, latestWhen(record))
-		}
+	return latestNotificationWhen(dump, syncCompleteMarker), nil
+}
+
+func (e *Emulator) LastBackupRestoreNotification(ctx context.Context) (int64, error) {
+	dump, err := e.notificationDump(ctx)
+	if err != nil {
+		return 0, err
 	}
-	return best, nil
+	return latestNotificationWhen(dump, restoreCompleteMarker), nil
 }
 
 func (e *Emulator) notificationDump(ctx context.Context) (string, error) {

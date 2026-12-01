@@ -315,13 +315,16 @@ func pollAppDB(t *testing.T, ctx context.Context, e *harness.Emulator, timeout t
 
 func pollLiveDB(t *testing.T, ctx context.Context, e *harness.Emulator, timeout time.Duration, what string, ok func(dbPath string) bool) {
 	t.Helper()
-	dir := filepath.Join(artifactDir, harness.SanitizeName(t.Name()), "db-live-"+e.AVD)
+	dir := filepath.Join(scenarioDir(t), "db-live-"+e.AVD)
 	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
+	for ctx.Err() == nil && time.Now().Before(deadline) {
 		if dbPath, err := e.PullAppDBLive(ctx, dir); err == nil && ok(dbPath) {
 			return
 		}
 		time.Sleep(2 * time.Second)
+	}
+	if err := ctx.Err(); err != nil {
+		t.Fatalf("%s: stopped waiting for %s: %v", e.AVD, what, err)
 	}
 	t.Fatalf("%s: %s never reached expected state within %s", e.AVD, what, timeout)
 }

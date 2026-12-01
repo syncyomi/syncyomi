@@ -4,14 +4,18 @@ package scenarios
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/SyncYomi/SyncYomi/e2e/harness"
 )
+
+const realBackupEnv = "E2E_REAL_BACKUP"
 
 var (
 	emuA, emuB  *harness.Emulator
@@ -42,6 +46,18 @@ func run(m *testing.M) int {
 	}
 	fmt.Println("artifacts:", artifactDir)
 
+	emulatorLogDir := artifactDir
+	if os.Getenv(realBackupEnv) != "" {
+		privateDir, err := os.MkdirTemp("", "e2e-emulator-logs-")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer os.RemoveAll(privateDir)
+		emulatorLogDir = privateDir
+		fmt.Println("emulator logs are private to this run:", privateDir)
+	}
+
 	ctx := context.Background()
 	fmt.Println("booting emulators (first boot can take a few minutes)...")
 	type bootResult struct {
@@ -51,11 +67,11 @@ func run(m *testing.M) int {
 	chA := make(chan bootResult, 1)
 	chB := make(chan bootResult, 1)
 	go func() {
-		e, err := harness.StartEmulator(ctx, "syncE2E-a", 5554, artifactDir, false)
+		e, err := harness.StartEmulator(ctx, "syncE2E-a", 5554, emulatorLogDir, false)
 		chA <- bootResult{e, err}
 	}()
 	go func() {
-		e, err := harness.StartEmulator(ctx, "syncE2E-b", 5556, artifactDir, false)
+		e, err := harness.StartEmulator(ctx, "syncE2E-b", 5556, emulatorLogDir, false)
 		chB <- bootResult{e, err}
 	}()
 	ra, rb := <-chA, <-chB
@@ -91,7 +107,7 @@ func startServer(t *testing.T, port int) *harness.SyncServer {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	dir := filepath.Join(artifactDir, harness.SanitizeName(t.Name()), fmt.Sprintf("server-%d", port))
+	dir := filepath.Join(scenarioDir(t), fmt.Sprintf("server-%d", port))
 	srv, err := harness.StartServer(ctx, harness.RepoRoot(), dir, port)
 	if err != nil {
 		t.Fatalf("start server on %d: %v", port, err)
@@ -126,16 +142,54 @@ func resetApp(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harne
 
 func libraryTitles(t *testing.T, ctx context.Context, e *harness.Emulator) ([]string, error) {
 	t.Helper()
-	dbPath, err := e.PullAppDB(ctx, filepath.Join(artifactDir, harness.SanitizeName(t.Name()), "db-"+e.AVD))
+	var titles []string
+	err := readAppDB(t, ctx, e, false, func(db *sql.DB) error {
+		var err error
+		titles, err = harness.LibraryTitles(db)
+		return err
+	})
+	return titles, err
+}
+
+func readAppDB(t *testing.T, ctx context.Context, e *harness.Emulator, live bool, read func(db *sql.DB) error) error {
+	t.Helper()
+	pull, dir := e.PullAppDB, filepath.Join(scenarioDir(t), "db-"+e.AVD)
+	if live {
+		pull, dir = e.PullAppDBLive, filepath.Join(scenarioDir(t), "db-live-"+e.AVD)
+	}
+	dbPath, err := pull(ctx, dir)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	db, err := harness.OpenAppDB(dbPath)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer db.Close()
-	return harness.LibraryTitles(db)
+	return read(db)
+}
+
+var privateScenarioDirs = map[string]string{}
+
+func scenarioDir(t *testing.T) string {
+	t.Helper()
+	root := artifactDir
+	if private, ok := privateScenarioDirs[rootTestName(t)]; ok {
+		root = private
+	}
+	return filepath.Join(root, harness.SanitizeName(t.Name()))
+}
+
+func usePrivateScenarioDir(t *testing.T) {
+	t.Helper()
+	name := rootTestName(t)
+	privateScenarioDirs[name] = t.TempDir()
+	t.Cleanup(func() { delete(privateScenarioDirs, name) })
+}
+
+func rootTestName(t *testing.T) string {
+	name, _, _ := strings.Cut(t.Name(), "/")
+	return name
 }
 
 func awaitLibrary(t *testing.T, ctx context.Context, e *harness.Emulator, want int) {
