@@ -173,7 +173,9 @@ The library is `E2E Parts`: 400 manga with 30 chapters, 12,000 in all. A client 
 one part only when the server suggests it or its own library holds more than 10,000 chapters to
 sync, so the fixture stays just above that line. S33 builds it on a device the way S21 does
 (staging server, device restore, repoint to the main server). S34 seeds the main server with the
-synthetic client and has Suwayomi pull it first.
+synthetic client and has Suwayomi pull it first. The `remove_from_library` flow long-presses a
+title Maestro must find on screen, and the device lists this library from `E2E Parts 99` down, so
+S34 removes manga 99; manga 01 is hundreds of rows below the first screen.
 
 When a client sent no part merge, a scenario skips with a message, so the suite stays green on
 the default repository variables. With `E2E_REQUIRE_PARTS=1` it fails instead: the dispatch
