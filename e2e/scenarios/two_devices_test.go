@@ -160,6 +160,9 @@ func syncViaBroadcastWithin(t *testing.T, ctx context.Context, e *harness.Emulat
 func syncWithin(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harness.SyncServer, timeout time.Duration, trigger func() error) string {
 	t.Helper()
 	for attempt := 1; ; attempt++ {
+		if err := e.RequireLocalSync(ctx, srv.HostURLForEmulator()); err != nil {
+			t.Fatalf("refusing to sync: %v", err)
+		}
 		ensureHostReachable(t, ctx, e, srv)
 		base, err := e.SyncBaseline(ctx)
 		if err != nil {
