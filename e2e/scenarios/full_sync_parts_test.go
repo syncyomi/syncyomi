@@ -69,9 +69,7 @@ func TestS33_DevicesFullSyncInParts(t *testing.T) {
 	suggested := suggestedPartsFor(t, ctx, main)
 	resetApp(t, ctx, emuB, main)
 	deviceB := syncViaBroadcast(t, ctx, emuB, main)
-	if deviceB == deviceA {
-		t.Fatalf("both emulators synced as device %q, so their merges cannot be told apart", deviceA)
-	}
+	requireDistinctDevices(t, deviceA, deviceB)
 
 	if n := requireFullCoverage(t, partMergesOf(t, main, deviceB)); n != suggested {
 		t.Errorf("the empty device used %d parts, want the server's suggestion %d", n, suggested)
@@ -103,10 +101,7 @@ func TestS34_SuwayomiFullSyncInParts(t *testing.T) {
 
 	suwa := startSuwayomi(t, ctx, srv)
 	suwaParts := suwaSyncMerges(t, ctx, srv, suwa, 5*time.Minute)
-	requirePartsClient(t, suwaParts, "the Suwayomi under test, on its first sync of a 12,000 chapter library")
-	if n := requireFullCoverage(t, suwaParts); n != suggested {
-		t.Errorf("suwayomi used %d parts, want the server's suggestion %d", n, suggested)
-	}
+	assertPartsMatchSuggestion(t, suwaParts, "suwayomi", suggested)
 	assertSuwaLibraryShape(t, ctx, suwa, partsManga, partsChaptersPerManga)
 	assertSuwaTitles(t, ctx, suwa, harness.FixtureTitles(partsPrefix, partsManga))
 
@@ -157,6 +152,13 @@ func assertDeviceRemovalsInDelta(t *testing.T, delta *pb.Backup, removed *pb.Bac
 	requireDeletion(t, delta, "manga", backup.MangaKey(removed.Source, removed.Url))
 }
 
+func requireDistinctDevices(t *testing.T, a, b string) {
+	t.Helper()
+	if a == b {
+		t.Fatalf("both emulators synced as device %q, so their merges cannot be told apart", a)
+	}
+}
+
 func requirePartsFeature(t *testing.T, ctx context.Context, srv *harness.SyncServer) {
 	t.Helper()
 	caps, err := srv.Capabilities(ctx)
@@ -168,16 +170,22 @@ func requirePartsFeature(t *testing.T, ctx context.Context, srv *harness.SyncSer
 	}
 }
 
-func suggestedPartsFor(t *testing.T, ctx context.Context, srv *harness.SyncServer) int {
+func suggestedParts(t *testing.T, ctx context.Context, srv *harness.SyncServer) int {
 	t.Helper()
 	caps, err := srv.Capabilities(ctx)
 	if err != nil {
 		t.Fatalf("capabilities: %v", err)
 	}
-	if caps.SuggestedParts < minPartsForLargeLibrary {
-		t.Fatalf("the server suggests %d parts for %d chapters, want at least %d", caps.SuggestedParts, partsChapters, minPartsForLargeLibrary)
-	}
 	return caps.SuggestedParts
+}
+
+func suggestedPartsFor(t *testing.T, ctx context.Context, srv *harness.SyncServer) int {
+	t.Helper()
+	suggested := suggestedParts(t, ctx, srv)
+	if suggested < minPartsForLargeLibrary {
+		t.Fatalf("the server suggests %d parts for %d chapters, want at least %d", suggested, partsChapters, minPartsForLargeLibrary)
+	}
+	return suggested
 }
 
 func suwaSyncMerges(t *testing.T, ctx context.Context, srv *harness.SyncServer, suwa *harness.Suwayomi, timeout time.Duration) []harness.PartMerge {
@@ -222,6 +230,30 @@ func requireFullCoverage(t *testing.T, merges []harness.PartMerge) int {
 		t.Fatalf("part merges %v: %v", merges, err)
 	}
 	return count
+}
+
+func assertPartsUsed(t *testing.T, merges []harness.PartMerge, who string, suggested int) int {
+	t.Helper()
+	if suggested < minPartsForLargeLibrary {
+		if len(merges) == 0 {
+			return 0
+		}
+		return requireFullCoverage(t, merges)
+	}
+	requirePartsClient(t, merges, fmt.Sprintf("%s, on a library the server suggests %d parts for", who, suggested))
+	n := requireFullCoverage(t, merges)
+	if n < suggested {
+		t.Fatalf("%s used %d parts, want at least the server's suggestion %d", who, n, suggested)
+	}
+	return n
+}
+
+func assertPartsMatchSuggestion(t *testing.T, merges []harness.PartMerge, who string, suggested int) {
+	t.Helper()
+	n := assertPartsUsed(t, merges, who, suggested)
+	if suggested >= minPartsForLargeLibrary && n != suggested {
+		t.Errorf("%s used %d parts, want the server's suggestion %d", who, n, suggested)
+	}
 }
 
 func awaitDeviceCounts(t *testing.T, ctx context.Context, e *harness.Emulator, mangas, chapters int, timeout time.Duration) {

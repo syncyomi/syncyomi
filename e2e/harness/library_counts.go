@@ -40,3 +40,11 @@ func CountLibrary(b *pb.Backup) LibraryCounts {
 	}
 	return counts
 }
+
+func TotalChapters(b *pb.Backup) int {
+	total := 0
+	for _, m := range b.BackupManga {
+		total += len(m.Chapters)
+	}
+	return total
+}

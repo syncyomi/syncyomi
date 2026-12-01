@@ -3,6 +3,7 @@ package harness
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -158,5 +159,49 @@ func TestDeviceReadsRetryAfterAMidCommandDrop(t *testing.T) {
 				t.Errorf("read error = %v after %d runs, want it retried once and succeed", err, len(commands()))
 			}
 		})
+	}
+}
+
+func TestClearLogcatEmptiesEveryDeviceLogBuffer(t *testing.T) {
+	commands := fakeAdb(t, adbEchoingItsInput)
+
+	err := testEmulator().ClearLogcat(t.Context())
+
+	if err != nil {
+		t.Fatalf("ClearLogcat() error = %v", err)
+	}
+	if got := commands(); len(got) != 1 || got[0] != "-s emulator-5554 logcat -b all -c" {
+		t.Errorf("adb received %q, want [\"-s emulator-5554 logcat -b all -c\"]", got)
+	}
+}
+
+func TestClearLogcatReportsAFailedClear(t *testing.T) {
+	fakeAdb(t, "#!/bin/sh\necho 'logcat: Unable to open log device' >&2\nexit 1\n")
+
+	err := testEmulator().ClearLogcat(t.Context())
+
+	if err == nil {
+		t.Fatal("ClearLogcat() error = nil, want the failed clear reported")
+	}
+}
+
+func TestLogcatArgsCaptureTheWholeRunIntoTheLogDirWhenEnabled(t *testing.T) {
+	logs := EmulatorLogs{Dir: "/artifacts", CaptureLogcat: true}
+
+	got := logs.logcatArgs("syncE2E-a")
+
+	want := []string{"-logcat", "*:v", "-logcat-output", "/artifacts/emulator-syncE2E-a-logcat.txt"}
+	if !slices.Equal(got, want) {
+		t.Errorf("logcatArgs() = %q, want %q", got, want)
+	}
+}
+
+func TestLogcatArgsCaptureNothingWhenDisabled(t *testing.T) {
+	logs := EmulatorLogs{Dir: "/artifacts", CaptureLogcat: false}
+
+	got := logs.logcatArgs("syncE2E-a")
+
+	if len(got) != 0 {
+		t.Errorf("logcatArgs() = %q, want no emulator flags so no logcat is written", got)
 	}
 }

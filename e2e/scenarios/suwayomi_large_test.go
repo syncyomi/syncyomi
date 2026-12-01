@@ -63,9 +63,7 @@ func TestS22_SuwayomiLargeLibraryFirstPush(t *testing.T) {
 	assertSuwaLargeLibrary(t, ctx, suwa)
 
 	suwaSyncWithin(t, ctx, suwa, 5*time.Minute)
-	if n := suwa.OOMCount(); n != 0 {
-		t.Fatalf("suwayomi logged OutOfMemoryError %d times (log: %s)", n, suwa.LogPath)
-	}
+	requireNoSuwaOOM(t, suwa)
 	assertSnapshotSize(t, ctx, srv, suwayomiLargeManga, suwayomiLargeManga*suwayomiLargeChapters)
 }
 
@@ -93,9 +91,7 @@ func assertSuwaLargeLibrary(t *testing.T, ctx context.Context, suwa *harness.Suw
 
 func assertSuwaLibraryShape(t *testing.T, ctx context.Context, suwa *harness.Suwayomi, mangas, chaptersPerManga int) {
 	t.Helper()
-	if n := suwa.OOMCount(); n != 0 {
-		t.Fatalf("suwayomi logged OutOfMemoryError %d times (log: %s)", n, suwa.LogPath)
-	}
+	requireNoSuwaOOM(t, suwa)
 	count, err := suwa.LibraryMangaCount(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -115,5 +111,12 @@ func assertSuwaLibraryShape(t *testing.T, ctx context.Context, suwa *harness.Suw
 		if chapters != chaptersPerManga {
 			t.Fatalf("manga %d has %d chapters, want %d", id, chapters, chaptersPerManga)
 		}
+	}
+}
+
+func requireNoSuwaOOM(t *testing.T, suwa *harness.Suwayomi) {
+	t.Helper()
+	if n := suwa.OOMCount(); n != 0 {
+		t.Fatalf("suwayomi logged OutOfMemoryError %d times (log: %s)", n, suwa.LogPath)
 	}
 }

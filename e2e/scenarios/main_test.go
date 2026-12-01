@@ -46,7 +46,7 @@ func run(m *testing.M) int {
 	}
 	fmt.Println("artifacts:", artifactDir)
 
-	emulatorLogDir := artifactDir
+	emulatorLogs := harness.EmulatorLogs{Dir: artifactDir, CaptureLogcat: true}
 	if os.Getenv(realBackupEnv) != "" {
 		privateDir, err := os.MkdirTemp("", "e2e-emulator-logs-")
 		if err != nil {
@@ -54,8 +54,8 @@ func run(m *testing.M) int {
 			return 1
 		}
 		defer os.RemoveAll(privateDir)
-		emulatorLogDir = privateDir
-		fmt.Println("emulator logs are private to this run:", privateDir)
+		emulatorLogs = harness.EmulatorLogs{Dir: privateDir}
+		fmt.Println("emulator output is private to this run and no logcat is captured:", privateDir)
 	}
 
 	ctx := context.Background()
@@ -67,11 +67,11 @@ func run(m *testing.M) int {
 	chA := make(chan bootResult, 1)
 	chB := make(chan bootResult, 1)
 	go func() {
-		e, err := harness.StartEmulator(ctx, "syncE2E-a", 5554, emulatorLogDir, false)
+		e, err := harness.StartEmulator(ctx, "syncE2E-a", 5554, emulatorLogs, false)
 		chA <- bootResult{e, err}
 	}()
 	go func() {
-		e, err := harness.StartEmulator(ctx, "syncE2E-b", 5556, emulatorLogDir, false)
+		e, err := harness.StartEmulator(ctx, "syncE2E-b", 5556, emulatorLogs, false)
 		chB <- bootResult{e, err}
 	}()
 	ra, rb := <-chA, <-chB

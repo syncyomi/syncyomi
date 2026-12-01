@@ -112,10 +112,7 @@ func assertSnapshotSize(t *testing.T, ctx context.Context, srv *harness.SyncServ
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
-	total := 0
-	for _, m := range snap.BackupManga {
-		total += len(m.Chapters)
-	}
+	total := harness.TotalChapters(snap)
 	if len(snap.BackupManga) != mangas || total != chapters {
 		t.Fatalf("snapshot has %d manga and %d chapters, want %d and %d", len(snap.BackupManga), total, mangas, chapters)
 	}
