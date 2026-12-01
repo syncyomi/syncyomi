@@ -125,14 +125,6 @@ func readBackup(t *testing.T, path string) *pb.Backup {
 	return b
 }
 
-func totalChapters(b *pb.Backup) int {
-	total := 0
-	for _, m := range b.BackupManga {
-		total += len(m.Chapters)
-	}
-	return total
-}
-
 func stageStrippedBackup(t *testing.T, b *pb.Backup) string {
 	t.Helper()
 	stripped, err := harness.StripBackupForRestore(b)
