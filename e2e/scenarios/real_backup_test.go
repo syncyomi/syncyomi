@@ -94,7 +94,7 @@ func TestS35_RealBackupFullSyncInParts(t *testing.T) {
 	pulled := partMergesOf(t, srv, deviceB)
 	logSync(t, "device B first sync", wall, pulled)
 	assertPartsMatchSuggestion(t, pulled, "device B", suggested)
-	awaitDeviceLibrary(t, ctx, emuB, uploaded.Mangas, uploaded.Chapters)
+	awaitLibraryCounts(t, ctx, emuB, uploaded.Mangas, uploaded.Chapters)
 	t.Logf("device B holds %+v", readDeviceCounts(t, ctx, emuB))
 
 	t.Run("suwayomi", func(t *testing.T) { syncRealLibraryToSuwayomi(t, ctx, srv, snap, suggested) })
@@ -200,7 +200,7 @@ func awaitRestoreComplete(t *testing.T, ctx context.Context, e *harness.Emulator
 	return harness.LibraryCounts{}
 }
 
-func awaitDeviceLibrary(t *testing.T, ctx context.Context, e *harness.Emulator, mangas, chapters int) {
+func awaitLibraryCounts(t *testing.T, ctx context.Context, e *harness.Emulator, mangas, chapters int) {
 	t.Helper()
 	pollAppDB(t, ctx, e, realDeviceCatchUpWait, "the library to reach the expected counts", func(db *sql.DB) bool {
 		counts, err := harness.ReadLibraryCounts(db)
