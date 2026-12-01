@@ -26,9 +26,7 @@ func CollectOnFailure(t *testing.T, artifactDir string, server *SyncServer, emul
 			if out, err := e.Adb(ctx, "logcat", "-d"); err == nil {
 				_ = os.WriteFile(filepath.Join(dir, "logcat-"+e.AVD+".txt"), []byte(out), 0o644)
 			}
-			if xml, err := e.ReadSyncPrefs(ctx); err == nil {
-				_ = os.WriteFile(filepath.Join(dir, "prefs-"+e.AVD+".xml"), []byte(xml), 0o644)
-			}
+			savePrefs(ctx, dir, e)
 			_ = os.WriteFile(filepath.Join(dir, "network-"+e.AVD+".txt"), []byte(e.networkReport(ctx)), 0o644)
 		}
 		if data, err := os.ReadFile(filepath.Join(os.TempDir(), fmt.Sprintf("adb.%d.log", os.Getuid()))); err == nil {
@@ -51,6 +49,29 @@ func CollectOnFailure(t *testing.T, artifactDir string, server *SyncServer, emul
 		}
 		t.Logf("failure artifacts collected in %s", dir)
 	})
+}
+
+func CollectPrefsOnFailure(t *testing.T, artifactDir string, emulators ...*Emulator) {
+	t.Helper()
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		dir := filepath.Join(artifactDir, SanitizeName(t.Name()))
+		_ = os.MkdirAll(dir, 0o755)
+		for _, e := range emulators {
+			savePrefs(ctx, dir, e)
+		}
+		t.Logf("redacted preferences collected in %s", dir)
+	})
+}
+
+func savePrefs(ctx context.Context, dir string, e *Emulator) {
+	if xml, err := e.ReadSyncPrefs(ctx); err == nil {
+		_ = os.WriteFile(filepath.Join(dir, "prefs-"+e.AVD+".xml"), []byte(RedactSyncAPIKey(xml)), 0o644)
+	}
 }
 
 func SanitizeName(name string) string {
