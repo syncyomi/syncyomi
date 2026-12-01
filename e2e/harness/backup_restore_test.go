@@ -64,9 +64,8 @@ func TestStripBackupForRestore_KeepsMangaChaptersHistoryCategoriesAndSources(t *
 	if got, want := len(stripped.BackupManga), 3; got != want {
 		t.Errorf("manga = %d, want %d", got, want)
 	}
-	chapters, history := 0, 0
+	chapters, history := TotalChapters(stripped), 0
 	for _, m := range stripped.BackupManga {
-		chapters += len(m.Chapters)
 		history += len(m.History)
 	}
 	if chapters != 12 || history != 2 {

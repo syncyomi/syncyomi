@@ -39,7 +39,7 @@ func TestS35_RealBackupFullSyncInParts(t *testing.T) {
 	realBackup := readBackup(t, path)
 	inBackup := harness.CountLibrary(realBackup)
 	t.Logf("backup: %d manga (%d in the library), %d chapters (%d in the library), %d history entries, %d categories",
-		len(realBackup.BackupManga), inBackup.Mangas, totalChapters(realBackup), inBackup.Chapters, inBackup.History, len(realBackup.BackupCategories))
+		len(realBackup.BackupManga), inBackup.Mangas, harness.TotalChapters(realBackup), inBackup.Chapters, inBackup.History, len(realBackup.BackupCategories))
 
 	srv := startServer(t, mainPort)
 	staged := stageStrippedBackup(t, realBackup)
@@ -127,7 +127,7 @@ func stageStrippedBackup(t *testing.T, b *pb.Backup) string {
 	t.Helper()
 	stripped, err := harness.StripBackupForRestore(b)
 	if err != nil {
-		t.Fatalf("strip the settings out of the backup: %v", err)
+		t.Fatalf("strip the backup for restore: %v", err)
 	}
 	staged := filepath.Join(t.TempDir(), "library.tachibk")
 	if err := harness.WriteFixture(staged, stripped); err != nil {

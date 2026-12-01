@@ -106,21 +106,13 @@ func TestS21_DeviceLargeLibraryFirstPush(t *testing.T) {
 	}
 }
 
-func totalChapters(b *pb.Backup) int {
-	total := 0
-	for _, m := range b.BackupManga {
-		total += len(m.Chapters)
-	}
-	return total
-}
-
 func assertSnapshotSize(t *testing.T, ctx context.Context, srv *harness.SyncServer, mangas, chapters int) *pb.Backup {
 	t.Helper()
 	snap, err := srv.Snapshot(ctx)
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
-	total := totalChapters(snap)
+	total := harness.TotalChapters(snap)
 	if len(snap.BackupManga) != mangas || total != chapters {
 		t.Fatalf("snapshot has %d manga and %d chapters, want %d and %d", len(snap.BackupManga), total, mangas, chapters)
 	}
