@@ -268,8 +268,8 @@ func assertPartsUsed(t *testing.T, merges []harness.PartMerge, who string, sugge
 	}
 	requirePartsClient(t, merges, fmt.Sprintf("%s, on a library the server suggests %d parts for", who, suggested))
 	n := requireFullCoverage(t, merges)
-	if n < minPartsForLargeLibrary {
-		t.Fatalf("%s used %d parts, want at least %d", who, n, minPartsForLargeLibrary)
+	if n < suggested {
+		t.Fatalf("%s used %d parts, want at least the server's suggestion %d", who, n, suggested)
 	}
 	return n
 }
