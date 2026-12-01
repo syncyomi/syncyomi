@@ -4,12 +4,15 @@ package scenarios
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"os"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/SyncYomi/SyncYomi/e2e/harness"
+	"github.com/SyncYomi/SyncYomi/internal/backup"
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
 )
 
@@ -21,6 +24,7 @@ const (
 	minPartsForLargeLibrary = 2
 	partsRestoreWait        = 10 * time.Minute
 	partsFeature            = "parts"
+	requirePartsEnv         = "E2E_REQUIRE_PARTS"
 )
 
 func partsFixture() *pb.Backup {
@@ -45,12 +49,10 @@ func TestS33_DevicesFullSyncInParts(t *testing.T) {
 	awaitDeviceCounts(t, ctx, emuA, partsManga, partsChapters, partsRestoreWait)
 
 	repoint(t, ctx, emuA, main)
-	syncViaBroadcast(t, ctx, emuA, main)
+	deviceA := syncViaBroadcast(t, ctx, emuA, main)
 
-	firstSync := partMergesSince(t, main, 0)
-	if len(firstSync) == 0 {
-		t.Skip("the TachiyomiSY under test sent its first sync of a 12,000 chapter library without parts; it has no full sync in parts")
-	}
+	firstSync := partMergesOf(t, main, deviceA)
+	requirePartsClient(t, firstSync, "the TachiyomiSY under test, on its first sync of a 12,000 chapter library")
 	if n := requireFullCoverage(t, firstSync); n < minPartsForLargeLibrary {
 		t.Errorf("the first sync used %d parts, want at least %d for %d chapters", n, minPartsForLargeLibrary, partsChapters)
 	}
@@ -58,11 +60,13 @@ func TestS33_DevicesFullSyncInParts(t *testing.T) {
 	awaitDeviceCounts(t, ctx, emuA, partsManga, partsChapters, time.Minute)
 
 	suggested := suggestedPartsFor(t, ctx, main)
-	seen := len(firstSync)
 	resetApp(t, ctx, emuB, main)
-	syncViaBroadcast(t, ctx, emuB, main)
+	deviceB := syncViaBroadcast(t, ctx, emuB, main)
+	if deviceB == deviceA {
+		t.Fatalf("both emulators synced as device %q, so their merges cannot be told apart", deviceA)
+	}
 
-	if n := requireFullCoverage(t, partMergesSince(t, main, seen)); n != suggested {
+	if n := requireFullCoverage(t, partMergesOf(t, main, deviceB)); n != suggested {
 		t.Errorf("the empty device used %d parts, want the server's suggestion %d", n, suggested)
 	}
 	awaitDeviceCounts(t, ctx, emuB, partsManga, partsChapters, partsRestoreWait)
@@ -75,7 +79,7 @@ func TestS33_DevicesFullSyncInParts(t *testing.T) {
 	}
 }
 
-func TestS34_SuwayomiFullSyncInPartsAppliesDeviceRemovals(t *testing.T) {
+func TestS34_SuwayomiFullSyncInParts(t *testing.T) {
 	suwayomiJar(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
@@ -91,11 +95,14 @@ func TestS34_SuwayomiFullSyncInPartsAppliesDeviceRemovals(t *testing.T) {
 	suggested := suggestedPartsFor(t, ctx, srv)
 
 	suwa := startSuwayomi(t, ctx, srv)
+	suwaStart := time.Now()
 	suwaSyncWithin(t, ctx, suwa, 5*time.Minute)
-	suwaParts := partMergesSince(t, srv, 0)
-	if len(suwaParts) == 0 {
-		t.Skip("the Suwayomi under test synced a 12,000 chapter library without parts; it has no full sync in parts")
+	suwaDevice, err := srv.WaitForDeviceSync(ctx, suwaStart, serverSeenWait)
+	if err != nil {
+		t.Fatalf("suwayomi synced but the server saw no device: %v", err)
 	}
+	suwaParts := partMergesOf(t, srv, suwaDevice.DeviceID)
+	requirePartsClient(t, suwaParts, "the Suwayomi under test, on its first sync of a 12,000 chapter library")
 	if n := requireFullCoverage(t, suwaParts); n != suggested {
 		t.Errorf("suwayomi used %d parts, want the server's suggestion %d", n, suggested)
 	}
@@ -105,6 +112,9 @@ func TestS34_SuwayomiFullSyncInPartsAppliesDeviceRemovals(t *testing.T) {
 	resetApp(t, ctx, emuA, srv)
 	syncViaBroadcast(t, ctx, emuA, srv)
 	awaitDeviceCounts(t, ctx, emuA, partsManga, partsChapters, partsRestoreWait)
+
+	watcher := harness.NewSyntheticClient(srv, "e2e-s34-watcher")
+	watcher.Cursor = serverSeq(t, ctx, srv)
 
 	removed := harness.FixtureTitles(partsPrefix, 1)[0]
 	if err := emuA.RunFlow(ctx, harness.FlowPath("remove_from_library.yaml"), artifactDir,
@@ -119,14 +129,7 @@ func TestS34_SuwayomiFullSyncInPartsAppliesDeviceRemovals(t *testing.T) {
 	awaitCategoryGone(t, ctx, emuA, partsPrefix)
 	syncViaBroadcast(t, ctx, emuA, srv)
 
-	assertSnapshotRemoved(t, ctx, srv, removed)
-	snap, err := srv.Snapshot(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if names := categoryNames(snap.BackupCategories); slices.Contains(names, partsPrefix) {
-		t.Errorf("server still has category %q after the device deleted it: %v", partsPrefix, names)
-	}
+	assertDeviceRemovalsInDelta(t, peerDelta(t, ctx, watcher), removed)
 
 	suwaSync(t, ctx, suwa)
 	wantTitles := slices.DeleteFunc(harness.FixtureTitles(partsPrefix, partsManga), func(title string) bool { return title == removed })
@@ -138,6 +141,18 @@ func TestS34_SuwayomiFullSyncInPartsAppliesDeviceRemovals(t *testing.T) {
 	if slices.Contains(categories, partsPrefix) {
 		t.Errorf("suwayomi still has category %q after the device deleted it: %v", partsPrefix, categories)
 	}
+}
+
+func assertDeviceRemovalsInDelta(t *testing.T, delta *pb.Backup, removedTitle string) {
+	t.Helper()
+	requireDeletion(t, delta, "category", fmt.Sprintf("uid:%d", harness.FixtureCategoryUID(partsPrefix)))
+	if m := mangaByTitle(delta, removedTitle); m != nil {
+		if backup.IsFavorite(m) {
+			t.Errorf("the delta carries %q still in the library, want it removed", removedTitle)
+		}
+		return
+	}
+	requireDeletion(t, delta, "manga", backup.MangaKey(harness.FixtureSource, "/e2e/"+partsPrefix+"/01"))
 }
 
 func requirePartsFeature(t *testing.T, ctx context.Context, srv *harness.SyncServer) {
@@ -163,16 +178,24 @@ func suggestedPartsFor(t *testing.T, ctx context.Context, srv *harness.SyncServe
 	return caps.SuggestedParts
 }
 
-func partMergesSince(t *testing.T, srv *harness.SyncServer, seen int) []harness.PartMerge {
+func partMergesOf(t *testing.T, srv *harness.SyncServer, device string) []harness.PartMerge {
 	t.Helper()
 	merges, err := srv.PartMerges()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seen > len(merges) {
-		t.Fatalf("the server log holds %d part merges, fewer than the %d already seen", len(merges), seen)
+	return harness.PartMergesOf(merges, device)
+}
+
+func requirePartsClient(t *testing.T, merges []harness.PartMerge, who string) {
+	t.Helper()
+	if len(merges) > 0 {
+		return
 	}
-	return merges[seen:]
+	if os.Getenv(requirePartsEnv) == "1" {
+		t.Fatalf("%s sent no part merge, and %s=1 says its build has full sync in parts", who, requirePartsEnv)
+	}
+	t.Skipf("%s sent no part merge: its build has no full sync in parts (set %s=1 to fail instead)", who, requirePartsEnv)
 }
 
 func requireFullCoverage(t *testing.T, merges []harness.PartMerge) int {
@@ -187,12 +210,7 @@ func requireFullCoverage(t *testing.T, merges []harness.PartMerge) int {
 func awaitDeviceCounts(t *testing.T, ctx context.Context, e *harness.Emulator, mangas, chapters int, timeout time.Duration) {
 	t.Helper()
 	what := fmt.Sprintf("%d manga and %d chapters", mangas, chapters)
-	pollLiveDB(t, ctx, e, timeout, what, func(dbPath string) bool {
-		db, err := harness.OpenAppDB(dbPath)
-		if err != nil {
-			return false
-		}
-		defer db.Close()
+	pollAppDB(t, ctx, e, timeout, what, func(db *sql.DB) bool {
 		gotMangas, gotChapters, _, err := harness.TableCounts(db)
 		return err == nil && gotMangas == mangas && gotChapters == chapters
 	})
