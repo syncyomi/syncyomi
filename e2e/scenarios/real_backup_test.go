@@ -258,30 +258,6 @@ func describeMerges(merges []harness.PartMerge) string {
 	return fmt.Sprintf("%d part merges, slowest merge %s", len(merges), slowest)
 }
 
-func assertPartsUsed(t *testing.T, merges []harness.PartMerge, who string, suggested int) int {
-	t.Helper()
-	if suggested < minPartsForLargeLibrary {
-		if len(merges) == 0 {
-			return 0
-		}
-		return requireFullCoverage(t, merges)
-	}
-	requirePartsClient(t, merges, fmt.Sprintf("%s, on a library the server suggests %d parts for", who, suggested))
-	n := requireFullCoverage(t, merges)
-	if n < suggested {
-		t.Fatalf("%s used %d parts, want at least the server's suggestion %d", who, n, suggested)
-	}
-	return n
-}
-
-func assertPartsMatchSuggestion(t *testing.T, merges []harness.PartMerge, who string, suggested int) {
-	t.Helper()
-	n := assertPartsUsed(t, merges, who, suggested)
-	if suggested >= minPartsForLargeLibrary && n != suggested {
-		t.Errorf("%s used %d parts, want the server's suggestion %d", who, n, suggested)
-	}
-}
-
 func deviceMerges(t *testing.T, srv *harness.SyncServer, device string) []harness.Merge {
 	t.Helper()
 	merges, err := srv.Merges()
