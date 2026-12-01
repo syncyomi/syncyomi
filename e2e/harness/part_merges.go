@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 )
 
@@ -99,4 +100,8 @@ func PartCoverage(merges []PartMerge) (int, error) {
 		}
 	}
 	return count, nil
+}
+
+func PartMergesOf(merges []PartMerge, device string) []PartMerge {
+	return slices.DeleteFunc(slices.Clone(merges), func(m PartMerge) bool { return m.Device != device })
 }

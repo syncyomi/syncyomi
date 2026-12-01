@@ -97,3 +97,18 @@ func TestSyncServerPartMerges_ReadsTheServerLog(t *testing.T) {
 		t.Errorf("got %v, %v, want %v", got, err, want)
 	}
 }
+
+func TestPartMergesOf_KeepsOnlyTheNamedDevicesMerges(t *testing.T) {
+	merges := []PartMerge{
+		{Device: "a", Index: 0, Count: 2},
+		{Device: "b", Index: 0, Count: 3},
+		{Device: "a", Index: 1, Count: 2},
+	}
+
+	got := PartMergesOf(merges, "a")
+
+	want := []PartMerge{{Device: "a", Index: 0, Count: 2}, {Device: "a", Index: 1, Count: 2}}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
