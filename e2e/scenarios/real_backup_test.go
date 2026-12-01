@@ -276,9 +276,7 @@ func assertOneDeltaMergeSince(t *testing.T, srv *harness.SyncServer, device stri
 
 func assertSuwaChapterCountsMatch(t *testing.T, ctx context.Context, suwa *harness.Suwayomi, snap *pb.Backup) {
 	t.Helper()
-	if n := suwa.OOMCount(); n != 0 {
-		t.Fatalf("suwayomi logged OutOfMemoryError %d times (log: %s)", n, suwa.LogPath)
-	}
+	requireNoSuwaOOM(t, suwa)
 	library, err := suwa.Library(ctx)
 	if err != nil {
 		t.Fatal(err)
