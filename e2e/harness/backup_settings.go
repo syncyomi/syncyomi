@@ -7,7 +7,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func StripBackupSettings(b *pb.Backup) (*pb.Backup, error) {
+func StripBackupForRestore(b *pb.Backup) (*pb.Backup, error) {
 	kept := &pb.Backup{
 		BackupManga:      b.BackupManga,
 		BackupCategories: b.BackupCategories,

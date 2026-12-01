@@ -135,7 +135,7 @@ func totalChapters(b *pb.Backup) int {
 
 func stageStrippedBackup(t *testing.T, b *pb.Backup) string {
 	t.Helper()
-	stripped, err := harness.StripBackupSettings(b)
+	stripped, err := harness.StripBackupForRestore(b)
 	if err != nil {
 		t.Fatalf("strip the settings out of the backup: %v", err)
 	}

@@ -23,10 +23,10 @@ func backupWithSettings() *pb.Backup {
 	return b
 }
 
-func TestStripBackupSettings_DropsEverySettingsSection(t *testing.T) {
+func TestStripBackupForRestore_DropsEverySettingsSection(t *testing.T) {
 	b := backupWithSettings()
 
-	stripped := mustStripBackupSettings(t, b)
+	stripped := mustStripBackupForRestore(t, b)
 
 	encoded, err := backup.Encode(stripped)
 	if err != nil {
@@ -56,10 +56,10 @@ func TestStripBackupSettings_DropsEverySettingsSection(t *testing.T) {
 	}
 }
 
-func TestStripBackupSettings_KeepsMangaChaptersHistoryCategoriesAndSources(t *testing.T) {
+func TestStripBackupForRestore_KeepsMangaChaptersHistoryCategoriesAndSources(t *testing.T) {
 	b := backupWithSettings()
 
-	stripped := mustStripBackupSettings(t, b)
+	stripped := mustStripBackupForRestore(t, b)
 
 	if got, want := len(stripped.BackupManga), 3; got != want {
 		t.Errorf("manga = %d, want %d", got, want)
@@ -80,19 +80,19 @@ func TestStripBackupSettings_KeepsMangaChaptersHistoryCategoriesAndSources(t *te
 	}
 }
 
-func TestStripBackupSettings_LeavesTheInputUntouched(t *testing.T) {
+func TestStripBackupForRestore_LeavesTheInputUntouched(t *testing.T) {
 	b := backupWithSettings()
 
-	mustStripBackupSettings(t, b)
+	mustStripBackupForRestore(t, b)
 
 	if len(b.BackupPreferences) != 2 || len(b.BackupSourcePreferences) != 1 || len(b.ProtoReflect().GetUnknown()) == 0 {
 		t.Error("the input backup lost its settings sections")
 	}
 }
 
-func mustStripBackupSettings(t *testing.T, b *pb.Backup) *pb.Backup {
+func mustStripBackupForRestore(t *testing.T, b *pb.Backup) *pb.Backup {
 	t.Helper()
-	stripped, err := StripBackupSettings(b)
+	stripped, err := StripBackupForRestore(b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func withUnknownField(m proto.Message) {
 	m.ProtoReflect().SetUnknown(protowire.AppendVarint(protowire.AppendTag(nil, unmodelledRootField, protowire.VarintType), 9))
 }
 
-func TestStripBackupSettings_DropsUnmodelledFieldsAtEveryDepth(t *testing.T) {
+func TestStripBackupForRestore_DropsUnmodelledFieldsAtEveryDepth(t *testing.T) {
 	b := backupWithSettings()
 	manga := b.BackupManga[0]
 	manga.FlatMetadata = &pb.BackupFlatMetadata{}
@@ -112,7 +112,7 @@ func TestStripBackupSettings_DropsUnmodelledFieldsAtEveryDepth(t *testing.T) {
 		withUnknownField(m)
 	}
 
-	stripped := mustStripBackupSettings(t, b)
+	stripped := mustStripBackupForRestore(t, b)
 
 	kept := stripped.BackupManga[0]
 	tests := []struct {
@@ -136,10 +136,10 @@ func TestStripBackupSettings_DropsUnmodelledFieldsAtEveryDepth(t *testing.T) {
 	}
 }
 
-func TestStripBackupSettings_SharesNothingWithTheInput(t *testing.T) {
+func TestStripBackupForRestore_SharesNothingWithTheInput(t *testing.T) {
 	b := backupWithSettings()
 
-	stripped := mustStripBackupSettings(t, b)
+	stripped := mustStripBackupForRestore(t, b)
 	stripped.BackupManga[0].Title = "changed"
 	stripped.BackupManga[0].Chapters[0].Name = "changed"
 
