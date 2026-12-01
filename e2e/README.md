@@ -42,7 +42,8 @@ Env vars:
 |---|---|---|
 | `E2E_TACHIYOMI_APK` | `~/projects/TachiyomiSY/app/build/outputs/apk/debug/app-x86_64-debug.apk` | APK under test |
 | `E2E_SUWAYOMI_JAR` | unset | Suwayomi shadowJar (Suwayomi scenarios skip without it) |
-| `E2E_REQUIRE_PARTS` | unset | `1` fails S33–S34 instead of skipping them when the client sends no parts |
+| `E2E_REQUIRE_PARTS` | unset | `1` fails S33–S35 instead of skipping them when the client sends no parts; S35 also fails when the server suggests fewer than two parts for the uploaded library |
+| `E2E_REAL_BACKUP` | unset | Path of a private `.tachibk`; S35 syncs it and skips without it |
 | `E2E_KEEP` | unset | `1` leaves emulators running after the suite for debugging |
 
 ## How it works
@@ -50,8 +51,9 @@ Env vars:
 - `harness/` — Go orchestration: boots the server (fresh data dir, HTTP
   onboarding, generated API key), two AVDs (`syncE2E-a/b`, headless), installs
   the APK, seeds sync settings by writing the app's SharedPreferences via
-  `adb run-as` (host is `http://10.0.2.2:<port>`, the emulator's alias for this
-  machine), and asserts on three oracles: the decoded `/api/sync/v2/snapshot`
+  `adb run-as` (host is `http://10.0.2.2:<port>`, the emulator's alias for the host's
+  loopback; the SyncYomi server and Suwayomi listen on `127.0.0.1` only, so nothing else on
+  the network can reach them), and asserts on three oracles: the decoded `/api/sync/v2/snapshot`
   protobuf, the pulled `tachiyomi.db`, and Suwayomi's GraphQL API.
 - Library seeding goes **through the sync protocol**: a `SyntheticClient` in the
   harness pushes a generated fixture backup to the server via `/api/sync/v2/merge`,
@@ -146,6 +148,7 @@ Env vars:
 | S32 second granularity | The client applies a history tombstone on whole seconds, so a read 900 ms inside the tombstone's second goes; a deletion older than a newer read is declined by the server, so no device is ever told and the read survives on the server and on both devices |
 | S33 devices, full sync in parts | A device holding 12,000 chapters pushes its first sync to an empty server as at least two `X-Sync-Part` merges covering every index, so the server holds the whole library; a second, empty device pulls it in the part count the server suggests |
 | S34 Suwayomi, full sync in parts | Suwayomi pulls the same library in the suggested part count and converges to it; then a manga removed from the library and a category deleted on the device reach the server's delta (its `deletions` list carries the category) and Suwayomi |
+| S35 real backup (opt-in) | A real user backup restored on a device syncs to a fresh server in parts, a second empty device and Suwayomi receive the same library, and a sync with no changes is a delta |
 
 v1 suite (`scenarios/v1/`, server only):
 
@@ -202,6 +205,82 @@ gh workflow run e2e.yml --ref <syncyomi branch> \
   -f suwayomi_repo=syncyomi/Suwayomi-Server -f suwayomi_ref=feat/syncyomi-full-sync-parts \
   -f require_parts=true
 ```
+
+### A real backup (S35)
+
+S35 syncs your own backup, to show that a real library gets through a full sync in parts on
+every client. It skips unless `E2E_REAL_BACKUP` names a `.tachibk` file, so it costs nothing in
+CI, which never sets it; it sits in the `categories` shard only because `shards.sh` wants every
+scenario in one.
+
+A backup carries the app's settings, including the sync host and API key, and restoring one
+overwrites the settings the harness seeded. So the scenario restores a stripped copy: only the
+manga with their chapters and history, the categories and the sources survive. App preferences,
+source preferences, extension stores, saved searches, deletions and every field the harness
+does not model are dropped, at any depth. Device A starts with sync off and no host, and the
+sync settings for the test server are written only after the restore has completed.
+
+Two guards back that up. Every device sync in every scenario first reads the device's
+preferences and refuses to run unless `sync_client_host` is exactly the address of the server the
+sync is meant for (`http://10.0.2.2:<port>`) and `sync_service` is SyncYomi. And the failure
+artifacts keep the device preferences with `sync_client_api_key` redacted.
+
+What S35 leaves on disk, exactly:
+
+- Everything it creates on the host lives in the test's temp directory or in a private temp
+  directory: the stripped backup, the server's data and log, Suwayomi's data and log, the device
+  database copies and Maestro's output (including the logcat it captures). With
+  `E2E_REAL_BACKUP` set the harness also writes the emulators' whole-run logcat and logs there
+  instead of `e2e/artifacts`. Nothing of the real library goes to `e2e/artifacts`.
+- On a failure S35 saves only the redacted preferences under `e2e/artifacts`, read before the
+  app is cleared: no logcat, no server snapshot, no database.
+- The staged copy is deleted from the emulator right after the restore and again on exit, and
+  the app is cleared on both emulators on exit, so the restored library does not stay on them.
+
+That cleanup runs on pass, on fail, on `t.Fatal` and on a panic. It does not run on Ctrl-C or
+when the `go test` timeout kills the process. After one of those, clean up by hand:
+
+- remove the leftover directories in your temp directory: the test's own (named after
+  `TestS35_RealBackupFullSyncInParts`) and `e2e-emulator-logs-*`;
+- run `adb -s emulator-5554 shell pm clear eu.kanade.tachiyomi.sy.debug` and the same for
+  `emulator-5556`;
+- delete `/data/local/tmp/library.tachibk` on both emulators.
+
+Maestro may also keep its own state outside the debug output (for example under `~/.maestro`);
+check it if that matters to you.
+
+Never commit a backup, and the scenario logs counts only, never a title or a URL.
+
+```sh
+E2E_REAL_BACKUP=/path/file.tachibk E2E_REQUIRE_PARTS=1 e2e/scripts/run-e2e.sh -run TestS35_
+```
+
+Add `E2E_SUWAYOMI_JAR` to include Suwayomi. The scenario has a 55 minute budget; the script's
+`go test` timeout is 60 minutes, and a later `-timeout` argument overrides it.
+
+1. Device A restores the stripped copy through the in-app restore, as S28 does. The scenario
+   waits for the app's "Restore completed" notification and for the device's library counts to
+   stop changing. A restore keeps what a restore keeps, so it logs the device's library manga,
+   library chapters and history entries beside the backup's.
+2. Device A syncs to a fresh server. The scenario logs the wall time, the part merges the server
+   logged for that device and the slowest single merge (the `total` of its `merged` line, which
+   leaves out the network; `n/a` when the server does not log it). Once the library is on the
+   server, its part suggestion (`fullSync.parts` of the capabilities) says whether parts are
+   expected. When it suggests two or more, device A must have used at least that many and
+   `E2E_REQUIRE_PARTS=1` makes a client that sent none fail instead of skipping; with the
+   variable set, a suggestion below two fails the run.
+3. The server snapshot must hold the library manga and chapters device A holds.
+4. Device B, empty, syncs with the same key and must reach the same counts, using the part
+   count the server suggests.
+5. Suwayomi syncs with the same key, using the suggested part count, and must hold the same
+   manga count and the same per-manga chapter counts as the snapshot. Without
+   `E2E_SUWAYOMI_JAR` that part skips.
+6. A second sync on device A with no changes must add exactly one `merged` line for that
+   device, with `full=false`.
+
+Every timing is logged with `t.Logf`, so `-v` output reads as a report. What cannot be known
+without a run: how long the restore of a large backup takes on the emulator, and whether the
+sync fits the 20 minute wait for each sync.
 
 Device-originated *drag* reorder is a known gap: the drag handle has no
 accessibility label, so Maestro can't grip it; S11 covers reorder propagation
