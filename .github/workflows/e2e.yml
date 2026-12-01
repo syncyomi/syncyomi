@@ -15,6 +15,9 @@ on:
         description: "Suwayomi-Server ref to build (blank = repo variable)"
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: e2e-${{ github.ref }}
   cancel-in-progress: true
@@ -23,6 +26,7 @@ jobs:
   changes:
     runs-on: ubuntu-26.04
     permissions:
+      contents: read
       pull-requests: read
     outputs:
       sync: ${{ steps.filter.outputs.sync || 'true' }}
@@ -33,6 +37,8 @@ jobs:
       suwayomi_sha: ${{ steps.refs.outputs.suwayomi_sha }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: dorny/paths-filter@v4
         id: filter
@@ -52,6 +58,14 @@ jobs:
 
       - id: refs
         run: |
+          shopt -s nocasematch
+          allowed_input_repo='^(syncyomi/[A-Za-z0-9._-]+|Suwayomi/Suwayomi-Server|jobobby04/TachiyomiSY)$'
+          for input in "$TACHIYOMI_REPO_INPUT" "$SUWAYOMI_REPO_INPUT"; do
+            if [ -n "$input" ] && ! [[ "$input" =~ $allowed_input_repo ]]; then
+              echo "::error::repository input '$input' is not syncyomi/*, Suwayomi/Suwayomi-Server or jobobby04/TachiyomiSY"
+              exit 1
+            fi
+          done
           resolve() { git ls-remote "https://github.com/$1.git" "refs/heads/$2" "refs/tags/$2" | head -1 | cut -f1; }
           sha=$(resolve "$TACHIYOMI_REPO" "$TACHIYOMI_REF")
           echo "tachiyomi_repo=$TACHIYOMI_REPO" >> "$GITHUB_OUTPUT"
@@ -60,6 +74,8 @@ jobs:
           echo "suwayomi_repo=$SUWAYOMI_REPO" >> "$GITHUB_OUTPUT"
           echo "suwayomi_sha=${sha:-$SUWAYOMI_REF}" >> "$GITHUB_OUTPUT"
         env:
+          TACHIYOMI_REPO_INPUT: ${{ inputs.tachiyomi_repo }}
+          SUWAYOMI_REPO_INPUT: ${{ inputs.suwayomi_repo }}
           TACHIYOMI_REPO: ${{ inputs.tachiyomi_repo || vars.E2E_TACHIYOMI_REPO || 'syncyomi/TachiyomiSY' }}
           TACHIYOMI_REF: ${{ inputs.tachiyomi_ref || vars.E2E_TACHIYOMI_REF || 'feat/syncyomi-v2' }}
           SUWAYOMI_REPO: ${{ inputs.suwayomi_repo || vars.E2E_SUWAYOMI_REPO || 'syncyomi/Suwayomi-Server' }}
@@ -81,12 +97,14 @@ jobs:
         with:
           repository: ${{ needs.changes.outputs.tachiyomi_repo }}
           ref: ${{ needs.changes.outputs.tachiyomi_sha }}
+          persist-credentials: false
 
       - uses: actions/checkout@v7
         if: steps.apk.outputs.cache-hit != 'true'
         with:
           path: .syncyomi
           sparse-checkout: e2e/gradle
+          persist-credentials: false
 
       - uses: actions/setup-java@v6
         if: steps.apk.outputs.cache-hit != 'true'
@@ -144,6 +162,7 @@ jobs:
         with:
           repository: ${{ needs.changes.outputs.suwayomi_repo }}
           ref: ${{ needs.changes.outputs.suwayomi_sha }}
+          persist-credentials: false
 
       - uses: actions/setup-java@v6
         if: steps.jar.outputs.cache-hit != 'true'
@@ -200,6 +219,8 @@ jobs:
       matrix: ${{ fromJSON(needs.changes.outputs.shards) }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Enable KVM
         run: |
