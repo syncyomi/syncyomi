@@ -147,3 +147,24 @@ func TestStripBackupForRestore_SharesNothingWithTheInput(t *testing.T) {
 		t.Error("changing the stripped copy changed the input")
 	}
 }
+
+func TestStripBackupForRestore_DropsCoverUrlsFromEveryManga(t *testing.T) {
+	b := backupWithSettings()
+	for _, m := range b.BackupManga {
+		m.ThumbnailUrl = proto.String("https://covers.example/" + m.Title)
+		m.CustomThumbnailUrl = proto.String("https://custom.example/" + m.Title)
+	}
+
+	stripped := mustStripBackupForRestore(t, b)
+
+	for _, m := range stripped.BackupManga {
+		if m.ThumbnailUrl != nil || m.CustomThumbnailUrl != nil {
+			t.Errorf("%q kept a cover url: thumbnail %q, custom thumbnail %q", m.Title, m.GetThumbnailUrl(), m.GetCustomThumbnailUrl())
+		}
+	}
+	for _, m := range b.BackupManga {
+		if m.ThumbnailUrl == nil || m.CustomThumbnailUrl == nil {
+			t.Errorf("the input manga %q lost a cover url", m.Title)
+		}
+	}
+}
