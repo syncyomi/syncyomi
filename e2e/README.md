@@ -144,7 +144,7 @@ Env vars:
 | S31 history tombstone (UI) | Clearing history on-device queues a `history` tombstone stamped with the removal's own second, reaches the server, and the peer loses the entry — with no resurrection, no unmarking of read chapters and the queue cleared on the acknowledgement |
 | S32 second granularity | The client applies a history tombstone on whole seconds, so a read 900 ms inside the tombstone's second goes; a deletion older than a newer read is declined by the server, so no device is ever told and the read survives on the server and on both devices |
 | S33 devices, full sync in parts | A device holding 12,000 chapters pushes its first sync to an empty server as at least two `X-Sync-Part` merges covering every index once, so the server holds the whole library; a second, empty device pulls it in the part count the server suggests |
-| S34 Suwayomi, full sync in parts | Suwayomi pulls the same library in the suggested part count and converges to it; then a manga removed from the library and a category deleted on the device reach Suwayomi through the delta's `deletions` list |
+| S34 Suwayomi, full sync in parts | Suwayomi pulls the same library in the suggested part count and converges to it; then a manga removed from the library and a category deleted on the device reach the server's delta (its `deletions` list carries the category) and Suwayomi |
 
 v1 suite (`scenarios/v1/`, server only):
 
@@ -163,8 +163,10 @@ v1 suite (`scenarios/v1/`, server only):
 
 The server logs one `merged` line per merge, with `part` and `parts` fields when the request
 carried `X-Sync-Part`. The harness reads those lines from the server's log
-(`SyncServer.PartMerges`) and `PartCoverage` checks that a sync used one count and merged every
-index exactly once; `SyncServer.Capabilities` reads the features and the suggested part count.
+(`SyncServer.PartMerges`), keeps the ones of the device that synced (`PartMergesOf`, the device id
+comes back from the sync) and `PartCoverage` checks that they used one count and merged every
+index at least once, since a part may be retried; `SyncServer.Capabilities` reads the features and
+the suggested part count.
 
 The library is `E2E Parts`: 400 manga with 30 chapters, 12,000 in all. A client sends more than
 one part only when the server suggests it or its own library holds more than 10,000 chapters to
@@ -172,17 +174,28 @@ sync, so the fixture stays just above that line. S33 builds it on a device the w
 (staging server, device restore, repoint to the main server). S34 seeds the main server with the
 synthetic client and has Suwayomi pull it first.
 
-Both scenarios skip, not fail, when the client under test did not send its full sync in parts:
-no part merge in the server log after a sync that must have used them. The same check covers
-Suwayomi's `deletions` handling, which arrived with the parts client. So the suite stays green on
-the default repository variables, and a client that sends parts but gets one wrong fails.
+When a client sent no part merge, a scenario skips with a message, so the suite stays green on
+the default repository variables. With `E2E_REQUIRE_PARTS=1` it fails instead: the dispatch
+input `require_parts`, or the repository variable `E2E_REQUIRE_PARTS` (`true` or `1`), sets it
+in CI, so a dispatch aimed at the fork branches cannot pass by skipping. A client that sends
+parts but gets one wrong fails either way. The skip cannot be decided before S33's staging
+restore, because only a sync shows whether the client sends parts.
+
+What S34 proves about `deletions`: the server's delta from the cursor before the device's removals
+carries the category tombstone (`uid:<uid>`), and the removed manga arrives un-favourited, which
+is how the client reports a library removal, so no manga tombstone is expected. A category
+tombstone is also visible through the complete category list, so Suwayomi losing the category
+does not isolate its handling of `deletions`. Nothing a Maestro flow can drive is visible only
+through that list (a manga tombstone, or a setting tombstone such as a saved search), so S34
+shows Suwayomi converging on the device's removals, not that it read the list.
 
 To run the suite against the clients that carry the feature:
 
 ```sh
 gh workflow run e2e.yml --ref <syncyomi branch> \
   -f tachiyomi_repo=syncyomi/TachiyomiSY -f tachiyomi_ref=feat/syncyomi-full-sync-parts \
-  -f suwayomi_repo=syncyomi/Suwayomi-Server -f suwayomi_ref=feat/syncyomi-full-sync-parts
+  -f suwayomi_repo=syncyomi/Suwayomi-Server -f suwayomi_ref=feat/syncyomi-full-sync-parts \
+  -f require_parts=true
 ```
 
 Device-originated *drag* reorder is a known gap: the drag handle has no
@@ -203,9 +216,12 @@ check can be required by the branch ruleset.
 
 The APK and shadowJar are cached by the upstream commit they were built from
 (`build-apk`/`build-suwayomi` resolve their ref with `git ls-remote` and only
-run Gradle on a cache miss). The `tachiyomi_repo`, `tachiyomi_ref`, `suwayomi_repo` and `suwayomi_ref` dispatch inputs
-take precedence over `E2E_TACHIYOMI_REPO`, `E2E_TACHIYOMI_REF`, `E2E_SUWAYOMI_REPO` and
-`E2E_SUWAYOMI_REF`, and a blank input falls through to the variable. PRs from forks get no
+run Gradle on a cache miss). The `tachiyomi_repo`, `tachiyomi_ref`, `suwayomi_repo` and
+`suwayomi_ref` dispatch inputs take precedence over `E2E_TACHIYOMI_REPO`, `E2E_TACHIYOMI_REF`,
+`E2E_SUWAYOMI_REPO` and `E2E_SUWAYOMI_REF`, and a blank input falls through to the variable. A
+repository given as an input must be `syncyomi/*`, `Suwayomi/Suwayomi-Server` or
+`jobobby04/TachiyomiSY`, since CI builds and runs it; a variable is not restricted. The
+workflow's token is `contents: read`, and no checkout keeps it. PRs from forks get no
 repository variables, so the fallbacks in `e2e.yml` must match them. The
 scenarios run in three parallel shards defined in `e2e/scripts/shards.sh` —
 `devices` (13 scenarios, by far the heaviest: S31 alone measures ~187 s, S13
