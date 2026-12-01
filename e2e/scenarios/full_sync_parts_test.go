@@ -168,16 +168,22 @@ func requirePartsFeature(t *testing.T, ctx context.Context, srv *harness.SyncSer
 	}
 }
 
-func suggestedPartsFor(t *testing.T, ctx context.Context, srv *harness.SyncServer) int {
+func suggestedParts(t *testing.T, ctx context.Context, srv *harness.SyncServer) int {
 	t.Helper()
 	caps, err := srv.Capabilities(ctx)
 	if err != nil {
 		t.Fatalf("capabilities: %v", err)
 	}
-	if caps.SuggestedParts < minPartsForLargeLibrary {
-		t.Fatalf("the server suggests %d parts for %d chapters, want at least %d", caps.SuggestedParts, partsChapters, minPartsForLargeLibrary)
-	}
 	return caps.SuggestedParts
+}
+
+func suggestedPartsFor(t *testing.T, ctx context.Context, srv *harness.SyncServer) int {
+	t.Helper()
+	suggested := suggestedParts(t, ctx, srv)
+	if suggested < minPartsForLargeLibrary {
+		t.Fatalf("the server suggests %d parts for %d chapters, want at least %d", suggested, partsChapters, minPartsForLargeLibrary)
+	}
+	return suggested
 }
 
 func suwaSyncMerges(t *testing.T, ctx context.Context, srv *harness.SyncServer, suwa *harness.Suwayomi, timeout time.Duration) []harness.PartMerge {
