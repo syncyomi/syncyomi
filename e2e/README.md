@@ -42,6 +42,7 @@ Env vars:
 |---|---|---|
 | `E2E_TACHIYOMI_APK` | `~/projects/TachiyomiSY/app/build/outputs/apk/debug/app-x86_64-debug.apk` | APK under test |
 | `E2E_SUWAYOMI_JAR` | unset | Suwayomi shadowJar (Suwayomi scenarios skip without it) |
+| `E2E_REQUIRE_PARTS` | unset | `1` fails S33–S34 instead of skipping them when the client sends no parts |
 | `E2E_KEEP` | unset | `1` leaves emulators running after the suite for debugging |
 
 ## How it works
@@ -143,7 +144,7 @@ Env vars:
 | S30 tombstone action time | A deletion's `at` decides whether it applies: older than the row it names it is declined, at the row's own second it applies, and the delta reports that action time |
 | S31 history tombstone (UI) | Clearing history on-device queues a `history` tombstone stamped with the removal's own second, reaches the server, and the peer loses the entry — with no resurrection, no unmarking of read chapters and the queue cleared on the acknowledgement |
 | S32 second granularity | The client applies a history tombstone on whole seconds, so a read 900 ms inside the tombstone's second goes; a deletion older than a newer read is declined by the server, so no device is ever told and the read survives on the server and on both devices |
-| S33 devices, full sync in parts | A device holding 12,000 chapters pushes its first sync to an empty server as at least two `X-Sync-Part` merges covering every index once, so the server holds the whole library; a second, empty device pulls it in the part count the server suggests |
+| S33 devices, full sync in parts | A device holding 12,000 chapters pushes its first sync to an empty server as at least two `X-Sync-Part` merges covering every index, so the server holds the whole library; a second, empty device pulls it in the part count the server suggests |
 | S34 Suwayomi, full sync in parts | Suwayomi pulls the same library in the suggested part count and converges to it; then a manga removed from the library and a category deleted on the device reach the server's delta (its `deletions` list carries the category) and Suwayomi |
 
 v1 suite (`scenarios/v1/`, server only):
@@ -182,12 +183,13 @@ parts but gets one wrong fails either way. The skip cannot be decided before S33
 restore, because only a sync shows whether the client sends parts.
 
 What S34 proves about `deletions`: the server's delta from the cursor before the device's removals
-carries the category tombstone (`uid:<uid>`), and the removed manga arrives un-favourited, which
-is how the client reports a library removal, so no manga tombstone is expected. A category
-tombstone is also visible through the complete category list, so Suwayomi losing the category
-does not isolate its handling of `deletions`. Nothing a Maestro flow can drive is visible only
-through that list (a manga tombstone, or a setting tombstone such as a saved search), so S34
-shows Suwayomi converging on the device's removals, not that it read the list.
+carries the category tombstone (`uid:<uid>`), and the removed manga arrives either un-favourited
+or as a manga tombstone, since the client has both ways to report a library removal and either is
+accepted. A category tombstone is also visible through the complete category list, so Suwayomi
+losing the category does not isolate its handling of `deletions`. Only a manga tombstone (or a
+setting tombstone such as a saved search) is visible through that list alone, and no Maestro flow
+can choose which form the client sends, so S34 shows Suwayomi converging on the device's removals
+and pins the list only when the client sends the manga tombstone.
 
 To run the suite against the clients that carry the feature:
 
