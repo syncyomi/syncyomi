@@ -195,12 +195,16 @@ func partMergesOf(t *testing.T, srv *harness.SyncServer, device string) []harnes
 	return harness.PartMergesOf(merges, device)
 }
 
+func partsRequired() bool {
+	return os.Getenv(requirePartsEnv) == "1"
+}
+
 func requirePartsClient(t *testing.T, merges []harness.PartMerge, who string) {
 	t.Helper()
 	if len(merges) > 0 {
 		return
 	}
-	if os.Getenv(requirePartsEnv) == "1" {
+	if partsRequired() {
 		t.Fatalf("%s sent no part merge, and %s=1 says its build has full sync in parts", who, requirePartsEnv)
 	}
 	t.Skipf("%s sent no part merge: its build has no full sync in parts (set %s=1 to fail instead)", who, requirePartsEnv)
