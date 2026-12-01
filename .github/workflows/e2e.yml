@@ -64,11 +64,15 @@ jobs:
         run: |
           shopt -s nocasematch
           allowed_input_repo='^(syncyomi/[A-Za-z0-9._-]+|Suwayomi/Suwayomi-Server|jobobby04/TachiyomiSY)$'
-          for input in "$TACHIYOMI_REPO_INPUT" "$SUWAYOMI_REPO_INPUT"; do
-            if [ -n "$input" ] && ! [[ "$input" =~ $allowed_input_repo ]]; then
-              echo "::error::repository input '$input' is not syncyomi/*, Suwayomi/Suwayomi-Server or jobobby04/TachiyomiSY"
-              exit 1
+          single_line_token='^[A-Za-z0-9._/-]+$'
+          reject() { echo "::error::$1"; exit 1; }
+          for name in TACHIYOMI_REPO_INPUT SUWAYOMI_REPO_INPUT; do
+            if [ -n "${!name}" ] && ! [[ "${!name}" =~ $allowed_input_repo ]]; then
+              reject "$name is not syncyomi/*, Suwayomi/Suwayomi-Server or jobobby04/TachiyomiSY"
             fi
+          done
+          for name in TACHIYOMI_REPO TACHIYOMI_REF SUWAYOMI_REPO SUWAYOMI_REF; do
+            [[ "${!name}" =~ $single_line_token ]] || reject "$name is empty or has characters outside A-Z a-z 0-9 . _ / -"
           done
           resolve() { git ls-remote "https://github.com/$1.git" "refs/heads/$2" "refs/tags/$2" | head -1 | cut -f1; }
           sha=$(resolve "$TACHIYOMI_REPO" "$TACHIYOMI_REF")
