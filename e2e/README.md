@@ -16,6 +16,9 @@ real SyncYomi server booted from this repo.
 - For S31–S32, a TachiyomiSY build that carries the history tombstone's action time
   (jobobby04/TachiyomiSY#1691): `E2E_TACHIYOMI_REF` — and the `tachiyomi_ref` dispatch input — must
   point at a ref with it. S30 needs only the server.
+- For S33–S34 to run rather than skip: TachiyomiSY and Suwayomi-Server builds with full sync in
+  parts (and, for Suwayomi, the server's `deletions` list), see the dispatch command under
+  [Full sync in parts](#full-sync-in-parts-s33-s34)
 - For Suwayomi scenarios: a Suwayomi-Server shadowJar (`./gradlew :server:shadowJar`)
 
 ## Setup (once)
@@ -39,6 +42,7 @@ Env vars:
 |---|---|---|
 | `E2E_TACHIYOMI_APK` | `~/projects/TachiyomiSY/app/build/outputs/apk/debug/app-x86_64-debug.apk` | APK under test |
 | `E2E_SUWAYOMI_JAR` | unset | Suwayomi shadowJar (Suwayomi scenarios skip without it) |
+| `E2E_REQUIRE_PARTS` | unset | `1` fails S33–S34 instead of skipping them when the client sends no parts |
 | `E2E_KEEP` | unset | `1` leaves emulators running after the suite for debugging |
 
 ## How it works
@@ -140,6 +144,8 @@ Env vars:
 | S30 tombstone action time | A deletion's `at` decides whether it applies: older than the row it names it is declined, at the row's own second it applies, and the delta reports that action time |
 | S31 history tombstone (UI) | Clearing history on-device queues a `history` tombstone stamped with the removal's own second, reaches the server, and the peer loses the entry — with no resurrection, no unmarking of read chapters and the queue cleared on the acknowledgement |
 | S32 second granularity | The client applies a history tombstone on whole seconds, so a read 900 ms inside the tombstone's second goes; a deletion older than a newer read is declined by the server, so no device is ever told and the read survives on the server and on both devices |
+| S33 devices, full sync in parts | A device holding 12,000 chapters pushes its first sync to an empty server as at least two `X-Sync-Part` merges covering every index, so the server holds the whole library; a second, empty device pulls it in the part count the server suggests |
+| S34 Suwayomi, full sync in parts | Suwayomi pulls the same library in the suggested part count and converges to it; then a manga removed from the library and a category deleted on the device reach the server's delta (its `deletions` list carries the category) and Suwayomi |
 
 v1 suite (`scenarios/v1/`, server only):
 
@@ -154,6 +160,49 @@ v1 suite (`scenarios/v1/`, server only):
 | V1 responsive while locked | With the write lock held for 8 s, v1 GET/304/event answer within 2 s; their bookkeeping lands afterwards |
 | V1 responsive during import | While a v2 full merge imports the pending upload, v1 GET and event answer within 3 s every round |
 
+### Full sync in parts (S33, S34)
+
+The server logs one `merged` line per merge, with `part` and `parts` fields when the request
+carried `X-Sync-Part`. The harness reads those lines from the server's log
+(`SyncServer.PartMerges`), keeps the ones of the device that synced (`PartMergesOf`, the device id
+comes back from the sync) and `PartCoverage` checks that they used one count and merged every
+index at least once, since a part may be retried; `SyncServer.Capabilities` reads the features and
+the suggested part count.
+
+The library is `E2E Parts`: 400 manga with 30 chapters, 12,000 in all. A client sends more than
+one part only when the server suggests it or its own library holds more than 10,000 chapters to
+sync, so the fixture stays just above that line. S33 builds it on a device the way S21 does
+(staging server, device restore, repoint to the main server). S34 seeds the main server with the
+synthetic client and has Suwayomi pull it first. The `remove_from_library` flow long-presses a
+title Maestro must find on screen, and the device lists this library by title as text, last
+first, so S34 removes the title that sorts last (`E2E Parts 99`, which comes after `400`); manga
+01 is the last of the 400.
+
+When a client sent no part merge, a scenario skips with a message, so the suite stays green on
+the default repository variables. With `E2E_REQUIRE_PARTS=1` it fails instead: the dispatch
+input `require_parts`, or the repository variable `E2E_REQUIRE_PARTS` (`true` or `1`), sets it
+in CI, so a dispatch aimed at the fork branches cannot pass by skipping. A client that sends
+parts but gets one wrong fails either way. The skip cannot be decided before S33's staging
+restore, because only a sync shows whether the client sends parts.
+
+What S34 proves about `deletions`: the server's delta from the cursor before the device's removals
+carries the category tombstone (`uid:<uid>`), and the removed manga arrives either un-favourited
+or as a manga tombstone, since the client has both ways to report a library removal and either is
+accepted. A category tombstone is also visible through the complete category list, so Suwayomi
+losing the category does not isolate its handling of `deletions`. Only a manga tombstone (or a
+setting tombstone such as a saved search) is visible through that list alone, and no Maestro flow
+can choose which form the client sends, so S34 shows Suwayomi converging on the device's removals
+and pins the list only when the client sends the manga tombstone.
+
+To run the suite against the clients that carry the feature:
+
+```sh
+gh workflow run e2e.yml --ref <syncyomi branch> \
+  -f tachiyomi_repo=syncyomi/TachiyomiSY -f tachiyomi_ref=feat/syncyomi-full-sync-parts \
+  -f suwayomi_repo=syncyomi/Suwayomi-Server -f suwayomi_ref=feat/syncyomi-full-sync-parts \
+  -f require_parts=true
+```
+
 Device-originated *drag* reorder is a known gap: the drag handle has no
 accessibility label, so Maestro can't grip it; S11 covers reorder propagation
 from the server side instead.
@@ -165,20 +214,27 @@ path needs an old server build — test it manually when touching the fallback c
 
 `.github/workflows/e2e.yml` runs the suite on GitHub-hosted runners
 (KVM-accelerated emulators): nightly, on demand via *Run workflow* (with
-overridable TachiyomiSY/Suwayomi refs), and on every PR. A `changes` job decides
+overridable TachiyomiSY and Suwayomi repositories and refs), and on every PR. A `changes` job decides
 from the changed paths (`internal/`, `proto/`, `e2e/`, `main.go`, `go.mod`)
 whether the suite runs; otherwise the jobs skip and still report, so the `e2e`
 check can be required by the branch ruleset.
 
 The APK and shadowJar are cached by the upstream commit they were built from
 (`build-apk`/`build-suwayomi` resolve their ref with `git ls-remote` and only
-run Gradle on a cache miss). PRs from forks get no repository variables, so the
-fallback refs in `e2e.yml` must match `E2E_TACHIYOMI_REF`/`E2E_SUWAYOMI_REF`. The
+run Gradle on a cache miss). The `tachiyomi_repo`, `tachiyomi_ref`, `suwayomi_repo` and
+`suwayomi_ref` dispatch inputs take precedence over `E2E_TACHIYOMI_REPO`, `E2E_TACHIYOMI_REF`,
+`E2E_SUWAYOMI_REPO` and `E2E_SUWAYOMI_REF`, and a blank input falls through to the variable. A
+repository given as an input must be `syncyomi/*`, `Suwayomi/Suwayomi-Server` or
+`jobobby04/TachiyomiSY`, since CI builds and runs it; a variable is not restricted. The
+workflow's token is `contents: read`, and no checkout keeps it. PRs from forks get no
+repository variables, so the fallbacks in `e2e.yml` must match them. The
 scenarios run in three parallel shards defined in `e2e/scripts/shards.sh` —
 `devices` (13 scenarios, by far the heaviest: S31 alone measures ~187 s, S13
 ~135 s, S32 ~47 s), `categories` and `suwayomi` — and a roll-up job named `e2e`
 is the required check. `shards.sh` fails the run if a scenario is not in exactly
-one shard, so a new `TestSnn_` must be added there. The last nine-scenario
+one shard, so a new `TestSnn_` must be added there. S33 runs in `categories` beside S21, which
+builds the same kind of device library, and S34 in `suwayomi`, so no shard takes both device
+restores. The last nine-scenario
 selection covering the tombstone and history work (S13, S24–S26, S29–S32, S4)
 ran in ~639 s wall with one emulator boot.
 The system image and Maestro are cached between runs; the AVDs are recreated

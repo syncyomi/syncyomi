@@ -135,16 +135,16 @@ const (
 	serverSeenWait  = 10 * time.Second
 )
 
-func syncViaUI(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harness.SyncServer) {
+func syncViaUI(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harness.SyncServer) string {
 	t.Helper()
-	syncWith(t, ctx, e, srv, func() error {
+	return syncWith(t, ctx, e, srv, func() error {
 		return e.RunFlow(ctx, harness.FlowPath("sync_now.yaml"), artifactDir, nil)
 	})
 }
 
-func syncViaBroadcast(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harness.SyncServer) {
+func syncViaBroadcast(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harness.SyncServer) string {
 	t.Helper()
-	syncWith(t, ctx, e, srv, func() error {
+	return syncWith(t, ctx, e, srv, func() error {
 		if err := e.LaunchApp(ctx); err != nil {
 			return err
 		}
@@ -152,7 +152,7 @@ func syncViaBroadcast(t *testing.T, ctx context.Context, e *harness.Emulator, sr
 	})
 }
 
-func syncWith(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harness.SyncServer, trigger func() error) {
+func syncWith(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harness.SyncServer, trigger func() error) string {
 	t.Helper()
 	for attempt := 1; ; attempt++ {
 		ensureHostReachable(t, ctx, e, srv)
@@ -166,10 +166,11 @@ func syncWith(t *testing.T, ctx context.Context, e *harness.Emulator, srv *harne
 		}
 		err = e.WaitForSyncResult(ctx, base, syncWaitTimeout)
 		if err == nil {
-			if _, err := srv.WaitForDeviceSync(ctx, start, serverSeenWait); err != nil {
+			device, err := srv.WaitForDeviceSync(ctx, start, serverSeenWait)
+			if err != nil {
 				t.Fatalf("sync on %s finished but the server saw no device: %v", e.AVD, err)
 			}
-			return
+			return device.DeviceID
 		}
 		failed, ok := errors.AsType[*harness.SyncFailedError](err)
 		if !ok || !failed.Transient() || attempt == syncAttempts {

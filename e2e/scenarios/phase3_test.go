@@ -4,6 +4,7 @@ package scenarios
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -294,14 +295,21 @@ func awaitMangaNotInCategory(t *testing.T, ctx context.Context, e *harness.Emula
 
 func awaitLibraryFor(t *testing.T, ctx context.Context, e *harness.Emulator, want int, timeout time.Duration) {
 	t.Helper()
-	pollLiveDB(t, ctx, e, timeout, "library size", func(dbPath string) bool {
+	pollAppDB(t, ctx, e, timeout, "library size", func(db *sql.DB) bool {
+		titles, err := harness.LibraryTitles(db)
+		return err == nil && len(titles) == want
+	})
+}
+
+func pollAppDB(t *testing.T, ctx context.Context, e *harness.Emulator, timeout time.Duration, what string, ok func(db *sql.DB) bool) {
+	t.Helper()
+	pollLiveDB(t, ctx, e, timeout, what, func(dbPath string) bool {
 		db, err := harness.OpenAppDB(dbPath)
 		if err != nil {
 			return false
 		}
 		defer db.Close()
-		titles, err := harness.LibraryTitles(db)
-		return err == nil && len(titles) == want
+		return ok(db)
 	})
 }
 

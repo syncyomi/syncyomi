@@ -5,11 +5,22 @@ on:
     - cron: "0 16 * * *"
   workflow_dispatch:
     inputs:
+      tachiyomi_repo:
+        description: "TachiyomiSY repository, owner/name (blank = repo variable)"
       tachiyomi_ref:
         description: "TachiyomiSY ref to build (blank = repo variable)"
+      suwayomi_repo:
+        description: "Suwayomi-Server repository, owner/name (blank = repo variable)"
       suwayomi_ref:
         description: "Suwayomi-Server ref to build (blank = repo variable)"
+      require_parts:
+        description: "Fail instead of skip the full sync in parts scenarios when a client sends no parts (off = repo variable E2E_REQUIRE_PARTS)"
+        type: boolean
+        default: false
   pull_request:
+
+permissions:
+  contents: read
 
 concurrency:
   group: e2e-${{ github.ref }}
@@ -19,14 +30,19 @@ jobs:
   changes:
     runs-on: ubuntu-26.04
     permissions:
+      contents: read
       pull-requests: read
     outputs:
       sync: ${{ steps.filter.outputs.sync || 'true' }}
       shards: ${{ steps.shards.outputs.shards }}
+      tachiyomi_repo: ${{ steps.refs.outputs.tachiyomi_repo }}
       tachiyomi_sha: ${{ steps.refs.outputs.tachiyomi_sha }}
+      suwayomi_repo: ${{ steps.refs.outputs.suwayomi_repo }}
       suwayomi_sha: ${{ steps.refs.outputs.suwayomi_sha }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: dorny/paths-filter@v4
         id: filter
@@ -46,15 +62,31 @@ jobs:
 
       - id: refs
         run: |
+          shopt -s nocasematch
+          allowed_input_repo='^(syncyomi/[A-Za-z0-9._-]+|Suwayomi/Suwayomi-Server|jobobby04/TachiyomiSY)$'
+          single_line_token='^[A-Za-z0-9._/-]+$'
+          reject() { echo "::error::$1"; exit 1; }
+          for name in TACHIYOMI_REPO_INPUT SUWAYOMI_REPO_INPUT; do
+            if [ -n "${!name}" ] && ! [[ "${!name}" =~ $allowed_input_repo ]]; then
+              reject "$name is not syncyomi/*, Suwayomi/Suwayomi-Server or jobobby04/TachiyomiSY"
+            fi
+          done
+          for name in TACHIYOMI_REPO TACHIYOMI_REF SUWAYOMI_REPO SUWAYOMI_REF; do
+            [[ "${!name}" =~ $single_line_token ]] || reject "$name is empty or has characters outside A-Z a-z 0-9 . _ / -"
+          done
           resolve() { git ls-remote "https://github.com/$1.git" "refs/heads/$2" "refs/tags/$2" | head -1 | cut -f1; }
           sha=$(resolve "$TACHIYOMI_REPO" "$TACHIYOMI_REF")
+          echo "tachiyomi_repo=$TACHIYOMI_REPO" >> "$GITHUB_OUTPUT"
           echo "tachiyomi_sha=${sha:-$TACHIYOMI_REF}" >> "$GITHUB_OUTPUT"
           sha=$(resolve "$SUWAYOMI_REPO" "$SUWAYOMI_REF")
+          echo "suwayomi_repo=$SUWAYOMI_REPO" >> "$GITHUB_OUTPUT"
           echo "suwayomi_sha=${sha:-$SUWAYOMI_REF}" >> "$GITHUB_OUTPUT"
         env:
-          TACHIYOMI_REPO: ${{ vars.E2E_TACHIYOMI_REPO || 'syncyomi/TachiyomiSY' }}
+          TACHIYOMI_REPO_INPUT: ${{ inputs.tachiyomi_repo }}
+          SUWAYOMI_REPO_INPUT: ${{ inputs.suwayomi_repo }}
+          TACHIYOMI_REPO: ${{ inputs.tachiyomi_repo || vars.E2E_TACHIYOMI_REPO || 'syncyomi/TachiyomiSY' }}
           TACHIYOMI_REF: ${{ inputs.tachiyomi_ref || vars.E2E_TACHIYOMI_REF || 'feat/syncyomi-v2' }}
-          SUWAYOMI_REPO: ${{ vars.E2E_SUWAYOMI_REPO || 'syncyomi/Suwayomi-Server' }}
+          SUWAYOMI_REPO: ${{ inputs.suwayomi_repo || vars.E2E_SUWAYOMI_REPO || 'syncyomi/Suwayomi-Server' }}
           SUWAYOMI_REF: ${{ inputs.suwayomi_ref || vars.E2E_SUWAYOMI_REF || 'fix/syncyomi-streamed-upload' }}
 
   build-apk:
@@ -71,14 +103,16 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.apk.outputs.cache-hit != 'true'
         with:
-          repository: ${{ vars.E2E_TACHIYOMI_REPO || 'syncyomi/TachiyomiSY' }}
+          repository: ${{ needs.changes.outputs.tachiyomi_repo }}
           ref: ${{ needs.changes.outputs.tachiyomi_sha }}
+          persist-credentials: false
 
       - uses: actions/checkout@v7
         if: steps.apk.outputs.cache-hit != 'true'
         with:
           path: .syncyomi
           sparse-checkout: e2e/gradle
+          persist-credentials: false
 
       - uses: actions/setup-java@v6
         if: steps.apk.outputs.cache-hit != 'true'
@@ -134,8 +168,9 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.jar.outputs.cache-hit != 'true'
         with:
-          repository: ${{ vars.E2E_SUWAYOMI_REPO || 'syncyomi/Suwayomi-Server' }}
+          repository: ${{ needs.changes.outputs.suwayomi_repo }}
           ref: ${{ needs.changes.outputs.suwayomi_sha }}
+          persist-credentials: false
 
       - uses: actions/setup-java@v6
         if: steps.jar.outputs.cache-hit != 'true'
@@ -192,6 +227,8 @@ jobs:
       matrix: ${{ fromJSON(needs.changes.outputs.shards) }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Enable KVM
         run: |
@@ -261,7 +298,9 @@ jobs:
       - name: Run E2E shard
         env:
           E2E_TACHIYOMI_APK: /tmp/e2e-artifacts/app-x86_64-debug.apk
+          REQUIRE_PARTS: ${{ inputs.require_parts || vars.E2E_REQUIRE_PARTS }}
         run: |
+          case "$REQUIRE_PARTS" in true | 1) export E2E_REQUIRE_PARTS=1 ;; esac
           adb kill-server || true
           ADB_TRACE=adb,transport adb start-server
           export E2E_SUWAYOMI_JAR="$(ls /tmp/e2e-artifacts/Suwayomi-Server-*.jar | head -1)"
