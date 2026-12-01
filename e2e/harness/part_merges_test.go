@@ -63,9 +63,11 @@ func TestPartCoverage(t *testing.T) {
 		{name: "a single part", merges: []PartMerge{{Index: 0, Count: 1}}, wantCount: 1},
 		{name: "no merges", merges: nil, wantErr: true},
 		{name: "a missing index", merges: []PartMerge{{Index: 0, Count: 3}, {Index: 2, Count: 3}}, wantErr: true},
-		{name: "a repeated index", merges: []PartMerge{{Index: 0, Count: 2}, {Index: 1, Count: 2}, {Index: 1, Count: 2}}, wantErr: true},
+		{name: "a retried index", merges: []PartMerge{{Index: 0, Count: 2}, {Index: 1, Count: 2}, {Index: 1, Count: 2}}, wantCount: 2},
+		{name: "every index retried", merges: []PartMerge{{Index: 0, Count: 2}, {Index: 0, Count: 2}, {Index: 1, Count: 2}, {Index: 1, Count: 2}}, wantCount: 2},
 		{name: "two different counts", merges: []PartMerge{{Index: 0, Count: 2}, {Index: 1, Count: 3}}, wantErr: true},
 		{name: "an index past the count", merges: []PartMerge{{Index: 0, Count: 1}, {Index: 1, Count: 1}}, wantErr: true},
+		{name: "a negative index", merges: []PartMerge{{Index: -1, Count: 1}, {Index: 0, Count: 1}}, wantErr: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

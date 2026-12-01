@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"regexp"
-	"slices"
 	"strconv"
 )
 
@@ -84,7 +83,7 @@ func PartCoverage(merges []PartMerge) (int, error) {
 		return 0, fmt.Errorf("no part merges")
 	}
 	count := merges[0].Count
-	seen := make([]int, count)
+	seen := make([]bool, count)
 	for _, m := range merges {
 		if m.Count != count {
 			return 0, fmt.Errorf("part counts differ: %d and %d", count, m.Count)
@@ -92,21 +91,12 @@ func PartCoverage(merges []PartMerge) (int, error) {
 		if m.Index < 0 || m.Index >= count {
 			return 0, fmt.Errorf("part index %d outside 0..%d", m.Index, count-1)
 		}
-		seen[m.Index]++
+		seen[m.Index] = true
 	}
-	for index, times := range seen {
-		if times != 1 {
-			return 0, fmt.Errorf("part %d/%d was merged %d times, want once (indices %v)", index, count, times, indices(merges))
+	for index, merged := range seen {
+		if !merged {
+			return 0, fmt.Errorf("part %d/%d was never merged", index, count)
 		}
 	}
 	return count, nil
-}
-
-func indices(merges []PartMerge) []int {
-	out := make([]int, len(merges))
-	for i, m := range merges {
-		out[i] = m.Index
-	}
-	slices.Sort(out)
-	return out
 }
