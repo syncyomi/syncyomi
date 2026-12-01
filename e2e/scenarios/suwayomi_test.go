@@ -32,7 +32,7 @@ func suwayomiJar(t *testing.T) string {
 
 func startSuwayomi(t *testing.T, ctx context.Context, srv *harness.SyncServer) *harness.Suwayomi {
 	t.Helper()
-	suwa, err := harness.StartSuwayomi(ctx, suwayomiJar(t), srv, filepath.Join(artifactDir, harness.SanitizeName(t.Name())))
+	suwa, err := harness.StartSuwayomi(ctx, suwayomiJar(t), srv, scenarioDir(t))
 	if err != nil {
 		t.Fatalf("start suwayomi: %v", err)
 	}

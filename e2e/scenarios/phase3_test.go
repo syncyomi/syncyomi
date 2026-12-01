@@ -315,7 +315,7 @@ func pollAppDB(t *testing.T, ctx context.Context, e *harness.Emulator, timeout t
 
 func pollLiveDB(t *testing.T, ctx context.Context, e *harness.Emulator, timeout time.Duration, what string, ok func(dbPath string) bool) {
 	t.Helper()
-	dir := filepath.Join(artifactDir, harness.SanitizeName(t.Name()), "db-live-"+e.AVD)
+	dir := filepath.Join(scenarioDir(t), "db-live-"+e.AVD)
 	deadline := time.Now().Add(timeout)
 	for ctx.Err() == nil && time.Now().Before(deadline) {
 		if dbPath, err := e.PullAppDBLive(ctx, dir); err == nil && ok(dbPath) {

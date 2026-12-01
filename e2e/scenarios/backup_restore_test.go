@@ -76,7 +76,7 @@ func restoreBackupFile(t *testing.T, ctx context.Context, e *harness.Emulator, l
 	if err := e.OpenBackupFile(ctx, remote); err != nil {
 		t.Fatalf("open backup: %v", err)
 	}
-	if err := e.RunFlow(ctx, harness.FlowPath("restore_backup.yaml"), artifactDir, nil); err != nil {
+	if err := e.RunFlow(ctx, harness.FlowPath("restore_backup.yaml"), scenarioDir(t), nil); err != nil {
 		t.Fatalf("restore_backup flow: %v", err)
 	}
 }
