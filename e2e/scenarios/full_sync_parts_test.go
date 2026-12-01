@@ -116,7 +116,8 @@ func TestS34_SuwayomiFullSyncInParts(t *testing.T) {
 	watcher := harness.NewSyntheticClient(srv, "e2e-s34-watcher")
 	watcher.Cursor = serverSeq(t, ctx, srv)
 
-	removed := harness.FixtureTitles(partsPrefix, 1)[0]
+	removedManga := partsFixture().BackupManga[0]
+	removed := removedManga.Title
 	if err := emuA.RunFlow(ctx, harness.FlowPath("remove_from_library.yaml"), artifactDir,
 		map[string]string{"TITLE": removed}); err != nil {
 		t.Fatalf("remove_from_library flow: %v", err)
@@ -129,7 +130,7 @@ func TestS34_SuwayomiFullSyncInParts(t *testing.T) {
 	awaitCategoryGone(t, ctx, emuA, partsPrefix)
 	syncViaBroadcast(t, ctx, emuA, srv)
 
-	assertDeviceRemovalsInDelta(t, peerDelta(t, ctx, watcher), removed)
+	assertDeviceRemovalsInDelta(t, peerDelta(t, ctx, watcher), removedManga)
 
 	suwaSync(t, ctx, suwa)
 	wantTitles := slices.DeleteFunc(harness.FixtureTitles(partsPrefix, partsManga), func(title string) bool { return title == removed })
@@ -143,16 +144,16 @@ func TestS34_SuwayomiFullSyncInParts(t *testing.T) {
 	}
 }
 
-func assertDeviceRemovalsInDelta(t *testing.T, delta *pb.Backup, removedTitle string) {
+func assertDeviceRemovalsInDelta(t *testing.T, delta *pb.Backup, removed *pb.BackupManga) {
 	t.Helper()
 	requireDeletion(t, delta, "category", fmt.Sprintf("uid:%d", harness.FixtureCategoryUID(partsPrefix)))
-	if m := mangaByTitle(delta, removedTitle); m != nil {
+	if m := mangaByTitle(delta, removed.Title); m != nil {
 		if backup.IsFavorite(m) {
-			t.Errorf("the delta carries %q still in the library, want it removed", removedTitle)
+			t.Errorf("the delta carries %q still in the library, want it removed", removed.Title)
 		}
 		return
 	}
-	requireDeletion(t, delta, "manga", backup.MangaKey(harness.FixtureSource, "/e2e/"+partsPrefix+"/01"))
+	requireDeletion(t, delta, "manga", backup.MangaKey(removed.Source, removed.Url))
 }
 
 func requirePartsFeature(t *testing.T, ctx context.Context, srv *harness.SyncServer) {
