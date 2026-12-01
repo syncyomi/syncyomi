@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,9 +25,14 @@ const (
 	minPartsForLargeLibrary = 2
 	partsRestoreWait        = 10 * time.Minute
 	partsFeature            = "parts"
-	firstShownMangaNumber   = 99
 	requirePartsEnv         = "E2E_REQUIRE_PARTS"
 )
+
+func firstListedManga(b *pb.Backup) *pb.BackupManga {
+	return slices.MaxFunc(b.BackupManga, func(x, y *pb.BackupManga) int {
+		return strings.Compare(x.Title, y.Title)
+	})
+}
 
 func partsFixture() *pb.Backup {
 	return harness.FixtureBackup(partsPrefix, partsManga, partsChaptersPerManga)
@@ -117,7 +123,7 @@ func TestS34_SuwayomiFullSyncInParts(t *testing.T) {
 	watcher := harness.NewSyntheticClient(srv, "e2e-s34-watcher")
 	watcher.Cursor = serverSeq(t, ctx, srv)
 
-	removedManga := partsFixture().BackupManga[firstShownMangaNumber-1]
+	removedManga := firstListedManga(partsFixture())
 	removed := removedManga.Title
 	if err := emuA.RunFlow(ctx, harness.FlowPath("remove_from_library.yaml"), artifactDir,
 		map[string]string{"TITLE": removed}); err != nil {

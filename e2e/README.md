@@ -174,8 +174,9 @@ one part only when the server suggests it or its own library holds more than 10,
 sync, so the fixture stays just above that line. S33 builds it on a device the way S21 does
 (staging server, device restore, repoint to the main server). S34 seeds the main server with the
 synthetic client and has Suwayomi pull it first. The `remove_from_library` flow long-presses a
-title Maestro must find on screen, and the device lists this library from `E2E Parts 99` down, so
-S34 removes manga 99; manga 01 is hundreds of rows below the first screen.
+title Maestro must find on screen, and the device lists this library by title as text, last
+first, so S34 removes the title that sorts last (`E2E Parts 99`, which comes after `400`); manga
+01 is the last of the 400.
 
 When a client sent no part merge, a scenario skips with a message, so the suite stays green on
 the default repository variables. With `E2E_REQUIRE_PARTS=1` it fails instead: the dispatch
