@@ -94,7 +94,8 @@ Env vars:
   the sync is retried (force-stop, check the host again, trigger again, three
   attempts in all). Any other failure is fatal, since the merge may have landed.
 - Each emulator streams its whole logcat, from boot, into
-  `artifacts/<run>/emulator-<avd>-logcat.txt`. Failures also dump logcat,
+  `artifacts/<run>/emulator-<avd>-logcat.txt`. With `E2E_REAL_BACKUP` set it captures no
+  logcat at all. Failures also dump logcat,
   prefs, the device's network state (`network-<avd>.txt`: addresses, rules,
   routes, Wi-Fi and connectivity state), server snapshot/devices, the host adb
   server log and `adb devices -l` into `artifacts/<run>/<test>/`.
@@ -245,13 +246,14 @@ That cleanup runs on pass, on fail, on `t.Fatal` and on a panic. A panic, like C
 `e2e-emulator-logs-*`, so the emulators keep running and that directory stays. After one of
 those, clean up by hand:
 
-- stop both emulators (`adb -s emulator-5554 emu kill` and the same for `emulator-5556`);
 - remove the leftover directories in your temp directory: the test's own (named after
   `TestS35_RealBackupFullSyncInParts`, which Ctrl-C and the timeout leave behind) and
   `e2e-emulator-logs-*`;
 - run `adb -s emulator-5554 shell pm clear eu.kanade.tachiyomi.sy.debug` and the same for
   `emulator-5556`;
-- delete `/data/local/tmp/library.tachibk` on both emulators.
+- delete `/data/local/tmp/library.tachibk` on both emulators;
+- then stop both emulators (`adb -s emulator-5554 emu kill` and the same for `emulator-5556`),
+  last, because the two steps before need them running.
 
 Maestro may also keep its own state outside the debug output (for example under `~/.maestro`);
 check it if that matters to you.
