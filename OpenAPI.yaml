@@ -740,7 +740,10 @@ paths:
       tags:
         - Sync v2
       summary: Discover protocol v2
-      description: Returns 200 on servers that implement protocol v2; older servers answer 404 and clients fall back to v1.
+      description: |
+        Returns 200 on servers that implement protocol v2; older servers answer 404 and clients fall back to v1.
+        `features` and `fullSync` are absent on servers that predate full sync in parts, so a client must
+        check `features` before sending `X-Sync-Part`.
       operationId: syncV2Capabilities
       security:
         - ApiKeyAuth: []
@@ -764,6 +767,25 @@ paths:
                   snapshot:
                     type: string
                     example: /api/sync/v2/snapshot
+                  features:
+                    type: array
+                    items:
+                      type: string
+                    example: [parts]
+                    description: Optional protocol features; `parts` means the server understands `X-Sync-Part`
+                  fullSync:
+                    type: object
+                    properties:
+                      parts:
+                        type: integer
+                        minimum: 1
+                        maximum: 1024
+                        example: 39
+                        description: Suggested part count for a full sync, ceil(stored chapters of the key, tombstones included, / 10000), at least 1
+        '401':
+          description: Unauthorized
+        '500':
+          description: Internal server error
   /sync/v2/merge:
     post:
       tags:
@@ -783,6 +805,11 @@ paths:
         plus manga, chapters and settings changed since `X-Sync-Cursor` by other devices and
         any item where the server copy won. `X-Sync-Cursor: 0` or `X-Sync-Full: true` returns
         the whole library.
+
+        With `X-Sync-Full: true` and `X-Sync-Part: <index>/<count>` the body is the client's complete
+        content for one part of the library (a manga belongs to part `crc32(manga key) % count`),
+        and the response holds only what the client lacks in that part, with the part echoed in
+        `X-Sync-Part`. See docs/sync-protocol-v2.md, "Full sync in parts".
       operationId: syncV2Merge
       security:
         - ApiKeyAuth: []
@@ -808,6 +835,17 @@ paths:
           schema:
             type: boolean
           description: The body is the complete library; the response is the complete merged library
+        - name: X-Sync-Part
+          in: header
+          required: false
+          schema:
+            type: string
+            pattern: '^[0-9]+/[0-9]+$'
+            example: 2/4
+          description: |
+            `<index>/<count>` with `0 <= index < count <= 1024`. Requires `X-Sync-Full: true`. The body holds the
+            client's complete content for that part; every manga in it must belong to the part, otherwise `400`.
+            Check `features` in the capabilities first: an older server ignores it and answers with the complete library.
         - name: X-Sync-Deleted-Categories
           in: header
           required: false
@@ -844,6 +882,10 @@ paths:
               schema:
                 type: boolean
               description: Present when the server wants a full library on the next request
+            X-Sync-Part:
+              schema:
+                type: string
+              description: Echo of the request's `X-Sync-Part`, present only when the server answered in part mode
             ETag:
               schema:
                 type: string
@@ -853,7 +895,7 @@ paths:
                 type: string
                 format: binary
         '400':
-          description: Missing device id, invalid cursor or category list, or body is not a backup
+          description: Missing device id, invalid cursor, category list or `X-Sync-Part` (also without `X-Sync-Full`), a manga outside the declared part, or body is not a backup
         '401':
           description: Unauthorized
         '413':

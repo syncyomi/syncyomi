@@ -117,6 +117,14 @@ type SyncStoreTx interface {
 	SetDeviceCursor(ctx context.Context, dc DeviceCursor) error
 }
 
+type ItemRef struct {
+	Kind      merge.Kind
+	Key       string
+	ParentKey string
+	Seq       int64
+	Deleted   bool
+}
+
 type SyncStoreReader interface {
 	Seq() int64
 	Exists() bool
@@ -127,6 +135,8 @@ type SyncStoreReader interface {
 	GetItems(ctx context.Context, kind merge.Kind, keys []string) (map[string]*merge.Item, error)
 	Categories(ctx context.Context) ([]*merge.Item, error)
 	CountOfKind(ctx context.Context, kind merge.Kind) (int, error)
+	LiveItemRefsOfKind(ctx context.Context, kind merge.Kind) ([]ItemRef, error)
+	ChildRefsOf(ctx context.Context, mangaKeys []string) ([]ItemRef, error)
 	ItemsOfKind(ctx context.Context, kind merge.Kind) ([]*merge.Item, error)
 	AllItems(ctx context.Context) ([]*merge.Item, error)
 	ItemsSince(ctx context.Context, seq int64) ([]*merge.Item, error)

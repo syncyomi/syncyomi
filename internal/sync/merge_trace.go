@@ -16,6 +16,7 @@ type mergeTrace struct {
 	device string
 	full   bool
 	cursor int64
+	part   *Part
 
 	uploadedItems int
 	written       int
@@ -30,7 +31,7 @@ type mergeTrace struct {
 
 func startMergeTrace(req MergeRequest) *mergeTrace {
 	now := time.Now()
-	return &mergeTrace{started: now, lapFrom: now, device: req.Device.Key(), full: req.Full, cursor: req.Cursor}
+	return &mergeTrace{started: now, lapFrom: now, device: req.Device.Key(), full: req.Full, cursor: req.Cursor, part: req.Part}
 }
 
 func (t *mergeTrace) restartLap() {
@@ -59,6 +60,9 @@ func (t *mergeTrace) emit(log zerolog.Logger, resp *MergeResponse, err error) {
 		Int("uploaded_items", t.uploadedItems).
 		Int("written", t.written).
 		Int("tombstones", t.tombstones)
+	if t.part != nil {
+		event = event.Int("part", t.part.Index).Int("parts", t.part.Count)
+	}
 	if resp != nil {
 		event = event.Int64("seq", resp.Cursor).Int("returned_manga", len(resp.Backup.BackupManga))
 	}

@@ -42,6 +42,43 @@ func TestDecodeFavoriteDefault(t *testing.T) {
 	}
 }
 
+func TestIsFavoritePayload(t *testing.T) {
+	notFavorite := &pb.BackupManga{Source: 1, Url: "/m"}
+	SetFavorite(notFavorite, false)
+	favorite := &pb.BackupManga{Source: 1, Url: "/m"}
+	SetFavorite(favorite, true)
+	absent := &pb.BackupManga{Source: 1, Url: "/m"}
+
+	for _, tc := range []struct {
+		name string
+		m    *pb.BackupManga
+		want bool
+	}{
+		{"explicit true", favorite, true},
+		{"explicit false", notFavorite, false},
+		{"absent means favorite", absent, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload, err := proto.Marshal(tc.m)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := IsFavoritePayload(payload)
+
+			if err != nil || got != tc.want {
+				t.Errorf("IsFavoritePayload = %v, %v, want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestIsFavoritePayloadRejectsGarbage(t *testing.T) {
+	if _, err := IsFavoritePayload([]byte{0xff, 0xff, 0xff}); err == nil {
+		t.Error("IsFavoritePayload accepted a payload that is not a manga")
+	}
+}
+
 func TestDecodeCategoriesPackedOrNot(t *testing.T) {
 	var unpacked []byte
 	for _, v := range []uint64{1, 3} {

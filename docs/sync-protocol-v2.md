@@ -55,6 +55,7 @@ sequenceDiagram
 | `X-Device-Name` | shown in the web UI |
 | `X-Sync-Cursor` | cursor from the previous response; 0 or absent on the first sync |
 | `X-Sync-Full` | `true` when the body holds the complete library |
+| `X-Sync-Part` | `<index>/<count>`, only with `X-Sync-Full: true`: the body holds the complete content of one part of the library, see [Full sync in parts](#full-sync-in-parts) |
 | `X-Sync-Deleted-Categories` | comma-separated category uids deleted on the client since the last sync |
 | `Content-Encoding: gzip` | optional |
 
@@ -81,12 +82,14 @@ Body: a backup with everything the client is missing:
   history, also when only one chapter or history entry changed), settings changed since the cursor, and any item where the
   server copy won over the client's,
 - every tombstone in that set, listed explicitly in `deletions`,
-- with `X-Sync-Cursor: 0` or `X-Sync-Full: true`: the complete library.
+- with `X-Sync-Cursor: 0` or `X-Sync-Full: true`: the complete library, unless the request
+  carries `X-Sync-Part`: then what the client lacks in that part.
 
 | Header | Meaning |
 |---|---|
 | `X-Sync-Cursor` | send it back next time |
 | `X-Sync-Changed` | `false` when the body carries nothing new; the client can skip the restore |
+| `X-Sync-Part` | echo of the request's `X-Sync-Part`, present exactly when the server answered in part mode |
 | `X-Sync-Full-Requested` | `true` when the server wants a full library next time: sent in answer to a delta with cursor 0 on a key that holds a v1 upload or a restored backup (a retry gets the same answer), or when the client's cursor is ahead of the server's `seq`. A tombstone is never a reason — it travels in `deletions` |
 | `ETag` | `seq=<cursor>`, the same value v1 clients see |
 
@@ -138,6 +141,122 @@ message Backup {
   10000–10999 (`BackupManga` 10000–10099, root `Backup` 10500–10599). The number is therefore
   free across Mihon, TachiyomiSY, Komikku, komi-kun, chimahon, TachiyomiJ2K, Aniyomi and
   Suwayomi, and their parsers keep it as an unknown field instead of misreading it.
+
+## Full sync in parts
+
+A full sync of a large library (20,000 manga, 380,000 chapters) is one request of around 100 MB
+in each direction. A client that sends `X-Sync-Part` splits it into independent requests of a
+bounded size instead. A request without the header behaves exactly as described above: the
+complete library comes back, and existing clients that delete local favourites missing from a
+full answer keep working.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: GET /api/sync/v2/capabilities
+    S-->>C: features ["parts"], fullSync {"parts": 39}
+    loop index 0 .. count-1
+        C->>S: POST /api/sync/v2/merge<br/>X-Sync-Full: true, X-Sync-Part: index/count<br/>X-Sync-Cursor: the cursor held before the run<br/>body: the client's complete content of that part
+        S-->>C: what the client lacks in that part<br/>X-Sync-Part: index/count, X-Sync-Cursor
+    end
+    C->>C: store the smallest cursor returned by any part
+```
+
+### Request
+
+| Header | Meaning |
+|---|---|
+| `X-Sync-Full: true` | required |
+| `X-Sync-Part: <index>/<count>` | two base-10 integers, `0 <= index < count`, `1 <= count <= 1024` |
+
+A malformed value, an index outside the count, a count outside 1 to 1024, or the header without
+`X-Sync-Full: true` is answered with `400` naming the header and nothing is merged.
+
+The body is the client's complete content for part `index` of `count`:
+
+- A manga belongs to part `crc32.ChecksumIEEE(mangaKey) % count` (IEEE polynomial, the key's
+  UTF-8 bytes), where `mangaKey` is the server's stored manga key, `<source id>|<manga url>`,
+  the same key `/v2/deletions` accepts. Its chapters and history entries belong to the same
+  part and travel inside the manga, as in any backup.
+- Every manga in the body must belong to the declared part. A manga outside it answers `400`
+  and nothing is written, so a client bug cannot spread a library over the wrong parts.
+- Every part that carries manga MUST include the complete category list, exactly as a delta
+  does. The server maps a manga's category numbers through that list, so a part with manga but
+  without it strips those manga's category assignments whenever their copy wins. Categories are
+  merged as usual in every part.
+- Settings (sources, preferences, source preferences, extension repositories, saved searches and
+  the unknown-field extra) are merged in whatever part they arrive in; a client sends them in part
+  0, because the server only returns missing settings in part 0.
+- The merge itself is unchanged: what is written, tombstones, `seq`, the device cursor and the
+  snapshot scheduling behave as for any other merge request.
+
+Test vectors for the bucket function:
+
+| Manga key | crc32 | count | part |
+|---|---|---|---|
+| `2499283573021220255\|/manga/one-piece` | 125998435 | 4 | 3 |
+| `1\|/m` | 354940004 | 7 | 6 |
+
+### Answer
+
+The answer is a backup built like a delta, with the same rendering: a manga comes with its complete
+chapter and history lists, and `deletions` lists every tombstone of the answer. Instead of the
+complete library it holds only what the client lacks in this part:
+
+1. all live categories;
+2. every item where the server copy won over the uploaded one, including a tombstone that beats
+   an uploaded manga, chapter, history entry or category (it appears in `deletions`; the
+   categories ride every part, so a beaten category tombstone is returned in every part);
+3. every manga stored on the server, in this part, that the body did not contain, when it is a
+   live favourite or when it or any of its chapters or history entries changed after the
+   request's `X-Sync-Cursor` (with cursor 0 every live manga qualifies); a tombstoned manga the
+   client did not upload is not listed;
+4. every manga the body did contain for which the server holds a live chapter or history entry
+   the body did not contain, with its complete lists;
+5. in part 0 only: every live settings item whose key the body did not contain, and every
+   settings tombstone another device made after the request's `X-Sync-Cursor`, listed in
+   `deletions` even when the body uploaded the item again unchanged.
+
+Items written by this very request are not returned. An in-sync client therefore receives
+the category list and nothing else.
+
+`X-Sync-Changed` is `false` when the answer carries nothing beyond the category list and no
+category changed for this client, otherwise `true`. `X-Sync-Cursor` is the store `seq` after the
+merge, as for any merge. `X-Sync-Full-Requested` keeps its meaning. The response echoes
+`X-Sync-Part: <index>/<count>` exactly when the server answered in part mode.
+
+### Running the parts
+
+- A client sends the cursor it held **before** the run in every part, so each part is judged
+  against the same baseline, and after the run stores the **smallest** cursor returned by any
+  part, which is the first part's when the parts run in order. A larger cursor is newer than
+  changes other devices may have made to parts already answered; storing it would skip them.
+  Keeping the smallest can only make the next sync return a little more.
+- A part is independent of the others and idempotent: the same body sent again finds its
+  content stored, writes nothing, leaves the cursor where it is and gets the same answer. A
+  failed part is retried on its own, and parts may run in any order or concurrently, the server
+  serializing them per API key.
+- The server keeps no state between parts.
+- Cost: a part request does work proportional to its part, not to the library. The only
+  library-wide read is the list of live manga keys with their `seq`, without payloads. Payloads
+  are read for the part's items, the categories, and in part 0 the settings; the merge's lookup
+  of a kind scans the whole kind once the body names more than 500 keys of it and the key stores
+  at most twice as many, so that read is bounded by about twice the part.
+
+### Choosing the count
+
+`GET /api/sync/v2/capabilities` carries `"features": ["parts"]` and `"fullSync": {"parts": n}`,
+where `n` is ceil(stored chapters of the key, tombstones included, / 10000), at least 1 and at most 1024, and 1 when the
+key holds nothing. A client may use another count within 1 to 1024.
+
+### Compatibility
+
+- A server without this feature ignores `X-Sync-Part`, answers with the complete library and
+  does not echo the header, and its capabilities carry no `features`. A client must therefore
+  read the capabilities before sending the header, and may also treat a missing echo as "not in
+  part mode".
+- A client without this feature sends no header and gets the complete library, as before.
 
 ## Deletions
 

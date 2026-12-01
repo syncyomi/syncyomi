@@ -40,6 +40,10 @@ type mockSyncService struct {
 	deleteApplied int
 	deleteErr     error
 
+	suggestedParts    int
+	suggestedPartsErr error
+	suggestedPartsKey string
+
 	reportedDevice domain.DeviceInfo
 	accessDevice   domain.DeviceInfo
 	accessWrite    bool
@@ -69,6 +73,11 @@ func (m *mockSyncService) DeleteItems(ctx context.Context, apiKey string, dev do
 		return 0, m.deleteErr
 	}
 	return m.deleteApplied, nil
+}
+
+func (m *mockSyncService) SuggestedParts(ctx context.Context, apiKey string) (int, error) {
+	m.suggestedPartsKey = apiKey
+	return m.suggestedParts, m.suggestedPartsErr
 }
 
 func (m *mockSyncService) Snapshot(ctx context.Context, apiKey string, cursor int64) (*sync.Snapshot, error) {

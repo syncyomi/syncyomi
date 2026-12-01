@@ -35,6 +35,7 @@ type MergeRequest struct {
 	Device            domain.DeviceInfo
 	Cursor            int64
 	Full              bool
+	Part              *Part
 	Backup            *pb.Backup
 	DeletedCategories []int64
 }
@@ -44,6 +45,7 @@ type MergeResponse struct {
 	Cursor        int64
 	Changed       bool
 	FullRequested bool
+	Part          *Part
 }
 
 type Snapshot struct {
@@ -138,6 +140,11 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (resp *MergeRespo
 	if err != nil {
 		return nil, err
 	}
+	if req.Part != nil {
+		if err := checkMangaInPart(*req.Part, items); err != nil {
+			return nil, err
+		}
+	}
 	trace.uploadedItems = len(items)
 
 	trace.restartLap()
@@ -170,7 +177,7 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (resp *MergeRespo
 		return nil, err
 	}
 	trace.written, trace.tombstones = len(applied.Writes), len(applied.Tombstones)
-	resp, err = s.respondMerge(ctx, req, prepared.seq, applied)
+	resp, err = s.respondMerge(ctx, req, prepared, applied)
 	trace.lap(&trace.respond)
 	return resp, err
 }
@@ -235,8 +242,9 @@ func rendersSeq(renderedSeq *int64, seq int64) bool {
 }
 
 type preparedMerge struct {
-	seq int64
-	res *merge.Result
+	seq   int64
+	items []*merge.Item
+	res   *merge.Result
 }
 
 func (s *service) prepareMerge(ctx context.Context, req MergeRequest, items []*merge.Item) (*preparedMerge, error) {
@@ -246,7 +254,7 @@ func (s *service) prepareMerge(ctx context.Context, req MergeRequest, items []*m
 		if err != nil {
 			return err
 		}
-		prepared = &preparedMerge{seq: tx.Seq(), res: res}
+		prepared = &preparedMerge{seq: tx.Seq(), items: items, res: res}
 		return nil
 	})
 	return prepared, err
@@ -275,12 +283,14 @@ func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *pr
 	return applied, storeMoved && err == nil, err
 }
 
-func (s *service) respondMerge(ctx context.Context, req MergeRequest, preparedSeq int64, applied *merge.Result) (*MergeResponse, error) {
+func (s *service) respondMerge(ctx context.Context, req MergeRequest, prepared *preparedMerge, applied *merge.Result) (*MergeResponse, error) {
+	preparedSeq := prepared.seq
+	full := req.Full || req.Part != nil
 	var resp *MergeResponse
 	err := s.store.ReadTx(ctx, req.APIKey, func(tx domain.SyncStoreReader) error {
 		cursor := req.Cursor
 		fullRequested := false
-		if !req.Full && cursor == 0 {
+		if !full && cursor == 0 {
 			var err error
 			if fullRequested, err = holdsImportedV1Upload(ctx, tx); err != nil {
 				return err
@@ -296,16 +306,19 @@ func (s *service) respondMerge(ctx context.Context, req MergeRequest, preparedSe
 			changed bool
 			err     error
 		)
-		if req.Full || cursor == 0 {
+		switch {
+		case req.Part != nil:
+			out, changed, err = partAnswer(ctx, tx, partQuery{part: *req.Part, cursor: cursor, device: req.Device.Key(), body: newItemSet(prepared.items), applied: applied})
+		case full || cursor == 0:
 			out, err = s.renderAll(ctx, tx)
 			changed = true
-		} else {
+		default:
 			out, changed, err = s.delta(ctx, tx, cursor, req.Device.Key(), applied)
 		}
 		if err != nil {
 			return err
 		}
-		resp = &MergeResponse{Backup: out, Cursor: tx.Seq(), Changed: changed, FullRequested: fullRequested}
+		resp = &MergeResponse{Backup: out, Cursor: tx.Seq(), Changed: changed, FullRequested: fullRequested, Part: req.Part}
 		return nil
 	})
 	return resp, err
@@ -790,82 +803,29 @@ func (s *service) delta(ctx context.Context, tx domain.SyncStoreReader, cursor i
 		return nil, false, err
 	}
 
-	want := map[merge.Kind]map[string]*merge.Item{}
-	add := func(it *merge.Item) {
-		if want[it.Kind] == nil {
-			want[it.Kind] = map[string]*merge.Item{}
-		}
-		want[it.Kind][it.Key] = it
-	}
+	want := itemSet{}
 
 	changed = res.ChangedForClient
 	for _, it := range since {
 		switch {
 		case it.Kind == merge.KindCategory:
-			add(it)
-			if it.Seq > cursor && it.OriginDevice != device {
+			want.add(it)
+			if changedByAnotherDevice(it, cursor, device) {
 				changed = true
 			}
 		case it.OriginDevice == device:
 		default:
-			add(it)
+			want.add(it)
 			changed = true
 		}
 	}
 
-	if len(res.ReturnKeys) > 0 {
-		returned, err := tx.ItemsByKeys(ctx, res.ReturnKeys)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, it := range returned {
-			add(it)
-		}
-	}
-
-	var parents []string
-	for _, kind := range []merge.Kind{merge.KindChapter, merge.KindHistory} {
-		for _, child := range want[kind] {
-			if want[merge.KindManga][child.ParentKey] == nil {
-				parents = append(parents, child.ParentKey)
-			}
-		}
-	}
-	if len(parents) > 0 {
-		mangas, err := tx.GetItems(ctx, merge.KindManga, parents)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, m := range mangas {
-			add(m)
-		}
-	}
-	if len(want[merge.KindManga]) > 0 {
-		keys := make([]string, 0, len(want[merge.KindManga]))
-		for key := range want[merge.KindManga] {
-			keys = append(keys, key)
-		}
-		children, err := tx.ChildrenOf(ctx, keys)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, child := range children {
-			add(child)
-		}
-	}
-
-	var items []*merge.Item
-	for _, byKey := range want {
-		for _, it := range byKey {
-			items = append(items, it)
-		}
-	}
-	out, err = backup.Render(items)
-	if err != nil {
+	if err := want.addReturned(ctx, tx, res); err != nil {
 		return nil, false, err
 	}
-	out.Deletions = backup.DeletedItems(items)
-	return out, changed, nil
+
+	out, err = want.render(ctx, tx)
+	return out, changed, err
 }
 
 func (s *service) refreshRenderCache(ctx context.Context, tx domain.SyncStoreTx) error {
