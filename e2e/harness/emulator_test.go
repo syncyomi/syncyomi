@@ -3,6 +3,7 @@ package harness
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -181,5 +182,26 @@ func TestClearLogcatReportsAFailedClear(t *testing.T) {
 
 	if err == nil {
 		t.Fatal("ClearLogcat() error = nil, want the failed clear reported")
+	}
+}
+
+func TestLogcatArgsCaptureTheWholeRunIntoTheLogDirWhenEnabled(t *testing.T) {
+	logs := EmulatorLogs{Dir: "/artifacts", CaptureLogcat: true}
+
+	got := logs.logcatArgs("syncE2E-a")
+
+	want := []string{"-logcat", "*:v", "-logcat-output", "/artifacts/emulator-syncE2E-a-logcat.txt"}
+	if !slices.Equal(got, want) {
+		t.Errorf("logcatArgs() = %q, want %q", got, want)
+	}
+}
+
+func TestLogcatArgsCaptureNothingWhenDisabled(t *testing.T) {
+	logs := EmulatorLogs{Dir: "/artifacts", CaptureLogcat: false}
+
+	got := logs.logcatArgs("syncE2E-a")
+
+	if len(got) != 0 {
+		t.Errorf("logcatArgs() = %q, want no emulator flags so no logcat is written", got)
 	}
 }

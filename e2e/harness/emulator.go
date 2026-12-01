@@ -34,10 +34,22 @@ func sdkRoot() string {
 	return filepath.Join(home, "Android", "Sdk")
 }
 
-func StartEmulator(ctx context.Context, avd string, port int, artifactDir string, wipeData bool) (*Emulator, error) {
+type EmulatorLogs struct {
+	Dir           string
+	CaptureLogcat bool
+}
+
+func (l EmulatorLogs) logcatArgs(avd string) []string {
+	if !l.CaptureLogcat {
+		return nil
+	}
+	return []string{"-logcat", "*:v", "-logcat-output", filepath.Join(l.Dir, fmt.Sprintf("emulator-%s-logcat.txt", avd))}
+}
+
+func StartEmulator(ctx context.Context, avd string, port int, logs EmulatorLogs, wipeData bool) (*Emulator, error) {
 	e := &Emulator{AVD: avd, Serial: fmt.Sprintf("emulator-%d", port), Port: port}
 
-	logPath := filepath.Join(artifactDir, fmt.Sprintf("emulator-%s.log", avd))
+	logPath := filepath.Join(logs.Dir, fmt.Sprintf("emulator-%s.log", avd))
 	logFile, err := os.Create(logPath)
 	if err != nil {
 		return nil, err
@@ -49,9 +61,8 @@ func StartEmulator(ctx context.Context, avd string, port int, artifactDir string
 		"-port", fmt.Sprint(port),
 		"-no-window", "-no-audio", "-no-boot-anim", "-no-snapshot",
 		"-gpu", "swiftshader_indirect",
-		"-logcat", "*:v",
-		"-logcat-output", filepath.Join(artifactDir, fmt.Sprintf("emulator-%s-logcat.txt", avd)),
 	}
+	args = append(args, logs.logcatArgs(avd)...)
 	if wipeData {
 		args = append(args, "-wipe-data")
 	}
@@ -67,7 +78,7 @@ func StartEmulator(ctx context.Context, avd string, port int, artifactDir string
 	if err := e.waitBooted(ctx); err != nil {
 		e.Stop()
 		if !wipeData {
-			return StartEmulator(ctx, avd, port, artifactDir, true)
+			return StartEmulator(ctx, avd, port, logs, true)
 		}
 		return nil, err
 	}
