@@ -13,6 +13,10 @@ on:
         description: "Suwayomi-Server repository, owner/name (blank = repo variable)"
       suwayomi_ref:
         description: "Suwayomi-Server ref to build (blank = repo variable)"
+      require_parts:
+        description: "Fail instead of skip the full sync in parts scenarios when a client sends no parts (off = repo variable E2E_REQUIRE_PARTS)"
+        type: boolean
+        default: false
   pull_request:
 
 permissions:
@@ -290,7 +294,9 @@ jobs:
       - name: Run E2E shard
         env:
           E2E_TACHIYOMI_APK: /tmp/e2e-artifacts/app-x86_64-debug.apk
+          REQUIRE_PARTS: ${{ inputs.require_parts || vars.E2E_REQUIRE_PARTS }}
         run: |
+          case "$REQUIRE_PARTS" in true | 1) export E2E_REQUIRE_PARTS=1 ;; esac
           adb kill-server || true
           ADB_TRACE=adb,transport adb start-server
           export E2E_SUWAYOMI_JAR="$(ls /tmp/e2e-artifacts/Suwayomi-Server-*.jar | head -1)"
