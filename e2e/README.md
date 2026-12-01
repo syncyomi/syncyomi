@@ -217,7 +217,8 @@ A backup carries the app's settings, including the sync host and API key, and re
 overwrites the settings the harness seeded. So the scenario restores a stripped copy: only the
 manga with their chapters and history, the categories and the sources survive. App preferences,
 source preferences, extension stores, saved searches, deletions and every field the harness
-does not model are dropped, at any depth. Device A starts with sync off and no host, and the
+does not model are dropped, at any depth. The copy also carries no cover URLs, so the apps
+fetch no covers for it from third-party sites. Device A starts with sync off and no host, and the
 sync settings for the test server are written only after the restore has completed.
 
 Two guards back that up. Every device sync in every scenario first reads the device's
@@ -230,18 +231,24 @@ What S35 leaves on disk, exactly:
 - Everything it creates on the host lives in the test's temp directory or in a private temp
   directory: the stripped backup, the server's data and log, Suwayomi's data and log, the device
   database copies and Maestro's output (including the logcat it captures). With
-  `E2E_REAL_BACKUP` set the harness also writes the emulators' whole-run logcat and logs there
-  instead of `e2e/artifacts`. Nothing of the real library goes to `e2e/artifacts`.
+  `E2E_REAL_BACKUP` set the harness writes the emulators' own output logs there instead of
+  `e2e/artifacts`, and captures no emulator logcat at all. Nothing of the real library goes to
+  `e2e/artifacts`.
 - On a failure S35 saves only the redacted preferences under `e2e/artifacts`, read before the
   app is cleared: no logcat, no server snapshot, no database.
 - The staged copy is deleted from the emulator right after the restore and again on exit, and
   the app is cleared on both emulators on exit, so the restored library does not stay on them.
+  S35 also clears each emulator's log buffer on exit.
 
-That cleanup runs on pass, on fail, on `t.Fatal` and on a panic. It does not run on Ctrl-C or
-when the `go test` timeout kills the process. After one of those, clean up by hand:
+That cleanup runs on pass, on fail, on `t.Fatal` and on a panic. A panic, like Ctrl-C and the
+`go test` timeout, still kills the process before the harness stops the emulators or removes
+`e2e-emulator-logs-*`, so the emulators keep running and that directory stays. After one of
+those, clean up by hand:
 
+- stop both emulators (`adb -s emulator-5554 emu kill` and the same for `emulator-5556`);
 - remove the leftover directories in your temp directory: the test's own (named after
-  `TestS35_RealBackupFullSyncInParts`) and `e2e-emulator-logs-*`;
+  `TestS35_RealBackupFullSyncInParts`, which Ctrl-C and the timeout leave behind) and
+  `e2e-emulator-logs-*`;
 - run `adb -s emulator-5554 shell pm clear eu.kanade.tachiyomi.sy.debug` and the same for
   `emulator-5556`;
 - delete `/data/local/tmp/library.tachibk` on both emulators.
@@ -273,8 +280,8 @@ Add `E2E_SUWAYOMI_JAR` to include Suwayomi. The scenario has a 55 minute budget;
 4. Device B, empty, syncs with the same key and must reach the same counts, using the part
    count the server suggests.
 5. Suwayomi syncs with the same key, using the suggested part count, and must hold the same
-   manga count and the same per-manga chapter counts as the snapshot. Without
-   `E2E_SUWAYOMI_JAR` that part skips.
+   manga count and the same sorted list of per-manga chapter counts as the snapshot. The
+   comparison is by count, not manga by manga. Without `E2E_SUWAYOMI_JAR` that part skips.
 6. A second sync on device A with no changes must add exactly one `merged` line for that
    device, with `full=false`.
 
