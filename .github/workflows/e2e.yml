@@ -5,8 +5,12 @@ on:
     - cron: "0 16 * * *"
   workflow_dispatch:
     inputs:
+      tachiyomi_repo:
+        description: "TachiyomiSY repository, owner/name (blank = repo variable)"
       tachiyomi_ref:
         description: "TachiyomiSY ref to build (blank = repo variable)"
+      suwayomi_repo:
+        description: "Suwayomi-Server repository, owner/name (blank = repo variable)"
       suwayomi_ref:
         description: "Suwayomi-Server ref to build (blank = repo variable)"
   pull_request:
@@ -23,7 +27,9 @@ jobs:
     outputs:
       sync: ${{ steps.filter.outputs.sync || 'true' }}
       shards: ${{ steps.shards.outputs.shards }}
+      tachiyomi_repo: ${{ steps.refs.outputs.tachiyomi_repo }}
       tachiyomi_sha: ${{ steps.refs.outputs.tachiyomi_sha }}
+      suwayomi_repo: ${{ steps.refs.outputs.suwayomi_repo }}
       suwayomi_sha: ${{ steps.refs.outputs.suwayomi_sha }}
     steps:
       - uses: actions/checkout@v7
@@ -48,13 +54,15 @@ jobs:
         run: |
           resolve() { git ls-remote "https://github.com/$1.git" "refs/heads/$2" "refs/tags/$2" | head -1 | cut -f1; }
           sha=$(resolve "$TACHIYOMI_REPO" "$TACHIYOMI_REF")
+          echo "tachiyomi_repo=$TACHIYOMI_REPO" >> "$GITHUB_OUTPUT"
           echo "tachiyomi_sha=${sha:-$TACHIYOMI_REF}" >> "$GITHUB_OUTPUT"
           sha=$(resolve "$SUWAYOMI_REPO" "$SUWAYOMI_REF")
+          echo "suwayomi_repo=$SUWAYOMI_REPO" >> "$GITHUB_OUTPUT"
           echo "suwayomi_sha=${sha:-$SUWAYOMI_REF}" >> "$GITHUB_OUTPUT"
         env:
-          TACHIYOMI_REPO: ${{ vars.E2E_TACHIYOMI_REPO || 'syncyomi/TachiyomiSY' }}
+          TACHIYOMI_REPO: ${{ inputs.tachiyomi_repo || vars.E2E_TACHIYOMI_REPO || 'syncyomi/TachiyomiSY' }}
           TACHIYOMI_REF: ${{ inputs.tachiyomi_ref || vars.E2E_TACHIYOMI_REF || 'feat/syncyomi-v2' }}
-          SUWAYOMI_REPO: ${{ vars.E2E_SUWAYOMI_REPO || 'syncyomi/Suwayomi-Server' }}
+          SUWAYOMI_REPO: ${{ inputs.suwayomi_repo || vars.E2E_SUWAYOMI_REPO || 'syncyomi/Suwayomi-Server' }}
           SUWAYOMI_REF: ${{ inputs.suwayomi_ref || vars.E2E_SUWAYOMI_REF || 'fix/syncyomi-streamed-upload' }}
 
   build-apk:
@@ -71,7 +79,7 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.apk.outputs.cache-hit != 'true'
         with:
-          repository: ${{ vars.E2E_TACHIYOMI_REPO || 'syncyomi/TachiyomiSY' }}
+          repository: ${{ needs.changes.outputs.tachiyomi_repo }}
           ref: ${{ needs.changes.outputs.tachiyomi_sha }}
 
       - uses: actions/checkout@v7
@@ -134,7 +142,7 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.jar.outputs.cache-hit != 'true'
         with:
-          repository: ${{ vars.E2E_SUWAYOMI_REPO || 'syncyomi/Suwayomi-Server' }}
+          repository: ${{ needs.changes.outputs.suwayomi_repo }}
           ref: ${{ needs.changes.outputs.suwayomi_sha }}
 
       - uses: actions/setup-java@v6
