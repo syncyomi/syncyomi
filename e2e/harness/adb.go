@@ -118,6 +118,15 @@ func (e *Emulator) PushBackup(ctx context.Context, localPath string) (string, er
 	return "/data/user/0/" + AppPackage + "/cache/" + name, nil
 }
 
+func (e *Emulator) DeleteStagedBackup(ctx context.Context, localPath string) error {
+	name := filepath.Base(localPath)
+	if _, err := e.Adb(ctx, "shell", "rm", "-f", "/data/local/tmp/"+name); err != nil {
+		return err
+	}
+	_, err := e.Adb(ctx, "shell", "run-as", AppPackage, "rm", "-f", "cache/"+name)
+	return err
+}
+
 func (e *Emulator) OpenBackupFile(ctx context.Context, devicePath string) error {
 	out, err := e.Adb(ctx, "shell", "am", "start",
 		"-a", "android.intent.action.VIEW",
