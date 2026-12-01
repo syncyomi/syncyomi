@@ -127,6 +127,11 @@ func (e *Emulator) DeleteStagedBackup(ctx context.Context, localPath string) err
 	return err
 }
 
+func (e *Emulator) ClearLogcat(ctx context.Context) error {
+	_, err := e.Adb(ctx, "logcat", "-b", "all", "-c")
+	return err
+}
+
 func (e *Emulator) OpenBackupFile(ctx context.Context, devicePath string) error {
 	out, err := e.Adb(ctx, "shell", "am", "start",
 		"-a", "android.intent.action.VIEW",

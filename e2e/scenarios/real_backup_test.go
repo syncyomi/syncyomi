@@ -158,6 +158,9 @@ func forgetRealLibraryOnExit(t *testing.T, staged string, emulators ...*harness.
 			if err := e.ResetApp(ctx, harness.SyncPrefs{}); err != nil {
 				t.Logf("clear the app on %s: %v", e.AVD, err)
 			}
+			if err := e.ClearLogcat(ctx); err != nil {
+				t.Logf("clear the log buffer on %s: %v", e.AVD, err)
+			}
 		}
 	})
 }

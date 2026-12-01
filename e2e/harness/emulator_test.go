@@ -160,3 +160,26 @@ func TestDeviceReadsRetryAfterAMidCommandDrop(t *testing.T) {
 		})
 	}
 }
+
+func TestClearLogcatEmptiesEveryDeviceLogBuffer(t *testing.T) {
+	commands := fakeAdb(t, adbEchoingItsInput)
+
+	err := testEmulator().ClearLogcat(t.Context())
+
+	if err != nil {
+		t.Fatalf("ClearLogcat() error = %v", err)
+	}
+	if got := commands(); len(got) != 1 || got[0] != "-s emulator-5554 logcat -b all -c" {
+		t.Errorf("adb received %q, want [\"-s emulator-5554 logcat -b all -c\"]", got)
+	}
+}
+
+func TestClearLogcatReportsAFailedClear(t *testing.T) {
+	fakeAdb(t, "#!/bin/sh\necho 'logcat: Unable to open log device' >&2\nexit 1\n")
+
+	err := testEmulator().ClearLogcat(t.Context())
+
+	if err == nil {
+		t.Fatal("ClearLogcat() error = nil, want the failed clear reported")
+	}
+}
