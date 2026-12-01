@@ -4,18 +4,52 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"regexp"
 	"slices"
 	"strconv"
+	"time"
 )
 
 const maxLogLineBytes = 1 << 20
 
 type PartMerge struct {
+	Device   string
+	Index    int
+	Count    int
+	Total    time.Duration
+	HasTotal bool
+}
+
+type Merge struct {
 	Device string
-	Index  int
-	Count  int
+	Full   bool
+}
+
+func ParseMerges(r io.Reader) ([]Merge, error) {
+	var merges []Merge
+	err := scanMergedLines(r, func(line string) {
+		if merge, ok := parseMerge(line); ok {
+			merges = append(merges, merge)
+		}
+	})
+	return merges, err
+}
+
+func MergesOf(merges []Merge, device string) []Merge {
+	return slices.DeleteFunc(slices.Clone(merges), func(m Merge) bool { return m.Device != device })
+}
+
+func SlowestMerge(merges []PartMerge) (time.Duration, bool) {
+	var slowest time.Duration
+	var known bool
+	for _, m := range merges {
+		if m.HasTotal {
+			slowest, known = max(slowest, m.Total), true
+		}
+	}
+	return slowest, known
 }
 
 var (
@@ -24,30 +58,59 @@ var (
 	deviceField    = regexp.MustCompile(`(?:^|\s)device=("(?:[^"\\]|\\.)*"|\S+)`)
 	partField      = regexp.MustCompile(`(?:^|\s)part=(\d+)(?:\s|$)`)
 	partCountField = regexp.MustCompile(`(?:^|\s)parts=(\d+)(?:\s|$)`)
+	totalField     = regexp.MustCompile(`(?:^|\s)total=(\d+(?:\.\d+)?)(?:\s|$)`)
+	fullField      = regexp.MustCompile(`(?:^|\s)full=(true|false)(?:\s|$)`)
 )
 
 func ParsePartMerges(r io.Reader) ([]PartMerge, error) {
 	var merges []PartMerge
+	err := scanMergedLines(r, func(line string) {
+		if merge, ok := parsePartMerge(line); ok {
+			merges = append(merges, merge)
+		}
+	})
+	return merges, err
+}
+
+func scanMergedLines(r io.Reader, visit func(line string)) error {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), maxLogLineBytes)
 	for scanner.Scan() {
-		if merge, ok := parsePartMerge(ansiEscape.ReplaceAllString(scanner.Text(), "")); ok {
-			merges = append(merges, merge)
+		if line := ansiEscape.ReplaceAllString(scanner.Text(), ""); mergedLine.MatchString(line) {
+			visit(line)
 		}
 	}
-	return merges, scanner.Err()
+	return scanner.Err()
+}
+
+func parseMerge(line string) (Merge, bool) {
+	match := fullField.FindStringSubmatch(line)
+	if match == nil {
+		return Merge{}, false
+	}
+	return Merge{Device: deviceOf(line), Full: match[1] == "true"}, true
 }
 
 func parsePartMerge(line string) (PartMerge, bool) {
-	if !mergedLine.MatchString(line) {
-		return PartMerge{}, false
-	}
 	index, hasIndex := intField(partField, line)
 	count, hasCount := intField(partCountField, line)
 	if !hasIndex || !hasCount {
 		return PartMerge{}, false
 	}
-	return PartMerge{Device: deviceOf(line), Index: index, Count: count}, true
+	total, hasTotal := totalOf(line)
+	return PartMerge{Device: deviceOf(line), Index: index, Count: count, Total: total, HasTotal: hasTotal}, true
+}
+
+func totalOf(line string) (time.Duration, bool) {
+	match := totalField.FindStringSubmatch(line)
+	if match == nil {
+		return 0, false
+	}
+	millis, err := strconv.ParseFloat(match[1], 64)
+	if err != nil {
+		return 0, false
+	}
+	return time.Duration(math.Round(millis * float64(time.Millisecond))), true
 }
 
 func intField(re *regexp.Regexp, line string) (int, bool) {
@@ -68,6 +131,15 @@ func deviceOf(line string) string {
 		return unquoted
 	}
 	return match[1]
+}
+
+func (s *SyncServer) Merges() ([]Merge, error) {
+	file, err := os.Open(s.LogPath)
+	if err != nil {
+		return nil, fmt.Errorf("read server log: %w", err)
+	}
+	defer file.Close()
+	return ParseMerges(file)
 }
 
 func (s *SyncServer) PartMerges() ([]PartMerge, error) {
