@@ -105,7 +105,7 @@ func TestS18_OneChangeOneWrite(t *testing.T) {
 		t.Errorf("1 user change caused %d server writes (seq %d -> %d), want 1", writes, s0, s3)
 	}
 
-	prevNotify, err := emuA.LastRestoreCompleteNotification(ctx)
+	prevNotify, err := emuA.LastSyncCompleteNotification(ctx)
 	if err != nil {
 		t.Fatalf("read notifications on %s: %v", emuA.AVD, err)
 	}
@@ -114,7 +114,7 @@ func TestS18_OneChangeOneWrite(t *testing.T) {
 	if s4 := serverSeq(t, ctx, srv); s4 != s3 {
 		t.Errorf("A's no-change sync rewrote the server store: seq %d -> %d", s3, s4)
 	}
-	if got, err := emuA.LastRestoreCompleteNotification(ctx); err != nil {
+	if got, err := emuA.LastSyncCompleteNotification(ctx); err != nil {
 		t.Fatalf("read notifications on %s: %v", emuA.AVD, err)
 	} else if got > prevNotify {
 		t.Errorf("A ran a restore pass for content it already had (restore notification %d -> %d)", prevNotify, got)
