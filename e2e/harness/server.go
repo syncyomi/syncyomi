@@ -35,7 +35,7 @@ type SyncServer struct {
 }
 
 func configTOML(port int) string {
-	return fmt.Sprintf(`host = "0.0.0.0"
+	return fmt.Sprintf(`host = "127.0.0.1"
 port = %d
 logLevel = "DEBUG"
 sessionSecret = "e2e-session-secret"

@@ -39,17 +39,7 @@ func StartSuwayomi(ctx context.Context, jarPath string, srv *SyncServer, artifac
 		return nil, err
 	}
 
-	prop := func(k, v string) string { return "-Dsuwayomi.tachidesk.config.server." + k + "=" + v }
-	args := []string{
-		prop("rootDir", rootDir),
-		prop("port", fmt.Sprint(SuwayomiPort)),
-		prop("systemTrayEnabled", "false"),
-		prop("initialOpenInBrowserEnabled", "false"),
-		prop("syncYomiEnabled", "true"),
-		prop("syncYomiHost", srv.BaseURL),
-		prop("syncYomiApiKey", srv.APIKey),
-		prop("syncInterval", "0s"),
-	}
+	args := suwayomiProps(rootDir, srv)
 	args = append(args, jvmArgs...)
 	args = append(args, "-jar", jarPath)
 	cmd := exec.CommandContext(ctx, "java", args...)
@@ -75,6 +65,21 @@ func StartSuwayomi(ctx context.Context, jarPath string, srv *SyncServer, artifac
 		return nil, err
 	}
 	return s, nil
+}
+
+func suwayomiProps(rootDir string, srv *SyncServer) []string {
+	prop := func(k, v string) string { return "-Dsuwayomi.tachidesk.config.server." + k + "=" + v }
+	return []string{
+		prop("rootDir", rootDir),
+		prop("ip", "127.0.0.1"),
+		prop("port", fmt.Sprint(SuwayomiPort)),
+		prop("systemTrayEnabled", "false"),
+		prop("initialOpenInBrowserEnabled", "false"),
+		prop("syncYomiEnabled", "true"),
+		prop("syncYomiHost", srv.BaseURL),
+		prop("syncYomiApiKey", srv.APIKey),
+		prop("syncInterval", "0s"),
+	}
 }
 
 // enableUserSync points the default user at srv on builds that keep sync settings per user, where the
