@@ -102,13 +102,7 @@ func TestS34_SuwayomiFullSyncInParts(t *testing.T) {
 	suggested := suggestedPartsFor(t, ctx, srv)
 
 	suwa := startSuwayomi(t, ctx, srv)
-	suwaStart := time.Now()
-	suwaSyncWithin(t, ctx, suwa, 5*time.Minute)
-	suwaDevice, err := srv.WaitForDeviceSync(ctx, suwaStart, serverSeenWait)
-	if err != nil {
-		t.Fatalf("suwayomi synced but the server saw no device: %v", err)
-	}
-	suwaParts := partMergesOf(t, srv, suwaDevice.DeviceID)
+	suwaParts := suwaSyncMerges(t, ctx, srv, suwa, 5*time.Minute)
 	requirePartsClient(t, suwaParts, "the Suwayomi under test, on its first sync of a 12,000 chapter library")
 	if n := requireFullCoverage(t, suwaParts); n != suggested {
 		t.Errorf("suwayomi used %d parts, want the server's suggestion %d", n, suggested)
@@ -184,6 +178,17 @@ func suggestedPartsFor(t *testing.T, ctx context.Context, srv *harness.SyncServe
 		t.Fatalf("the server suggests %d parts for %d chapters, want at least %d", caps.SuggestedParts, partsChapters, minPartsForLargeLibrary)
 	}
 	return caps.SuggestedParts
+}
+
+func suwaSyncMerges(t *testing.T, ctx context.Context, srv *harness.SyncServer, suwa *harness.Suwayomi, timeout time.Duration) []harness.PartMerge {
+	t.Helper()
+	start := time.Now()
+	suwaSyncWithin(t, ctx, suwa, timeout)
+	device, err := srv.WaitForDeviceSync(ctx, start, serverSeenWait)
+	if err != nil {
+		t.Fatalf("suwayomi synced but the server saw no device: %v", err)
+	}
+	return partMergesOf(t, srv, device.DeviceID)
 }
 
 func partMergesOf(t *testing.T, srv *harness.SyncServer, device string) []harness.PartMerge {
