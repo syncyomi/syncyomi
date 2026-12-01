@@ -69,9 +69,7 @@ func TestS33_DevicesFullSyncInParts(t *testing.T) {
 	suggested := suggestedPartsFor(t, ctx, main)
 	resetApp(t, ctx, emuB, main)
 	deviceB := syncViaBroadcast(t, ctx, emuB, main)
-	if deviceB == deviceA {
-		t.Fatalf("both emulators synced as device %q, so their merges cannot be told apart", deviceA)
-	}
+	requireDistinctDevices(t, deviceA, deviceB)
 
 	if n := requireFullCoverage(t, partMergesOf(t, main, deviceB)); n != suggested {
 		t.Errorf("the empty device used %d parts, want the server's suggestion %d", n, suggested)
@@ -152,6 +150,13 @@ func assertDeviceRemovalsInDelta(t *testing.T, delta *pb.Backup, removed *pb.Bac
 		return
 	}
 	requireDeletion(t, delta, "manga", backup.MangaKey(removed.Source, removed.Url))
+}
+
+func requireDistinctDevices(t *testing.T, a, b string) {
+	t.Helper()
+	if a == b {
+		t.Fatalf("both emulators synced as device %q, so their merges cannot be told apart", a)
+	}
 }
 
 func requirePartsFeature(t *testing.T, ctx context.Context, srv *harness.SyncServer) {

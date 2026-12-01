@@ -90,9 +90,7 @@ func TestS35_RealBackupFullSyncInParts(t *testing.T) {
 
 	resetApp(t, ctx, emuB, srv)
 	deviceB, wall := syncDeviceTimed(t, ctx, emuB, srv, realSyncWait)
-	if deviceB == deviceA {
-		t.Fatalf("both emulators synced as device %q, so their merges cannot be told apart", deviceA)
-	}
+	requireDistinctDevices(t, deviceA, deviceB)
 	pulled := partMergesOf(t, srv, deviceB)
 	logSync(t, "device B first sync", wall, pulled)
 	assertPartsMatchSuggestion(t, pulled, "device B", suggested)
