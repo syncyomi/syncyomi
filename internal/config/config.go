@@ -351,7 +351,7 @@ func (c *AppConfig) load(configPath string) {
 
 	origin, err := normalizeWebauthnOrigin(c.Config.WebauthnOrigin)
 	if err != nil {
-		log.Fatalf("Invalid configuration in %v: %v", viper.ConfigFileUsed(), err)
+		log.Printf("Ignoring webauthnOrigin in %v, passkeys are off: %v", viper.ConfigFileUsed(), err)
 	}
 	c.Config.WebauthnOrigin = origin
 	if strings.TrimSpace(c.Config.WebauthnRpName) == "" {

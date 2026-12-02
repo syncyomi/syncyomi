@@ -322,6 +322,20 @@ func TestNew_webauthn(t *testing.T) {
 			t.Errorf("origin = %q, want none", c.Config.WebauthnOrigin)
 		}
 	})
+
+	t.Run("starts with passkeys off and says why when the origin cannot work", func(t *testing.T) {
+		dir := t.TempDir()
+		writeConfigFile(t, dir, "host = \"127.0.0.1\"\nsessionSecret = \"abc\"\nwebauthnOrigin = \"http://192.168.1.10:8282\"\n")
+
+		c, logs := loadConfig(t, dir)
+
+		if c.Config.WebauthnOrigin != "" {
+			t.Errorf("origin = %q, want none", c.Config.WebauthnOrigin)
+		}
+		if !strings.Contains(logs, "passkeys need a domain name") || !strings.Contains(logs, "passkeys are off") {
+			t.Errorf("logs = %q, want the reason and that passkeys are off", logs)
+		}
+	})
 }
 
 func TestNew_corsAllowedOrigins(t *testing.T) {

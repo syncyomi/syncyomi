@@ -12,7 +12,7 @@
 | `sessionSecret` | generated | signs the web UI session cookie; generated and written to `config.toml` on start when the key is missing or still the old placeholder |
 | `secureCookie` | `false` | mark the session cookie `Secure`; enable only behind HTTPS |
 | `corsAllowedOrigins` | empty | origins (`scheme://host[:port]`, no path, default ports dropped) of pages on the same site, such as another port or a subdomain, that may send the web UI session cookie; every other origin can still make requests without credentials |
-| `webauthnOrigin` | empty | the exact address people use to open SyncYomi (for example `https://sync.example.com`); setting it turns passkeys on. Needs a domain name over https (plain http only for `localhost`) |
+| `webauthnOrigin` | empty | the exact address people use to open SyncYomi (for example `https://sync.example.com`); setting it turns passkeys on. Needs a domain name over https (plain http only for `localhost`); any other value is ignored with a line on standard error at start-up, and passkeys stay off |
 | `webauthnRpName` | `SyncYomi` | name shown by the browser's passkey prompt |
 | `logLevel` | `DEBUG` | `ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE` |
 | `logPath` | empty | log file path; empty logs to stdout only |
