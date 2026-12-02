@@ -1,5 +1,43 @@
 # Changelog
 
+## [1.8.0](https://github.com/syncyomi/syncyomi/compare/v1.7.4...v1.8.0) (2026-12-02)
+
+
+### New Features
+
+* **auth:** change the web UI password from the UI or the command line ([#342](https://github.com/syncyomi/syncyomi/issues/342)) ([d62718f](https://github.com/syncyomi/syncyomi/commit/d62718f4c79305ff6766ecaac9e59674bbcf2bc9))
+* **auth:** hash passwords with the RFC 9106 profile and upgrade old hashes at login ([#346](https://github.com/syncyomi/syncyomi/issues/346)) ([1fe251a](https://github.com/syncyomi/syncyomi/commit/1fe251a6dcd4e3b225d0db633f7090231a705f20))
+* **auth:** sign in with passkeys ([#348](https://github.com/syncyomi/syncyomi/issues/348)) ([2e588cd](https://github.com/syncyomi/syncyomi/commit/2e588cd88a37d4e254aca54850b14e967aa7df2b))
+* **sync:** accept a client action time for tombstones ([#340](https://github.com/syncyomi/syncyomi/issues/340)) ([395b883](https://github.com/syncyomi/syncyomi/commit/395b8838e6e01ff80db851bc99a8548680091a8a))
+* **sync:** answer a full sync in parts with only what the client lacks ([#368](https://github.com/syncyomi/syncyomi/issues/368)) ([ba9766b](https://github.com/syncyomi/syncyomi/commit/ba9766bdfcda6770a959652e9a9ba7d140d44b52))
+* **sync:** carry tombstones explicitly in deltas ([#338](https://github.com/syncyomi/syncyomi/issues/338)) ([626ad49](https://github.com/syncyomi/syncyomi/commit/626ad49814611949f794f4c43db82999108f2b27))
+* **sync:** log each merge and guard its cost against library size ([#366](https://github.com/syncyomi/syncyomi/issues/366)) ([392945b](https://github.com/syncyomi/syncyomi/commit/392945bd93f29af671e2a5f078cf9d274994893a))
+* **sync:** unified tombstone deletion and delta propagation ([#335](https://github.com/syncyomi/syncyomi/issues/335)) ([bb752c3](https://github.com/syncyomi/syncyomi/commit/bb752c392941b7e8bff9a8ac8456d690afba322e))
+* **web:** sign in with passkeys and manage them in settings ([#349](https://github.com/syncyomi/syncyomi/issues/349)) ([aab274b](https://github.com/syncyomi/syncyomi/commit/aab274be6c0be8fa0bcbd902179057205ca0f394))
+
+
+### Bug Fixes
+
+* **auth:** hide which usernames exist from login timing and logs ([#344](https://github.com/syncyomi/syncyomi/issues/344)) ([8092c3f](https://github.com/syncyomi/syncyomi/commit/8092c3fe021cf3798ee7d7f74c8dc72f68c3710a))
+* **backup:** bound the size and record count of a decoded upload ([#364](https://github.com/syncyomi/syncyomi/issues/364)) ([d6f18f7](https://github.com/syncyomi/syncyomi/commit/d6f18f7019c4507391073a4a60397aa07cc99dca))
+* **e2e:** fail a suwayomi scenario as soon as the server crashes on startup ([#365](https://github.com/syncyomi/syncyomi/issues/365)) ([6894001](https://github.com/syncyomi/syncyomi/commit/689400126d732afaba4cbfe6393fcc1b9a083d20))
+* **e2e:** keep the test servers and device syncs on the local machine ([#372](https://github.com/syncyomi/syncyomi/issues/372)) ([8b32b6b](https://github.com/syncyomi/syncyomi/commit/8b32b6b5a6e1ae861c0341f046d9781585ceada3))
+* **e2e:** retry a repeatable adb command after a mid-command drop ([#367](https://github.com/syncyomi/syncyomi/issues/367)) ([e523c65](https://github.com/syncyomi/syncyomi/commit/e523c652eb651667fa5d529ce0d9e533ab229e99))
+* **http:** send the session cookie cross-origin only to configured origins ([#345](https://github.com/syncyomi/syncyomi/issues/345)) ([a13bdec](https://github.com/syncyomi/syncyomi/commit/a13bdecefe33b6ce01f2a092c4b016fc4dc4690a))
+* **sync:** commit a started merge and hold the write lock only while writing ([#362](https://github.com/syncyomi/syncyomi/issues/362)) ([e51717a](https://github.com/syncyomi/syncyomi/commit/e51717ac2efe0adf4957b91693af42942943bcd7))
+* **sync:** normalize sync timestamps to seconds ([#336](https://github.com/syncyomi/syncyomi/issues/336)) ([90b4007](https://github.com/syncyomi/syncyomi/commit/90b40072c0823e2b9e10365107552061827c333a))
+* **user:** store the first user with one conditional insert ([#361](https://github.com/syncyomi/syncyomi/issues/361)) ([64369ca](https://github.com/syncyomi/syncyomi/commit/64369ca26800704d76423812c926f631d44b401e))
+
+
+### Other Changes
+
+* **sync:** render the backup on demand instead of on every merge ([#360](https://github.com/syncyomi/syncyomi/issues/360)) ([910bc5c](https://github.com/syncyomi/syncyomi/commit/910bc5c1de11f743c1aa05ea64782e7bb336bed3))
+
+
+### Documentation
+
+* add a guide for running behind SSO or an access proxy ([#374](https://github.com/syncyomi/syncyomi/issues/374)) ([f80c5d2](https://github.com/syncyomi/syncyomi/commit/f80c5d27ec785256ab6d36f38adebb1f32db0689))
+
 ## [1.7.4](https://github.com/syncyomi/syncyomi/compare/v1.7.3...v1.7.4) (2026-10-29)
 
 
