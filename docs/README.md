@@ -8,6 +8,7 @@
 | [data-model.md](data-model.md) | are looking at the database tables |
 | [clients.md](clients.md) | update TachiyomiSY, Komikku or Suwayomi-Server to protocol v2 |
 | [operations.md](operations.md) | run a SyncYomi server: configuration, databases, upgrades, rolling back sync data |
+| [access-proxy.md](access-proxy.md) | put SSO, Cloudflare Access or another login portal in front of a server reachable from the internet |
 | [development.md](development.md) | want to build, test or contribute |
 
 The machine-readable API description lives in [`../OpenAPI.yaml`](../OpenAPI.yaml).

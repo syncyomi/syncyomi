@@ -126,6 +126,8 @@ Change it in the web UI under *Settings → Security*. If you are locked out, ru
 
 #### Configuration for Reverse Proxy Users
 
+To put SSO, Cloudflare Access or another login portal in front of SyncYomi without breaking sync, see [Running SyncYomi behind SSO or an access proxy](docs/access-proxy.md).
+
 If you're using a reverse proxy and your setup includes a sub-directory, it's crucial to update the baseUrl value in your configuration. Additionally, adjust your proxy settings to exclude this suffix. Below is an example configuration for nginx:
 
 ```nginx
