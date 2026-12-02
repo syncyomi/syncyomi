@@ -106,6 +106,8 @@ describe("PasskeySettings", () => {
     const wrapper = await mountSettings();
 
     expect(wrapper.text()).toContain("webauthnOrigin");
+    expect(wrapper.text()).toContain("https domain name");
+    expect(wrapper.text()).toContain("IP address");
     expect(wrapper.find("form").exists()).toBe(false);
     expect(mocks.list).not.toHaveBeenCalled();
   });

@@ -20,8 +20,10 @@
         <v-col v-else-if="serverOff" cols="12">
           <v-alert type="info" variant="tonal">
             Passkeys are off on this server. Set
-            <code>webauthnOrigin</code> to the address you use to open SyncYomi
-            in <code>config.toml</code> and restart to turn them on.
+            <code>webauthnOrigin</code> in <code>config.toml</code> to the
+            https domain name you use to open SyncYomi and restart to turn
+            them on. An IP address or a plain http address (other than
+            localhost) cannot be used for passkeys and is ignored.
           </v-alert>
         </v-col>
 
