@@ -13,31 +13,35 @@ SyncYomi has two kinds of traffic, and they need different treatment:
 
 | Traffic | Paths | Who sends it | How SyncYomi authenticates it |
 |---|---|---|---|
-| Web UI | everything except the sync API | a browser | password or passkey, session cookie |
-| Sync API | `/api/sync/*` | the apps | the `X-API-Token` header |
-
-With a `baseUrl` such as `/syncyomi/`, the sync API is under `/syncyomi/api/sync/*`.
+| Sync API | `/api/sync/content`, `/api/sync/event`, `/api/sync/v2/*` | the apps | the `X-API-Token` header |
+| Web UI | everything else, including `/api/sync/admin/*` | a browser | password or passkey, session cookie |
 
 ## The setup that works with every client
 
-Put the proxy's login in front of the web UI and let `/api/sync/*` through without it.
+Put the proxy's login in front of the web UI and let only the three sync API paths through
+without it.
 
-This does not leave the sync API open. Every request under `/api/sync/` still needs a valid API
-key or a web UI session, and SyncYomi answers `401` without one. API keys are 128 random bits, so
-they cannot be guessed; treat one like a password and delete it under *Settings → API Keys* if a
-device is lost.
+This does not leave those paths open. Each still needs a valid API key or a web UI session, and
+SyncYomi answers `401` without one. API keys are 128 random bits, so they cannot be guessed;
+treat one like a password and delete it under *Settings → Api Keys* if a device is lost.
+
+Do not bypass all of `/api/sync/`: `/api/sync/admin/*` is what the web UI uses to show devices
+and to download or restore sync history, and it belongs behind the proxy with the rest of the UI.
 
 Health checks (`/api/healthz/liveness` and `/api/healthz/readiness`) take no credentials. Let
 them through as well if a monitor outside the proxy calls them.
 
+The examples assume SyncYomi is served at the root of `sync.example.com`. With a `baseUrl` such
+as `/syncyomi/`, put that prefix in front of every path below.
+
 ### Cloudflare Access
 
-Create two self-hosted applications for the same hostname. Cloudflare applies the one with the
-most specific path.
+Create two self-hosted applications for the same hostname. The more specific path wins.
 
 1. `sync.example.com` with your normal *Allow* policy (your identity provider, your email).
-2. `sync.example.com/api/sync` with a single policy whose action is *Bypass* and whose rule
-   includes *Everyone*.
+2. An application with the three paths `sync.example.com/api/sync/v2`,
+   `sync.example.com/api/sync/content` and `sync.example.com/api/sync/event`, and a single
+   policy whose action is *Bypass* and whose rule includes *Everyone*.
 
 ### Authelia
 
@@ -48,7 +52,7 @@ access_control:
   rules:
     - domain: sync.example.com
       resources:
-        - '^/api/sync/.*$'
+        - '^/api/sync/(content|event|v2/.*)$'
       policy: bypass
     - domain: sync.example.com
       policy: one_factor
@@ -60,12 +64,12 @@ In the proxy provider for SyncYomi, add the sync API to *Unauthenticated Paths* 
 expression per line):
 
 ```
-^/api/sync/.*
+^/api/sync/(content|event|v2/.*)$
 ```
 
 ### nginx with `auth_request` or basic auth
 
-Protect `/` and declare the sync API as its own location without the auth directives.
+Put the auth directive on `/` only, and give the sync API its own location without it.
 
 ```nginx
 location / {
@@ -73,42 +77,50 @@ location / {
     proxy_pass http://127.0.0.1:8282;
 }
 
-location /api/sync/ {
-    auth_request off;              # or auth_basic off;
+location ~ ^/api/sync/(content|event|v2/) {
     proxy_pass http://127.0.0.1:8282;
-    client_max_body_size 0;
+    proxy_http_version 1.1;
     proxy_request_buffering off;
+    client_max_body_size 0;
     proxy_read_timeout 300s;
 }
 ```
 
-A sync upload can be large and a merge can take a while on a big library, which is what the last
-three lines are for. Cloudflare limits a request body to 100 MB on the free plan; clients that
-split a full sync into parts stay well under it.
+If the auth directive sits at `server` level instead, add `auth_request off;` (or
+`auth_basic off;`) to the sync location. The last four lines are there because a sync upload can
+be large and a merge can take a while on a big library. Cloudflare limits a request body to
+100 MB on the Free and Pro plans; SyncYomi's own default limit (`syncMaxBodySizeMB`) is 64 MB.
 
 ## Keeping the proxy's login on the sync API too
 
 This needs a client that can send the proxy's credentials with each sync request, for example a
-Cloudflare Access service token (`CF-Access-Client-Id` and `CF-Access-Client-Secret` headers) or
-a basic-auth `Authorization` header. Whether a client can do that is up to the client; check its
-sync settings for extra request headers. A browser login (an SSO redirect) cannot be completed by
-a sync client at all.
+Cloudflare Access service token (`CF-Access-Client-Id` and `CF-Access-Client-Secret` headers,
+with a policy whose action is *Service Auth*) or a basic-auth `Authorization` header. Whether a
+client can do that is up to the client; check its sync settings for extra request headers. A
+browser login (an SSO redirect) cannot be completed by a sync client at all.
 
 If you go this way, the `X-API-Token` header must still reach SyncYomi unchanged, and the proxy
 must answer a rejected request with an error status, not a redirect to a login page.
 
 ## Forward the client address
 
-SyncYomi limits failed web UI logins per client address, and it reads that address from
-`X-Real-IP` or `X-Forwarded-For`. Make the proxy set one of them from the connection it accepted,
-overwriting whatever the client sent:
+SyncYomi limits failed web UI logins per client address. It takes the address from the first of
+these headers that is present: `True-Client-IP`, `X-Real-IP`, then the leftmost entry of
+`X-Forwarded-For`. It trusts whatever arrives, so the proxy has to set them itself. In nginx:
 
 ```nginx
-proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header True-Client-IP  $remote_addr;
+proxy_set_header X-Real-IP       $remote_addr;
+proxy_set_header X-Forwarded-For $remote_addr;
 ```
 
-Without it, every visitor appears to come from the proxy, so one person's failed logins block
-everybody for 15 minutes. See
+When nginx itself sits behind Cloudflare, `$remote_addr` is a Cloudflare address. Restore the
+visitor's address first with `real_ip_header CF-Connecting-IP;` and a `set_real_ip_from` line for
+each Cloudflare range.
+
+If the proxy passes a client-supplied header through, as a Cloudflare Tunnel pointed straight at
+SyncYomi can, a visitor can choose the address the limit counts against and so evade it. The
+proxy's own login in front of the web UI is what protects the password in that setup. See
 [Web UI password and login protection](operations.md#web-ui-password-and-login-protection).
 
 ## Checking it
