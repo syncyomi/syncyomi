@@ -279,9 +279,9 @@ type Config interface {
 }
 
 type AppConfig struct {
-	Config                *domain.Config
-	IgnoredWebauthnOrigin error
-	m                     sync.Mutex
+	Config            *domain.Config
+	WebauthnOriginErr error
+	m                 sync.Mutex
 }
 
 func New(configPath string, version string) *AppConfig {
@@ -352,7 +352,9 @@ func (c *AppConfig) load(configPath string) {
 
 	origin, err := normalizeWebauthnOrigin(c.Config.WebauthnOrigin)
 	c.Config.WebauthnOrigin = origin
-	c.IgnoredWebauthnOrigin = err
+	if err != nil {
+		c.WebauthnOriginErr = fmt.Errorf("%s: %w", viper.ConfigFileUsed(), err)
+	}
 	if strings.TrimSpace(c.Config.WebauthnRpName) == "" {
 		c.Config.WebauthnRpName = defaultWebauthnRpName
 	}

@@ -299,8 +299,8 @@ func TestNew_webauthn(t *testing.T) {
 		if c.Config.WebauthnOrigin != "https://sync.example.com" || c.Config.WebauthnRpName != "SyncYomi" {
 			t.Errorf("origin = %q, rp name = %q, want https://sync.example.com and SyncYomi", c.Config.WebauthnOrigin, c.Config.WebauthnRpName)
 		}
-		if c.IgnoredWebauthnOrigin != nil {
-			t.Errorf("IgnoredWebauthnOrigin = %v, want nil for a usable origin", c.IgnoredWebauthnOrigin)
+		if c.WebauthnOriginErr != nil {
+			t.Errorf("WebauthnOriginErr = %v, want nil for a usable origin", c.WebauthnOriginErr)
 		}
 	})
 
@@ -335,8 +335,9 @@ func TestNew_webauthn(t *testing.T) {
 		if c.Config.WebauthnOrigin != "" {
 			t.Errorf("origin = %q, want none", c.Config.WebauthnOrigin)
 		}
-		if c.IgnoredWebauthnOrigin == nil || !strings.Contains(c.IgnoredWebauthnOrigin.Error(), "passkeys need a domain name") {
-			t.Errorf("IgnoredWebauthnOrigin = %v, want the reason the origin cannot work", c.IgnoredWebauthnOrigin)
+		if c.WebauthnOriginErr == nil || !strings.Contains(c.WebauthnOriginErr.Error(), "passkeys need a domain name") ||
+			!strings.Contains(c.WebauthnOriginErr.Error(), filepath.Join(dir, "config.toml")) {
+			t.Errorf("WebauthnOriginErr = %v, want the config file and the reason the origin cannot work", c.WebauthnOriginErr)
 		}
 	})
 }
