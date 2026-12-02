@@ -299,6 +299,9 @@ func TestNew_webauthn(t *testing.T) {
 		if c.Config.WebauthnOrigin != "https://sync.example.com" || c.Config.WebauthnRpName != "SyncYomi" {
 			t.Errorf("origin = %q, rp name = %q, want https://sync.example.com and SyncYomi", c.Config.WebauthnOrigin, c.Config.WebauthnRpName)
 		}
+		if c.IgnoredWebauthnOrigin != nil {
+			t.Errorf("IgnoredWebauthnOrigin = %v, want nil for a usable origin", c.IgnoredWebauthnOrigin)
+		}
 	})
 
 	t.Run("falls back to the default relying party name when it is blank", func(t *testing.T) {
@@ -327,13 +330,13 @@ func TestNew_webauthn(t *testing.T) {
 		dir := t.TempDir()
 		writeConfigFile(t, dir, "host = \"127.0.0.1\"\nsessionSecret = \"abc\"\nwebauthnOrigin = \"http://192.168.1.10:8282\"\n")
 
-		c, logs := loadConfig(t, dir)
+		c, _ := loadConfig(t, dir)
 
 		if c.Config.WebauthnOrigin != "" {
 			t.Errorf("origin = %q, want none", c.Config.WebauthnOrigin)
 		}
-		if !strings.Contains(logs, "passkeys need a domain name") || !strings.Contains(logs, "passkeys are off") {
-			t.Errorf("logs = %q, want the reason and that passkeys are off", logs)
+		if c.IgnoredWebauthnOrigin == nil || !strings.Contains(c.IgnoredWebauthnOrigin.Error(), "passkeys need a domain name") {
+			t.Errorf("IgnoredWebauthnOrigin = %v, want the reason the origin cannot work", c.IgnoredWebauthnOrigin)
 		}
 	})
 }
