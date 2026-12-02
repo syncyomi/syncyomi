@@ -52,7 +52,7 @@ access_control:
   rules:
     - domain: sync.example.com
       resources:
-        - '^/api/sync/(content|event|v2/.*)$'
+        - '^/api/sync/(content|event|v2/)'
       policy: bypass
     - domain: sync.example.com
       policy: one_factor
@@ -61,10 +61,17 @@ access_control:
 ### Authentik
 
 In the proxy provider for SyncYomi, add the sync API to *Unauthenticated Paths* (one regular
-expression per line):
+expression per line). In *Proxy* and *Forward auth (single application)* mode the expression is
+matched against the path:
 
 ```
-^/api/sync/(content|event|v2/.*)$
+^/api/sync/(content|event|v2/)
+```
+
+In *Forward auth (domain level)* mode it is matched against the whole address:
+
+```
+^https://sync\.example\.com/api/sync/(content|event|v2/)
 ```
 
 ### nginx with `auth_request` or basic auth
@@ -106,7 +113,9 @@ must answer a rejected request with an error status, not a redirect to a login p
 
 SyncYomi limits failed web UI logins per client address. It takes the address from the first of
 these headers that is present: `True-Client-IP`, `X-Real-IP`, then the leftmost entry of
-`X-Forwarded-For`. It trusts whatever arrives, so the proxy has to set them itself. In nginx:
+`X-Forwarded-For`. It trusts whatever arrives, so the proxy has to set them itself. In nginx, put
+these in every `location` that proxies to SyncYomi; a location with any `proxy_set_header` of its
+own ignores the ones set at `server` level:
 
 ```nginx
 proxy_set_header True-Client-IP  $remote_addr;
