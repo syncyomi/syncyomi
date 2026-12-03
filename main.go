@@ -111,6 +111,8 @@ func main() {
 	log.Info().Msgf("Using database: %s", db.Driver)
 	if passkeyService.Enabled() {
 		log.Info().Msgf("Passkeys enabled for %s", cfg.Config.WebauthnOrigin)
+	} else if cfg.WebauthnOriginErr != nil {
+		log.Warn().Err(cfg.WebauthnOriginErr).Msg("Ignoring webauthnOrigin, passkeys are off")
 	}
 
 	events.NewSubscribers(log, bus, notificationService)

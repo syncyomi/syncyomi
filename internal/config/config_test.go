@@ -299,6 +299,9 @@ func TestNew_webauthn(t *testing.T) {
 		if c.Config.WebauthnOrigin != "https://sync.example.com" || c.Config.WebauthnRpName != "SyncYomi" {
 			t.Errorf("origin = %q, rp name = %q, want https://sync.example.com and SyncYomi", c.Config.WebauthnOrigin, c.Config.WebauthnRpName)
 		}
+		if c.WebauthnOriginErr != nil {
+			t.Errorf("WebauthnOriginErr = %v, want nil for a usable origin", c.WebauthnOriginErr)
+		}
 	})
 
 	t.Run("falls back to the default relying party name when it is blank", func(t *testing.T) {
@@ -320,6 +323,21 @@ func TestNew_webauthn(t *testing.T) {
 
 		if c.Config.WebauthnOrigin != "" {
 			t.Errorf("origin = %q, want none", c.Config.WebauthnOrigin)
+		}
+	})
+
+	t.Run("starts with passkeys off and says why when the origin cannot work", func(t *testing.T) {
+		dir := t.TempDir()
+		writeConfigFile(t, dir, "host = \"127.0.0.1\"\nsessionSecret = \"abc\"\nwebauthnOrigin = \"http://192.168.1.10:8282\"\n")
+
+		c, _ := loadConfig(t, dir)
+
+		if c.Config.WebauthnOrigin != "" {
+			t.Errorf("origin = %q, want none", c.Config.WebauthnOrigin)
+		}
+		if c.WebauthnOriginErr == nil || !strings.Contains(c.WebauthnOriginErr.Error(), "passkeys need a domain name") ||
+			!strings.Contains(c.WebauthnOriginErr.Error(), filepath.Join(dir, "config.toml")) {
+			t.Errorf("WebauthnOriginErr = %v, want the config file and the reason the origin cannot work", c.WebauthnOriginErr)
 		}
 	})
 }
