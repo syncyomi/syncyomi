@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.1](https://github.com/syncyomi/syncyomi/compare/v1.8.0...v1.8.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **config:** start with passkeys off when webauthnOrigin cannot work ([#376](https://github.com/syncyomi/syncyomi/issues/376)) ([328eb6b](https://github.com/syncyomi/syncyomi/commit/328eb6bc2096a3124f79d053556231e0b76f6b7f))
+
 ## [1.8.0](https://github.com/syncyomi/syncyomi/compare/v1.7.4...v1.8.0) (2026-12-02)
 
 
