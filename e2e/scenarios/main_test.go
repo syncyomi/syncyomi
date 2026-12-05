@@ -58,6 +58,12 @@ func run(m *testing.M) int {
 		fmt.Println("emulator output is private to this run and no logcat is captured:", privateDir)
 	}
 
+	portA, portB, err := harness.EmulatorPorts()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+
 	ctx := context.Background()
 	fmt.Println("booting emulators (first boot can take a few minutes)...")
 	type bootResult struct {
@@ -67,11 +73,11 @@ func run(m *testing.M) int {
 	chA := make(chan bootResult, 1)
 	chB := make(chan bootResult, 1)
 	go func() {
-		e, err := harness.StartEmulator(ctx, "syncE2E-a", 5554, emulatorLogs, false)
+		e, err := harness.StartEmulator(ctx, "syncE2E-a", portA, emulatorLogs, false)
 		chA <- bootResult{e, err}
 	}()
 	go func() {
-		e, err := harness.StartEmulator(ctx, "syncE2E-b", 5556, emulatorLogs, false)
+		e, err := harness.StartEmulator(ctx, "syncE2E-b", portB, emulatorLogs, false)
 		chB <- bootResult{e, err}
 	}()
 	ra, rb := <-chA, <-chB

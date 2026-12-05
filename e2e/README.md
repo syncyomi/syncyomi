@@ -43,7 +43,9 @@ Env vars:
 | `E2E_TACHIYOMI_APK` | `~/projects/TachiyomiSY/app/build/outputs/apk/debug/app-x86_64-debug.apk` | APK under test |
 | `E2E_SUWAYOMI_JAR` | unset | Suwayomi shadowJar (Suwayomi scenarios skip without it) |
 | `E2E_REQUIRE_PARTS` | unset | `1` fails S33–S35 instead of skipping them when the client sends no parts; S35 also fails when the server suggests fewer than two parts for the uploaded library |
+| `E2E_REQUIRE_ITEMS` | unset | `1` fails S36 instead of skipping it when the client uploads no items. In CI the dispatch input `require_items` or the repository variable of the same name sets it |
 | `E2E_REAL_BACKUP` | unset | Path of a private `.tachibk`; S35 syncs it and skips without it |
+| `E2E_EMULATOR_PORT_A`, `E2E_EMULATOR_PORT_B` | `5554`, `5556` | Console ports of `syncE2E-a` and `syncE2E-b` (serials `emulator-<port>`); even, 5554–5682, different from each other. Set them when another emulator already holds a default |
 | `E2E_KEEP` | unset | `1` leaves emulators running after the suite for debugging |
 
 ## How it works
@@ -150,6 +152,7 @@ Env vars:
 | S33 devices, full sync in parts | A device holding 12,000 chapters pushes its first sync to an empty server as at least two `X-Sync-Part` merges covering every index, so the server holds the whole library; a second, empty device pulls it in the part count the server suggests |
 | S34 Suwayomi, full sync in parts | Suwayomi pulls the same library in the suggested part count and converges to it; then a manga removed from the library and a category deleted on the device reach the server's delta (its `deletions` list carries the category) and Suwayomi |
 | S35 real backup (opt-in) | A real user backup restored on a device syncs to a fresh server in parts, a second empty device and Suwayomi receive the same library, and a sync with no changes is a delta |
+| S36 source categories as items (UI) | TachiyomiSY source categories sync as client-defined items between two devices: create, assign a source, rename, reorder and delete each reach the peer, the server holds the `sy.source_category` items and the deletion, nothing comes back, and two devices that create the same name end with one |
 
 v1 suite (`scenarios/v1/`, server only):
 
@@ -338,5 +341,5 @@ logs, the adb server log with transport tracing, and the `netsimd` logs) as
 
 ## Ports
 
-8790 (SyncYomi server), 4568 (Suwayomi), 5554/5556 (emulators). The doctor
+8790 (SyncYomi server), 4568 (Suwayomi), 5554/5556 (emulators, see `E2E_EMULATOR_PORT_A`/`_B`). The doctor
 warns if any are taken.

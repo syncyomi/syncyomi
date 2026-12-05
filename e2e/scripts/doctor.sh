@@ -34,7 +34,7 @@ else
     warn "E2E_SUWAYOMI_JAR not set (only needed for Suwayomi scenarios)"
 fi
 
-for port in 8790 8791 8792 4568 5554 5556; do
+for port in 8790 8791 8792 4568 "${E2E_EMULATOR_PORT_A:-5554}" "${E2E_EMULATOR_PORT_B:-5556}"; do
     if ss -ltn "sport = :$port" 2>/dev/null | grep -q ":$port"; then
         warn "port $port in use (suite expects it free)"
     else
