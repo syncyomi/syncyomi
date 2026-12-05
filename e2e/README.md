@@ -44,6 +44,7 @@ Env vars:
 | `E2E_SUWAYOMI_JAR` | unset | Suwayomi shadowJar (Suwayomi scenarios skip without it) |
 | `E2E_REQUIRE_PARTS` | unset | `1` fails S33–S35 instead of skipping them when the client sends no parts; S35 also fails when the server suggests fewer than two parts for the uploaded library |
 | `E2E_REAL_BACKUP` | unset | Path of a private `.tachibk`; S35 syncs it and skips without it |
+| `E2E_EMULATOR_PORT_A`, `E2E_EMULATOR_PORT_B` | `5554`, `5556` | Console ports of `syncE2E-a` and `syncE2E-b` (serials `emulator-<port>`); even, 5554–5682, different from each other. Set them when another emulator already holds a default |
 | `E2E_KEEP` | unset | `1` leaves emulators running after the suite for debugging |
 
 ## How it works
@@ -338,5 +339,5 @@ logs, the adb server log with transport tracing, and the `netsimd` logs) as
 
 ## Ports
 
-8790 (SyncYomi server), 4568 (Suwayomi), 5554/5556 (emulators). The doctor
+8790 (SyncYomi server), 4568 (Suwayomi), 5554/5556 (emulators, see `E2E_EMULATOR_PORT_A`/`_B`). The doctor
 warns if any are taken.
