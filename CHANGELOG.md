@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.9.0](https://github.com/syncyomi/syncyomi/compare/v1.8.1...v1.9.0) (2026-12-05)
+
+
+### New Features
+
+* **sync:** sync client-defined item kinds ([#382](https://github.com/syncyomi/syncyomi/issues/382)) ([a1265e1](https://github.com/syncyomi/syncyomi/commit/a1265e170b4aa78f5f6b5a13e8b5898e8dbca004))
+
+
+### Documentation
+
+* explain the CrowdSec AppSec 403 on sync uploads behind Traefik ([#381](https://github.com/syncyomi/syncyomi/issues/381)) ([4923346](https://github.com/syncyomi/syncyomi/commit/4923346720345272b8511cc15822811105638093))
+
 ## [1.8.1](https://github.com/syncyomi/syncyomi/compare/v1.8.0...v1.8.1) (2026-12-03)
 
 
