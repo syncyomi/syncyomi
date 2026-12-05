@@ -419,8 +419,8 @@ Backup {
 ```
 
 The order item is only sent once the order differs from ascending uid, so a server can hold source
-categories and no order item. The `version` of an item counts the changes this device has synced
-for that record. It is not a counter of the database row, which a reorder would also raise on rows
+categories and no order item. The `version` of an item counts the synced changes of that
+record. It is not a counter of the database row, which a reorder would also raise on rows
 whose content did not change.
 
 Deleting it on this device:
@@ -438,8 +438,8 @@ Backup {
 }
 ```
 
-and it deletes its local source category 7. A tombstone only comes back when the server's copy
-won over what the device uploaded, so the device applies it without comparing times.
+and it deletes its local source category 7. The server has already weighed the tombstone against
+whatever the device uploaded in that request, so the device applies it without comparing times.
 
 ## Merge rules
 
