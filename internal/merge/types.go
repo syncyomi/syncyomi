@@ -71,9 +71,7 @@ func KeyProblem(kind Kind, key string) string {
 
 func ParseKind(name string) (Kind, bool) {
 	kind := Kind(name)
-	switch kind {
-	case KindManga, KindChapter, KindCategory, KindHistory, KindSource, KindAppPref,
-		KindSourcePref, KindExtStore, KindSavedSearch, KindExtra:
+	if slices.Contains(BuiltinKinds, kind) || IsCustomKind(kind) {
 		return kind, true
 	}
 	return "", false

@@ -54,6 +54,28 @@ func TestIsCustomKind(t *testing.T) {
 	}
 }
 
+func TestParseKindAcceptsCustomKinds(t *testing.T) {
+	cases := []struct {
+		name   string
+		in     string
+		want   Kind
+		wantOK bool
+	}{
+		{"builtin", "manga", KindManga, true},
+		{"custom", "source_category", Kind("source_category"), true},
+		{"invalid custom", "Source Category", "", false},
+		{"empty", "", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := ParseKind(tc.in)
+			if got != tc.want || ok != tc.wantOK {
+				t.Errorf("ParseKind(%q) = %q, %v; want %q, %v", tc.in, got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+}
+
 func TestValidKey(t *testing.T) {
 	cases := []struct {
 		name string
