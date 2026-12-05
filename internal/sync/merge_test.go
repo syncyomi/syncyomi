@@ -629,7 +629,7 @@ func TestMerge_FullResponseCarriesNoDeletions(t *testing.T) {
 
 	full := sync2(t, svc, "D", 0, true, &pb.Backup{})
 	if len(full.Backup.Deletions) != 0 {
-		t.Errorf("full response deletions = %v, want none: only a delta carries the list", full.Backup.Deletions)
+		t.Errorf("full response deletions = %v, want none: nothing in the upload lost to a tombstone", full.Backup.Deletions)
 	}
 
 	snap, err := svc.Snapshot(ctx, "key1", full.Cursor)

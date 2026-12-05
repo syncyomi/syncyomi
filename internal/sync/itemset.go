@@ -46,6 +46,17 @@ func (s itemSet) addReturned(ctx context.Context, tx domain.SyncStoreReader, res
 	return nil
 }
 
+func returnedTombstones(ctx context.Context, tx domain.SyncStoreReader, res *merge.Result) ([]*pb.BackupDeletedItem, error) {
+	if len(res.ReturnKeys) == 0 {
+		return nil, nil
+	}
+	returned, err := tx.ItemsByKeys(ctx, res.ReturnKeys)
+	if err != nil {
+		return nil, err
+	}
+	return backup.DeletedItems(returned), nil
+}
+
 func changedByAnotherDevice(it *merge.Item, cursor int64, device string) bool {
 	return it.Seq > cursor && it.OriginDevice != device
 }

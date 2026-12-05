@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	stderrors "errors"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,9 +18,11 @@ import (
 )
 
 const (
-	refsSep      = "\x1f"
-	sqlBatchSize = 500
-	itemColumns  = "kind, key, parent_key, name, version, modified_at, deleted, refs, payload, seq, origin_device"
+	refsSep         = "\x1f"
+	sqlBatchSize    = 500
+	maxLookupParams = 1000
+	maxLookupKinds  = 200
+	itemColumns     = "kind, key, parent_key, name, version, modified_at, deleted, refs, payload, seq, origin_device"
 )
 
 func NewSyncStore(log logger.Logger, db *DB, historyLimit int) domain.SyncStore {
@@ -183,6 +187,17 @@ func (t *syncStoreTx) ItemsOfKind(ctx context.Context, kind merge.Kind) ([]*merg
 	return t.queryItems(ctx, sq.Eq{"user_api_key": t.apiKey, "kind": string(kind)})
 }
 
+func (t *syncStoreTx) ItemsOfCustomKinds(ctx context.Context) ([]*merge.Item, error) {
+	builtin := make([]string, len(merge.BuiltinKinds))
+	for i, kind := range merge.BuiltinKinds {
+		builtin[i] = string(kind)
+	}
+	return t.queryItems(ctx, sq.And{
+		sq.Eq{"user_api_key": t.apiKey},
+		sq.NotEq{"kind": builtin},
+	})
+}
+
 func (t *syncStoreTx) AllItems(ctx context.Context) ([]*merge.Item, error) {
 	return t.queryItems(ctx, sq.Eq{"user_api_key": t.apiKey})
 }
@@ -196,16 +211,47 @@ func (t *syncStoreTx) ItemsSince(ctx context.Context, seq int64) ([]*merge.Item,
 
 func (t *syncStoreTx) ItemsByKeys(ctx context.Context, keys map[merge.Kind][]string) ([]*merge.Item, error) {
 	var out []*merge.Item
-	for kind, ks := range keys {
-		found, err := t.GetItems(ctx, kind, ks)
+	for _, batch := range batchKeys(keys) {
+		groups := make(sq.Or, 0, len(batch))
+		for _, group := range batch {
+			groups = append(groups, sq.And{sq.Eq{"kind": string(group.kind)}, sq.Eq{"key": group.keys}})
+		}
+		found, err := t.queryItems(ctx, sq.And{sq.Eq{"user_api_key": t.apiKey}, groups})
 		if err != nil {
 			return nil, err
 		}
-		for _, it := range found {
-			out = append(out, it)
-		}
+		out = append(out, found...)
 	}
 	return out, nil
+}
+
+type kindKeys struct {
+	kind merge.Kind
+	keys []string
+}
+
+func batchKeys(keys map[merge.Kind][]string) [][]kindKeys {
+	var batches [][]kindKeys
+	var batch []kindKeys
+	params := 0
+	for _, kind := range slices.Sorted(maps.Keys(keys)) {
+		for rest := keys[kind]; len(rest) > 0; {
+			room := maxLookupParams - params - 1
+			if room < 1 || len(batch) == maxLookupKinds {
+				batches = append(batches, batch)
+				batch, params = nil, 0
+				continue
+			}
+			n := min(room, len(rest))
+			batch = append(batch, kindKeys{kind: kind, keys: rest[:n]})
+			params += 1 + n
+			rest = rest[n:]
+		}
+	}
+	if len(batch) > 0 {
+		batches = append(batches, batch)
+	}
+	return batches
 }
 
 func (t *syncStoreTx) ChildrenOf(ctx context.Context, mangaKeys []string) ([]*merge.Item, error) {
