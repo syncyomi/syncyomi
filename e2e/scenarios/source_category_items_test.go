@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -13,6 +14,8 @@ import (
 	"github.com/SyncYomi/SyncYomi/e2e/harness"
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
 )
+
+const requireItemsEnv = "E2E_REQUIRE_ITEMS"
 
 type wantSourceCategory struct {
 	Name    string
@@ -34,6 +37,7 @@ func TestS36_SourceCategoriesAsItems(t *testing.T) {
 	requireSourceCategories(t, ctx, emuA, []wantSourceCategory{{"Alpha", []int64{harness.LocalSourceID}}, {"Beta", nil}})
 	syncViaBroadcast(t, ctx, emuA, srv)
 	snap := snapshotNow(t, ctx, srv)
+	requireItemsClient(t, snap, "TachiyomiSY")
 	if got := len(itemsOfKind(snap, harness.SourceCategoryKind)); got != 2 {
 		t.Fatalf("server holds %d %s items after A's sync, want 2: %v", got, harness.SourceCategoryKind, itemKeys(snap))
 	}
@@ -109,6 +113,17 @@ func TestS36_SourceCategoriesAsItems(t *testing.T) {
 	if !slices.Equal(twinA.SourceIDs, twinB.SourceIDs) {
 		t.Errorf("Twin holds sources %v on A and %v on B, want the same", twinA.SourceIDs, twinB.SourceIDs)
 	}
+}
+
+func requireItemsClient(t *testing.T, snap *pb.Backup, who string) {
+	t.Helper()
+	if len(snap.Items) > 0 {
+		return
+	}
+	if os.Getenv(requireItemsEnv) == "1" {
+		t.Fatalf("%s uploaded no items, and %s=1 says its build syncs source categories as items", who, requireItemsEnv)
+	}
+	t.Skipf("%s uploaded no items: its build does not sync source categories as items (set %s=1 to fail instead)", who, requireItemsEnv)
 }
 
 func createSourceCategory(t *testing.T, ctx context.Context, e *harness.Emulator, name string) {

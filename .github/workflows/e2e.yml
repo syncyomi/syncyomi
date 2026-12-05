@@ -17,6 +17,10 @@ on:
         description: "Fail instead of skip the full sync in parts scenarios when a client sends no parts (off = repo variable E2E_REQUIRE_PARTS)"
         type: boolean
         default: false
+      require_items:
+        description: "Fail instead of skip the source categories as items scenario when the client uploads no items (off = repo variable E2E_REQUIRE_ITEMS)"
+        type: boolean
+        default: false
   pull_request:
 
 permissions:
@@ -299,8 +303,10 @@ jobs:
         env:
           E2E_TACHIYOMI_APK: /tmp/e2e-artifacts/app-x86_64-debug.apk
           REQUIRE_PARTS: ${{ inputs.require_parts || vars.E2E_REQUIRE_PARTS }}
+          REQUIRE_ITEMS: ${{ inputs.require_items || vars.E2E_REQUIRE_ITEMS }}
         run: |
           case "$REQUIRE_PARTS" in true | 1) export E2E_REQUIRE_PARTS=1 ;; esac
+          case "$REQUIRE_ITEMS" in true | 1) export E2E_REQUIRE_ITEMS=1 ;; esac
           adb kill-server || true
           ADB_TRACE=adb,transport adb start-server
           export E2E_SUWAYOMI_JAR="$(ls /tmp/e2e-artifacts/Suwayomi-Server-*.jar | head -1)"
