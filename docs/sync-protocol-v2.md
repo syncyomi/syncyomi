@@ -62,8 +62,9 @@ sequenceDiagram
 Body: a Tachiyomi backup (protobuf), the same bytes the client already produces for v1.
 For a delta the client includes only manga changed since its last successful upload (with
 only their changed chapters), **all** categories (the server needs them to map category
-numbers), and settings only when they changed. A manga without chapters in the body means
-"nothing to say about chapters", never "no chapters".
+numbers), settings only when they changed, and the
+[client-defined items](#client-defined-items) that changed. A manga without chapters in the body
+means "nothing to say about chapters", never "no chapters".
 
 The body may be sent with chunked transfer encoding, and repeated fields may arrive as
 separate records: a client can write each `backup_manga` element as its own field record and
@@ -79,11 +80,13 @@ Body: a backup with everything the client is missing:
 - all live categories (so the client can map category numbers and delete categories that
   vanished),
 - manga changed since the cursor by other devices (each with its complete chapter list and
-  history, also when only one chapter or history entry changed), settings changed since the cursor, and any item where the
+  history, also when only one chapter or history entry changed), settings and
+  [client-defined items](#client-defined-items) changed since the cursor, and any item where the
   server copy won over the client's,
 - every tombstone in that set, listed explicitly in `deletions`,
 - with `X-Sync-Cursor: 0` or `X-Sync-Full: true`: the complete library, unless the request
-  carries `X-Sync-Part`: then what the client lacks in that part.
+  carries `X-Sync-Part`: then what the client lacks in that part. A tombstone that won over an
+  item of the upload is listed in `deletions` here too, so the client drops its stale copy.
 
 | Header | Meaning |
 |---|---|
@@ -121,7 +124,7 @@ message Backup {
 
 | Field | Meaning |
 |---|---|
-| `kind` | the sync item kind: `manga`, `chapter`, `history`, `category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search` or `extra` |
+| `kind` | the sync item kind: `manga`, `chapter`, `history`, `category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search` or `extra`, or the name of a [client-defined kind](#client-defined-items) |
 | `key` | the item's merge key, the same one `/v2/deletions` accepts: `source\|url`, `<manga key>\x1f<url>`, `uid:<uid>`, natural keys for settings |
 | `seq` | the `seq` of the deletion, so a client can tell it from a newer resurrection |
 | `at` | when the deletion happened, in Unix seconds: the action time the client sent, or the server's receipt time when it sent none (`0` for a tombstone stored before the field existed). A client skips a tombstone whose `at` is older than its own copy, which is how a read newer than the deletion survives |
@@ -132,9 +135,11 @@ message Backup {
 - Every tombstone of the delta's item set appears exactly once, sorted by `kind` then `key`.
   It is this delta's tombstones, not the key's whole deletion history: an unchanged delta
   carries none.
-- The list is a delta field only. A full snapshot, the render cache and the v1 payload never
-  carry it; absence there already conveys the deletion, and v1 clients would drop the unknown
-  field anyway.
+- The snapshot, the render cache and the v1 payload never carry the list; absence there already
+  conveys the deletion, and v1 clients would drop the unknown field anyway. Every merge answer
+  can carry it, whether it is a delta, a full answer or a part: it lists the tombstones that won
+  over an item of the upload, so a device that uploads a stale copy learns of the deletion, and in
+  a delta also the deletions other devices made since the cursor.
 - Field number 11000 is in the root-envelope band SyncYomi reserves for itself, 11000–11099.
   No fork borrows it: Aniyomi uses 500+, TachiyomiSY 600+, Komikku 610+ (620–632 nested),
   Chimahon 700+, TachiyomiJ2K 800+ (nested fields only), Suwayomi 9000+, and komi-kun
@@ -186,8 +191,9 @@ The body is the client's complete content for part `index` of `count`:
   without it strips those manga's category assignments whenever their copy wins. Categories are
   merged as usual in every part.
 - Settings (sources, preferences, source preferences, extension repositories, saved searches and
-  the unknown-field extra) are merged in whatever part they arrive in; a client sends them in part
-  0, because the server only returns missing settings in part 0.
+  the unknown-field extra) and [client-defined items](#client-defined-items) are merged in whatever
+  part they arrive in; a client sends them in part 0, because the server only returns missing
+  settings and client-defined items in part 0.
 - The merge itself is unchanged: what is written, tombstones, `seq`, the device cursor and the
   snapshot scheduling behave as for any other merge request.
 
@@ -214,9 +220,10 @@ complete library it holds only what the client lacks in this part:
    client did not upload is not listed;
 4. every manga the body did contain for which the server holds a live chapter or history entry
    the body did not contain, with its complete lists;
-5. in part 0 only: every live settings item whose key the body did not contain, and every
-   settings tombstone another device made after the request's `X-Sync-Cursor`, listed in
-   `deletions` even when the body uploaded the item again unchanged.
+5. in part 0 only: every live settings item and every live client-defined item whose key the body
+   did not contain, and every settings or client-defined tombstone another device made after the
+   request's `X-Sync-Cursor`, listed in `deletions` even when the body uploaded the item again
+   unchanged.
 
 Items written by this very request are not returned. An in-sync client therefore receives
 the category list and nothing else.
@@ -262,8 +269,9 @@ key holds nothing. A client may use another count within 1 to 1024.
 
 `POST /api/sync/v2/deletions` tombstones items a client deleted since its last sync, before
 the client's merge. The canonical body is `{"items": [{"kind": "<kind>", "key": "<key>", "at":
-<unix seconds>}, ...]}` and accepts all ten kinds: `manga`, `chapter`, `history`, `category`,
-`source`, `app_pref`, `source_pref`, `ext_store`, `saved_search` and `extra`. The legacy shapes
+<unix seconds>}, ...]}` and accepts all ten built-in kinds: `manga`, `chapter`, `history`,
+`category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search` and `extra`, and any
+valid [client-defined kind](#client-defined-items) name. The legacy shapes
 `{"deletedChapters": [...]}` and `{"deletedCategories": [uid, ...]}` are still accepted and map
 to `chapter` and `category` tombstones. Keys are the server's stored keys: manga
 `<source id>|<manga url>`, chapters and history entries `<manga key>` + `0x1f` + `<url>`,
@@ -275,14 +283,15 @@ receipt time", as clients did before the field existed. A timed tombstone only a
 stored row is not newer than `at`, so a delete made at t1 but synced at t4 no longer beats a
 write made at t2. The value is divided by 1000 when it is plainly in milliseconds, clamped to the
 server clock (a future stamp would block the row's resurrection), and a negative one applies to
-nothing. Only kinds whose live row carries a `modified_at` — manga, chapters, history and
-categories — can supersede a deletion; the six section kinds are stored with `modified_at = 0`,
-so a deletion of one still applies unconditionally.
+nothing. Only kinds whose live row carries a `modified_at` — manga, chapters, history,
+categories and client-defined items — can supersede a deletion; the six section kinds are stored
+with `modified_at = 0`, so a deletion of one still applies unconditionally.
 
 The submission is one transaction. A `200` means every input entry was processed, so a client
-can clear the whole batch it sent: an entry whose kind is unknown, whose key is empty or whose
-key is longer than 4096 bytes is acknowledged but not applied, and unknown, already-deleted or
-superseded keys are no-ops, so a retry is safe. A superseded key is acknowledged but not applied:
+can clear the whole batch it sent: an entry whose kind is neither built-in nor a valid
+client-defined name, or whose key is empty, contains a NUL byte or is longer than the kind's limit
+(4096 bytes, 1024 for a client-defined kind) is acknowledged but not applied, and unknown,
+already-deleted or superseded keys are no-ops, so a retry is safe. A superseded key is acknowledged but not applied:
 nothing changes, it is absent from deltas (the item stays live) and it does not count in
 `applied`. `acknowledged` counts every input entry before dedupe and `applied` counts only rows
 that actually changed. The only `400` answers are a body that is not JSON and a missing or
@@ -295,6 +304,133 @@ reappearing on the other devices.
 Older servers have no such route and answer `404`. Clients therefore only call it when they have
 pending deletions and keep a deletion pending until the call succeeds: an older server queues
 it, and it is applied as soon as the server is upgraded.
+
+## Client-defined items
+
+A client can sync records of its own, such as TachiyomiSY's source categories, without the server
+knowing the type. The server merges and tombstones them per record and never reads the payload.
+Unknown top-level backup fields keep going into the single opaque `extra` item, where the last
+uploader wins; a record type that needs per-record merging and deletion uses this instead.
+
+```proto
+message Backup {
+  // existing fields unchanged
+  repeated BackupSyncItem items = 11001;
+}
+
+message BackupSyncItem {
+  string kind        = 1;
+  string key         = 2;
+  int64  version     = 3;
+  int64  modified_at = 4;
+  bytes  payload     = 5;
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `kind` | the client's name for the record type, 1 to 64 characters of `[a-z0-9._-]`, starting with a letter, and never one of the ten built-in kind names (`manga`, `chapter`, `history`, `category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search`, `extra`) |
+| `key` | unique within the kind: not empty, no NUL byte, at most 1024 bytes. It is also what `/v2/deletions` takes |
+| `version` | the client's counter for the record; higher wins |
+| `modified_at` | Unix seconds (a millisecond value is divided by 1000, as everywhere), the tiebreaker for equal versions |
+| `payload` | opaque bytes the clients that share the kind understand; may be empty |
+
+Namespace a kind name with a dot, for example `sy.source_category`. SyncYomi will never add a
+built-in kind whose name contains a dot, so a namespaced kind can never collide with a future
+built-in one. The server does not require the dot.
+
+A request with an invalid item fails as a whole with `400` and merges nothing. The body of the
+answer is `{"message": ...}` and says which problem it is without repeating the key or the payload:
+a kind that is not a valid name or is one of the built-in names, an empty key, a key with a NUL
+byte, a key over 1024 bytes. The message names the kind only when it consists of letters, digits,
+`.`, `_` and `-`; otherwise it says `invalid kind`. The number of distinct kinds is not limited:
+the server looks records up by kind and key in batches, so a request costs queries in proportion to
+its keys, not to its kinds. A v1 upload or a history entry restored from the dashboard that holds
+invalid items is not rejected, since there is nobody to answer: the invalid items are dropped, a
+warning with their number is logged, and the rest is imported.
+
+A key repeated in one body keeps its higher `version`, then its newer `modified_at`. The field sits
+in the SyncYomi band (11000-11099) next to `deletions = 11000`, so no fork's parser reads it as
+anything else. It is a known field, so it never lands in `extra`: a field 11000 or 11001 that arrives
+with another wire type is dropped instead of being kept as an unknown field. Apart from the limits
+above, items have no limit of their own: they count toward the request body limit and, one record
+each, toward the record budget derived from it like every other repeated field.
+
+### Merge rule
+
+The rule for categories without the name fallback, applied per `kind` and `key`:
+
+- unknown key: stored;
+- stored copy live: the higher `version` wins; on equal `version` the newer `modified_at` wins, and
+  an upload whose payload equals the stored one changes nothing; on a full tie with a different
+  payload the stored copy is kept. The loser is returned to the uploading client, so the uploader
+  converges on the stored copy even on a full tie;
+- stored copy a tombstone: the upload wins only with a strictly higher `version` than the
+  tombstoned copy. A newer `modified_at` alone, or an equal or lower `version`, leaves the tombstone
+  and answers the upload with it in `deletions`. A client that deletes a record and later creates
+  the same key again therefore sends a `version` above any it sent for that key before.
+
+Client-defined kinds are not section kinds: there is no "client wins", and one device's item never
+replaces another's of a different key.
+
+### Deletions
+
+`POST /api/sync/v2/deletions` takes a client-defined kind in `items[].kind` exactly like a built-in
+kind, with the same `at` semantics as the kinds that carry a `modified_at`: a deletion applies only
+when the stored copy is not newer than `at`. A key the server never stored is a no-op, and so is a
+key over 1024 bytes, which is acknowledged but not applied. A tombstone
+reaches the other devices in the answer's `deletions` list with the kind's name, in the delta that
+follows it, and in the answer to a stale re-upload. A response without an item never means that it
+was deleted.
+
+### What an answer returns
+
+- **Delta** (`X-Sync-Cursor` > 0, no `X-Sync-Full`): every item written after the cursor by another
+  device, every tombstone of that set in `deletions`, and any item where the server copy beat the
+  uploaded one. The items this device wrote are not returned, and unchanged items do not ride
+  every delta (unlike categories); `X-Sync-Changed` is `true` when the answer carries one.
+- **Full answer** (cursor 0 or `X-Sync-Full: true` without `X-Sync-Part`) and the snapshot: every
+  live item of every client-defined kind. The full answer also lists in `deletions` each tombstone
+  that won over an item of the upload, as a delta does, so a device that uploads a stale copy of a
+  deleted record learns of the deletion; the snapshot has no upload and lists none.
+- **Full sync in parts**: items are merged in whatever part they arrive in and a client sends them in
+  part 0, like settings. Only part 0 returns the live items the body lacked and the tombstones other
+  devices made after the cursor; an item or tombstone that won over an uploaded item is returned in
+  the part that carried the uploaded copy.
+
+### Capability
+
+`GET /api/sync/v2/capabilities` lists `"items"` in `features` on a server that implements this. A
+server without it keeps every unknown field in `extra` and ignores `items`, so a client checks the
+feature before it sends `items` instead of its own `extra` field.
+
+### Example: source categories
+
+A client maps each source category to kind `sy.source_category` and key `uid:<uid>`, with its own
+encoding of the record as `payload`:
+
+```
+Backup {
+  items { kind: "sy.source_category"  key: "uid:7"  version: 3  modified_at: 1760000000  payload: <bytes> }
+}
+```
+
+Deleting it on this device:
+
+```http
+POST /api/sync/v2/deletions
+{"items":[{"kind":"sy.source_category","key":"uid:7","at":1760000100}]}
+```
+
+Another device's next merge answer then carries
+
+```
+Backup {
+  deletions { kind: "sy.source_category"  key: "uid:7"  seq: 42  at: 1760000100 }
+}
+```
+
+and it deletes its local source category 7, unless that row is newer than `at`.
 
 ## Merge rules
 
@@ -334,6 +470,9 @@ flowchart TD
   version; the later `last_read` wins.
 - Un-favouriting is a normal versioned change (`favorite=false` inside the manga), not a
   deletion.
+- Client-defined items follow the category rule without the name fallback, except that on a full
+  tie with a different payload the server copy is returned, see
+  [Client-defined items](#client-defined-items).
 - Settings (sources, preferences, source preferences, extension repos, saved searches) have
   no version: the client copy wins. A deleted setting comes back only when the client sends a
   different payload; a byte-identical upload from a stale device stays deleted.

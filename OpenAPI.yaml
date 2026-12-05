@@ -771,8 +771,10 @@ paths:
                     type: array
                     items:
                       type: string
-                    example: [parts]
-                    description: Optional protocol features; `parts` means the server understands `X-Sync-Part`
+                    example: [parts, items]
+                    description: |
+                      Optional protocol features; `parts` means the server understands `X-Sync-Part`, `items`
+                      means it merges client-defined items carried in `Backup.items` (field 11001)
                   fullSync:
                     type: object
                     properties:
@@ -802,9 +804,17 @@ paths:
         a larger one is rejected with `413`.
 
         The response is a backup with everything the client is missing: all live categories
-        plus manga, chapters and settings changed since `X-Sync-Cursor` by other devices and
-        any item where the server copy won. `X-Sync-Cursor: 0` or `X-Sync-Full: true` returns
-        the whole library.
+        plus manga, chapters, settings and client-defined items changed since `X-Sync-Cursor` by
+        other devices and any item where the server copy won. `X-Sync-Cursor: 0` or
+        `X-Sync-Full: true` returns the whole library, with the tombstones that won over an item of
+        the upload listed in `deletions`.
+
+        Client-defined items travel in `Backup.items` (field 11001). An invalid item (a kind that is
+        not a valid name or is built-in, an empty key, a key with a NUL byte or over 1024 bytes)
+        fails the whole request with `400` and a message that names the problem. On a full tie (equal `version` and `modified_at`, different payload)
+        the server keeps its copy and returns it. Kind names should be namespaced with a dot, for
+        example `sy.source_category`; SyncYomi never adds a built-in kind whose name contains a dot.
+        See docs/sync-protocol-v2.md, "Client-defined items".
 
         With `X-Sync-Full: true` and `X-Sync-Part: <index>/<count>` the body is the client's complete
         content for one part of the library (a manga belongs to part `crc32(manga key) % count`),
@@ -895,7 +905,7 @@ paths:
                 type: string
                 format: binary
         '400':
-          description: Missing device id, invalid cursor, category list or `X-Sync-Part` (also without `X-Sync-Full`), a manga outside the declared part, or body is not a backup
+          description: Missing device id, invalid cursor, category list or `X-Sync-Part` (also without `X-Sync-Full`), a manga outside the declared part, body is not a backup, or an invalid client-defined item (the message names the problem)
         '401':
           description: Unauthorized
         '413':
@@ -910,17 +920,21 @@ paths:
       description: |
         The client reports items it deleted since its last successful sync, before it merges, so
         the server tombstones them and the other devices stop receiving them. The canonical body
-        is `{"items": [{"kind", "key"}, ...]}` and accepts all ten kinds: `manga`, `chapter`,
+        is `{"items": [{"kind", "key"}, ...]}` and accepts all ten built-in kinds: `manga`, `chapter`,
         `history`, `category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search`
-        and `extra`. Keys are the server's stored keys: manga `<source id>|<manga url>`, chapters
-        and history entries `<manga key>` + `0x1f` + `<url>`, categories `uid:<uid>`, and the
-        natural key for settings. The legacy `deletedChapters` and `deletedCategories` shapes are
-        still accepted and map to `chapter` and `category`.
+        and `extra`, and any client-defined kind name (1 to 64 characters of `[a-z0-9._-]`, starting
+        with a letter, not a built-in name; namespace it with a dot, for example
+        `sy.source_category`). Keys are the server's stored keys: manga `<source id>|<manga url>`,
+        chapters and history entries `<manga key>` + `0x1f` + `<url>`, categories `uid:<uid>`, and
+        the natural key for settings; a client-defined key is at most 1024 bytes. The legacy
+        `deletedChapters` and `deletedCategories` shapes are still accepted and map to `chapter` and
+        `category`. See docs/sync-protocol-v2.md, "Client-defined items".
 
         The whole submission is one transaction, and a 200 means every input entry was processed,
-        so a client can clear the whole batch it sent. An entry whose kind is unknown, whose key
-        is empty or whose key is longer than 4096 bytes is acknowledged but not applied; unknown
-        and already-deleted keys are no-ops. `acknowledged` counts every input entry before
+        so a client can clear the whole batch it sent. An entry whose kind is neither built-in nor a
+        valid client-defined name, or whose key is empty, contains a NUL byte or is longer than the
+        kind's limit (4096 bytes, 1024 for a client-defined kind) is acknowledged but not applied;
+        unknown and already-deleted keys are no-ops. `acknowledged` counts every input entry before
         dedupe; `applied` counts only rows that actually changed. The only 400 answers are a body
         that is not JSON and a missing or invalid `X-Device-ID`. An older server has no such route
         and answers 404; a client must keep its deletions pending in that case and apply them once
@@ -958,11 +972,12 @@ paths:
                     properties:
                       kind:
                         type: string
-                        description: One of the ten item kinds
-                        enum: [manga, chapter, history, category, source, app_pref, source_pref, ext_store, saved_search, extra]
+                        description: One of the ten built-in item kinds, or a client-defined kind name
+                        example: sy.source_category
+                        pattern: '^[a-z][a-z0-9._-]{0,63}$'
                       key:
                         type: string
-                        description: The server's stored key for the item
+                        description: The server's stored key for the item; at most 1024 bytes for a client-defined kind
                       at:
                         type: integer
                         format: int64

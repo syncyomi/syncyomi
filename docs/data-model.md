@@ -43,20 +43,22 @@ erDiagram
 ## sync_item
 
 One row per merged item. `kind` is one of `manga`, `chapter`, `history`, `category`, `source`,
-`app_pref`, `source_pref`, `ext_store`, `saved_search`, `extra`.
+`app_pref`, `source_pref`, `ext_store`, `saved_search`, `extra`, or the name a client chose for its
+own record type (see [client-defined items](sync-protocol-v2.md#client-defined-items); the column
+is plain `TEXT`, so they need no schema change).
 
 | Column | Meaning |
 |---|---|
-| `key` | `source\|url` for manga, `<manga key>\x1f<url>` for chapters and history entries, `uid:<uid>` / `name:<name>` for categories, natural keys for settings |
+| `key` | `source\|url` for manga, `<manga key>\x1f<url>` for chapters and history entries, `uid:<uid>` / `name:<name>` for categories, natural keys for settings, whatever the client chose for a client-defined kind |
 | `parent_key` | manga key for chapters and history entries, source key for source preferences |
 | `name` | category name (used for the uid-less fallback match) |
 | `version` | the client's counter; higher wins |
-| `deleted` | category tombstone |
+| `deleted` | tombstone |
 | `refs` | manga → category keys, `\x1f`-separated |
-| `payload` | the item's protobuf message (a manga payload carries neither chapters, history nor category numbers) |
+| `payload` | the item's protobuf message (a manga payload carries neither chapters, history nor category numbers); the opaque `BackupSyncItem.payload` bytes for a client-defined kind |
 | `seq` | the key's `sync_state.seq` at the last change of this row |
 | `origin_device` | device that made the last change (`legacy`, `migration`, `restore` for server-side writes) |
-| `modified_at` | the payload's `last_modified_at`, the tiebreaker for equal-version conflicts; `last_read` for history entries |
+| `modified_at` | the payload's `last_modified_at`, the tiebreaker for equal-version conflicts; `last_read` for history entries; `BackupSyncItem.modified_at` for a client-defined kind |
 
 The server never parses the payload beyond what the merge keys need, which is what will let
 end-to-end encryption reuse the same store.

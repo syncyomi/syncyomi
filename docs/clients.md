@@ -47,6 +47,14 @@ server-rendered backup — that is the one case where the zero-default warning b
    confirms the route, so a client can call it directly instead of relying on the 404.
    Send each deletion's action time as `at` (Unix seconds): without it the server stamps the
    receipt time, so a delete made before another device's later write can still beat it.
+   A client with record types of its own (TachiyomiSY's source categories, say) can sync them as
+   [client-defined items](sync-protocol-v2.md#client-defined-items) in `Backup.items`, one entry
+   per record under a kind name it chooses (namespaced with a dot, such as `sy.source_category`;
+   keys up to 1024 bytes), once the capabilities list
+   `items` in `features`. Report their deletions to `POST /api/sync/v2/deletions` with the same
+   `kind` and `key`, send the records in part 0 of a full sync in parts, and give a record that is
+   created again after a deletion a `version` above every one it sent before.
+
 5. **`POST /api/sync/v2/merge`** with `X-Sync-Cursor` = the cursor from the last response.
    Do **not** run a local merge on the response.
 6. **Apply the response**: if `X-Sync-Changed` is `false`, record success and stop. Otherwise
