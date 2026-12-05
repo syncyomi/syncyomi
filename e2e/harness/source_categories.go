@@ -71,3 +71,15 @@ func SourceCategoryNamed(cats []SourceCategory, name string) (SourceCategory, bo
 	}
 	return cats[i], true
 }
+
+func SourceCategoriesInUIDOrder(cats []SourceCategory) bool {
+	return slices.IsSortedFunc(cats, func(a, b SourceCategory) int {
+		switch {
+		case a.UID < b.UID:
+			return -1
+		case a.UID > b.UID:
+			return 1
+		}
+		return 0
+	})
+}

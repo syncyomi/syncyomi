@@ -75,3 +75,20 @@ func TestSourceCategoryNamed(t *testing.T) {
 		t.Error("found a category that is not there")
 	}
 }
+
+func TestSourceCategoriesInUIDOrder(t *testing.T) {
+	tests := []struct {
+		name string
+		cats []SourceCategory
+		want bool
+	}{
+		{"none", nil, true},
+		{"ascending", []SourceCategory{{UID: 5}, {UID: 9}}, true},
+		{"descending", []SourceCategory{{UID: 9}, {UID: 5}}, false},
+	}
+	for _, tt := range tests {
+		if got := SourceCategoriesInUIDOrder(tt.cats); got != tt.want {
+			t.Errorf("%s: got %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
