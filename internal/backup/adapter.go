@@ -2,6 +2,7 @@ package backup
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
 	"github.com/SyncYomi/SyncYomi/internal/merge"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -40,7 +42,17 @@ func SavedSearchKey(s *pb.BackupSavedSearch) string {
 }
 
 func Split(b *pb.Backup) ([]*merge.Item, error) {
+	items, _, err := split(b, true)
+	return items, err
+}
+
+func SplitDroppingInvalid(b *pb.Backup) ([]*merge.Item, int, error) {
+	return split(b, false)
+}
+
+func split(b *pb.Backup, strict bool) ([]*merge.Item, int, error) {
 	var items []*merge.Item
+	dropped := 0
 
 	orderToKey := map[int64]string{}
 	for _, c := range b.BackupCategories {
@@ -48,7 +60,7 @@ func Split(b *pb.Backup) ([]*merge.Item, error) {
 		orderToKey[c.Order] = key
 		payload, err := encodeMsg(c)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		items = append(items, &merge.Item{Kind: merge.KindCategory, Key: key, Name: c.Name, Version: c.Version, ModifiedAt: c.GetLastModifiedAt(), Payload: payload})
 	}
@@ -70,7 +82,7 @@ func Split(b *pb.Backup) ([]*merge.Item, error) {
 		stripped.Categories = nil
 		payload, err := encodeMsg(stripped)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		items = append(items, &merge.Item{Kind: merge.KindManga, Key: key, Version: m.Version, ModifiedAt: m.GetLastModifiedAt(), Refs: refs, Payload: payload})
 
@@ -80,7 +92,7 @@ func Split(b *pb.Backup) ([]*merge.Item, error) {
 			}
 			payload, err := encodeMsg(ch)
 			if err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			items = append(items, &merge.Item{Kind: merge.KindChapter, Key: ChapterKey(key, ch.Url), ParentKey: key, Version: ch.Version, ModifiedAt: ch.GetLastModifiedAt(), Payload: payload})
 		}
@@ -91,7 +103,7 @@ func Split(b *pb.Backup) ([]*merge.Item, error) {
 			}
 			payload, err := encodeMsg(h)
 			if err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			items = append(items, &merge.Item{Kind: merge.KindHistory, Key: HistoryKey(key, h.Url), ParentKey: key, ModifiedAt: h.LastRead, Payload: payload})
 		}
@@ -100,14 +112,14 @@ func Split(b *pb.Backup) ([]*merge.Item, error) {
 	for _, s := range b.BackupSources {
 		payload, err := encodeMsg(s)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		items = append(items, &merge.Item{Kind: merge.KindSource, Key: strconv.FormatInt(s.SourceId, 10), Payload: payload})
 	}
 	for _, p := range b.BackupPreferences {
 		payload, err := encodeMsg(p)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		items = append(items, &merge.Item{Kind: merge.KindAppPref, Key: p.Key, Payload: payload})
 	}
@@ -115,7 +127,7 @@ func Split(b *pb.Backup) ([]*merge.Item, error) {
 		for _, p := range sp.Prefs {
 			payload, err := encodeMsg(p)
 			if err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			items = append(items, &merge.Item{Kind: merge.KindSourcePref, Key: SourcePrefKey(sp.SourceKey, p.Key), ParentKey: sp.SourceKey, Payload: payload})
 		}
@@ -123,22 +135,80 @@ func Split(b *pb.Backup) ([]*merge.Item, error) {
 	for _, e := range b.BackupExtensionStores {
 		payload, err := encodeMsg(e)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		items = append(items, &merge.Item{Kind: merge.KindExtStore, Key: e.IndexUrl, Payload: payload})
 	}
 	for _, s := range b.BackupSavedSearches {
 		payload, err := encodeMsg(s)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		items = append(items, &merge.Item{Kind: merge.KindSavedSearch, Key: SavedSearchKey(s), Payload: payload})
 	}
-	if extra := b.ProtoReflect().GetUnknown(); len(extra) > 0 {
-		items = append(items, &merge.Item{Kind: merge.KindExtra, Key: merge.ExtraItemKey, Payload: append([]byte(nil), extra...)})
+	for _, it := range b.Items {
+		if err := checkClientItem(it); err != nil {
+			if strict {
+				return nil, 0, err
+			}
+			dropped++
+			continue
+		}
+		items = append(items, &merge.Item{
+			Kind: merge.Kind(it.Kind), Key: it.Key, Version: it.Version, ModifiedAt: it.ModifiedAt,
+			Payload: append([]byte{}, it.Payload...),
+		})
+	}
+	if extra := withoutEnvelopeFields(b.ProtoReflect().GetUnknown()); len(extra) > 0 {
+		items = append(items, &merge.Item{Kind: merge.KindExtra, Key: merge.ExtraItemKey, Payload: extra})
 	}
 
-	return dedupe(items), nil
+	return dedupe(items), dropped, nil
+}
+
+type InvalidItemError struct{ Reason string }
+
+func (e *InvalidItemError) Error() string { return "invalid client-defined item: " + e.Reason }
+
+func checkClientItem(it *pb.BackupSyncItem) error {
+	kind := merge.Kind(it.Kind)
+	switch {
+	case slices.Contains(merge.BuiltinKinds, kind):
+		return &InvalidItemError{Reason: fmt.Sprintf("kind %q is built-in", it.Kind)}
+	case !merge.IsCustomKind(kind):
+		return &InvalidItemError{Reason: "invalid kind" + quotedIfSafe(it.Kind)}
+	}
+	if problem := merge.KeyProblem(kind, it.Key); problem != "" {
+		return &InvalidItemError{Reason: fmt.Sprintf("kind %q: %s", it.Kind, problem)}
+	}
+	return nil
+}
+
+func quotedIfSafe(kind string) string {
+	if !merge.PrintableKindName(kind) {
+		return ""
+	}
+	return fmt.Sprintf(" %q", kind)
+}
+
+const (
+	deletionsFieldNumber protowire.Number = 11000
+	itemsFieldNumber     protowire.Number = 11001
+)
+
+func withoutEnvelopeFields(unknown []byte) []byte {
+	var kept []byte
+	for rest := unknown; len(rest) > 0; {
+		num, _, n := protowire.ConsumeField(rest)
+		if n < 0 {
+			return kept
+		}
+		if num != deletionsFieldNumber && num != itemsFieldNumber {
+			kept = append(kept, rest[:n]...)
+		}
+		rest = rest[n:]
+	}
+	return kept
 }
 
 func dedupe(items []*merge.Item) []*merge.Item {
@@ -294,8 +364,17 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 			b.BackupSavedSearches = append(b.BackupSavedSearches, s)
 		case merge.KindExtra:
 			extra = it.Payload
+		default:
+			if merge.IsCustomKind(it.Kind) {
+				b.Items = append(b.Items, &pb.BackupSyncItem{
+					Kind: string(it.Kind), Key: it.Key, Version: it.Version, ModifiedAt: it.ModifiedAt, Payload: it.Payload,
+				})
+			}
 		}
 	}
+	slices.SortFunc(b.Items, func(a, c *pb.BackupSyncItem) int {
+		return cmp.Or(strings.Compare(a.Kind, c.Kind), strings.Compare(a.Key, c.Key))
+	})
 	for _, key := range sourcePrefOrder {
 		b.BackupSourcePreferences = append(b.BackupSourcePreferences, sourcePrefs[key])
 	}
@@ -304,7 +383,7 @@ func Render(items []*merge.Item) (*pb.Backup, error) {
 			b.BackupSources = append(b.BackupSources, &pb.BackupSource{SourceId: id})
 		}
 	}
-	if len(extra) > 0 {
+	if extra = withoutEnvelopeFields(extra); len(extra) > 0 {
 		b.ProtoReflect().SetUnknown(extra)
 	}
 
