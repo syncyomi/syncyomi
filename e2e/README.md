@@ -151,6 +151,7 @@ Env vars:
 | S33 devices, full sync in parts | A device holding 12,000 chapters pushes its first sync to an empty server as at least two `X-Sync-Part` merges covering every index, so the server holds the whole library; a second, empty device pulls it in the part count the server suggests |
 | S34 Suwayomi, full sync in parts | Suwayomi pulls the same library in the suggested part count and converges to it; then a manga removed from the library and a category deleted on the device reach the server's delta (its `deletions` list carries the category) and Suwayomi |
 | S35 real backup (opt-in) | A real user backup restored on a device syncs to a fresh server in parts, a second empty device and Suwayomi receive the same library, and a sync with no changes is a delta |
+| S36 source categories as items (UI) | TachiyomiSY source categories sync as client-defined items between two devices: create, assign a source, rename, reorder and delete each reach the peer, the server holds the `sy.source_category` items and the deletion, nothing comes back, and two devices that create the same name end with one |
 
 v1 suite (`scenarios/v1/`, server only):
 
