@@ -29,6 +29,9 @@ func TestS36_SourceCategoriesAsItems(t *testing.T) {
 	srv := startServer(t, mainPort)
 	harness.CollectOnFailure(t, artifactDir, srv, emuA, emuB)
 	pairBoth(t, ctx, srv)
+	if !hasSourceCategoryTable(t, ctx, emuA) {
+		skipWithoutItems(t, "TachiyomiSY keeps no source category table")
+	}
 
 	t.Log("step 1: A creates Alpha and Beta, puts Local source in Alpha")
 	createSourceCategory(t, ctx, emuA, "Alpha")
@@ -37,7 +40,9 @@ func TestS36_SourceCategoriesAsItems(t *testing.T) {
 	requireSourceCategories(t, ctx, emuA, []wantSourceCategory{{"Alpha", []int64{harness.LocalSourceID}}, {"Beta", nil}})
 	syncViaBroadcast(t, ctx, emuA, srv)
 	snap := snapshotNow(t, ctx, srv)
-	requireItemsClient(t, snap, "TachiyomiSY")
+	if len(snap.Items) == 0 {
+		skipWithoutItems(t, "TachiyomiSY uploaded no items")
+	}
 	if got := len(itemsOfKind(snap, harness.SourceCategoryKind)); got != 2 {
 		t.Fatalf("server holds %d %s items after A's sync, want 2: %v", got, harness.SourceCategoryKind, itemKeys(snap))
 	}
@@ -81,10 +86,8 @@ func TestS36_SourceCategoriesAsItems(t *testing.T) {
 	onlyGamma := []wantSourceCategory{{"Gamma", nil}}
 	requireSourceCategories(t, ctx, emuB, onlyGamma)
 	syncViaBroadcast(t, ctx, emuB, srv)
-	if delta := peerDelta(t, ctx, peer); !hasDeletion(delta, harness.SourceCategoryKind, alphaKey) {
-		t.Errorf("server delta after B's delete carries deletions %v, want %s %s", delta.Deletions, harness.SourceCategoryKind, alphaKey)
-	}
-	if slices.Contains(itemKeys(snapshotNow(t, ctx, srv)), alphaKey) {
+	requireDeletion(t, peerDelta(t, ctx, peer), harness.SourceCategoryKind, alphaKey)
+	if hasItem(snapshotNow(t, ctx, srv), harness.SourceCategoryKind, alphaKey) {
 		t.Errorf("server snapshot still lists the deleted item %s", alphaKey)
 	}
 	syncViaBroadcast(t, ctx, emuA, srv)
@@ -95,7 +98,7 @@ func TestS36_SourceCategoriesAsItems(t *testing.T) {
 	requireSourceCategories(t, ctx, emuA, onlyGamma)
 	syncViaBroadcast(t, ctx, emuB, srv)
 	requireSourceCategories(t, ctx, emuB, onlyGamma)
-	if slices.Contains(itemKeys(snapshotNow(t, ctx, srv)), alphaKey) {
+	if hasItem(snapshotNow(t, ctx, srv), harness.SourceCategoryKind, alphaKey) {
 		t.Errorf("server snapshot lists %s again after the later syncs", alphaKey)
 	}
 
@@ -107,23 +110,39 @@ func TestS36_SourceCategoriesAsItems(t *testing.T) {
 	syncViaBroadcast(t, ctx, emuA, srv)
 	syncViaBroadcast(t, ctx, emuB, srv)
 	syncViaBroadcast(t, ctx, emuA, srv)
+	syncViaBroadcast(t, ctx, emuB, srv)
+	syncViaBroadcast(t, ctx, emuA, srv)
 	twinA := requireNamedOnce(t, ctx, emuA, []string{"Gamma", "Twin"}, "Twin")
 	twinB := requireNamedOnce(t, ctx, emuB, []string{"Gamma", "Twin"}, "Twin")
-	t.Logf("Twin holds sources %v on A and %v on B", twinA.SourceIDs, twinB.SourceIDs)
-	if !slices.Equal(twinA.SourceIDs, twinB.SourceIDs) {
-		t.Errorf("Twin holds sources %v on A and %v on B, want the same", twinA.SourceIDs, twinB.SourceIDs)
+	wantSources := []int64{harness.LocalSourceID, harness.EHentaiSourceID}
+	if !slices.Equal(twinA.SourceIDs, wantSources) || !slices.Equal(twinB.SourceIDs, wantSources) {
+		t.Errorf("Twin holds sources %v on A and %v on B, want %v on both", twinA.SourceIDs, twinB.SourceIDs, wantSources)
+	}
+	if final := snapshotNow(t, ctx, srv); len(itemsOfKind(final, harness.SourceCategoryKind)) != 2 {
+		t.Errorf("server holds %v after the Twin syncs, want one item each for Gamma and Twin", itemKeys(final))
 	}
 }
 
-func requireItemsClient(t *testing.T, snap *pb.Backup, who string) {
+func skipWithoutItems(t *testing.T, found string) {
 	t.Helper()
-	if len(snap.Items) > 0 {
-		return
-	}
 	if os.Getenv(requireItemsEnv) == "1" {
-		t.Fatalf("%s uploaded no items, and %s=1 says its build syncs source categories as items", who, requireItemsEnv)
+		t.Fatalf("%s, and %s=1 says its build syncs source categories as items", found, requireItemsEnv)
 	}
-	t.Skipf("%s uploaded no items: its build does not sync source categories as items (set %s=1 to fail instead)", who, requireItemsEnv)
+	t.Skipf("%s: its build does not sync source categories as items (set %s=1 to fail instead)", found, requireItemsEnv)
+}
+
+func hasSourceCategoryTable(t *testing.T, ctx context.Context, e *harness.Emulator) bool {
+	t.Helper()
+	var has bool
+	err := readAppDB(t, ctx, e, false, func(db *sql.DB) error {
+		var err error
+		has, err = harness.HasSourceCategoryTable(db)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("look for the source category table on %s: %v", e.AVD, err)
+	}
+	return has
 }
 
 func createSourceCategory(t *testing.T, ctx context.Context, e *harness.Emulator, name string) {
@@ -233,7 +252,10 @@ func requireNamedOnce(t *testing.T, ctx context.Context, e *harness.Emulator, wa
 	if names := harness.SourceCategoryNames(got); !slices.Equal(names, wantNames) {
 		t.Fatalf("%s source categories = %v after settling, want %v", e.AVD, names, wantNames)
 	}
-	cat, _ := harness.SourceCategoryNamed(got, name)
+	cat, ok := harness.SourceCategoryNamed(got, name)
+	if !ok {
+		t.Fatalf("%s has no source category %q", e.AVD, name)
+	}
 	return cat
 }
 
@@ -247,16 +269,16 @@ func itemsOfKind(snap *pb.Backup, kind string) []*pb.BackupSyncItem {
 	return out
 }
 
+func hasItem(snap *pb.Backup, kind, key string) bool {
+	return slices.ContainsFunc(snap.Items, func(it *pb.BackupSyncItem) bool {
+		return it.Kind == kind && it.Key == key
+	})
+}
+
 func itemKeys(snap *pb.Backup) []string {
 	keys := make([]string, 0, len(snap.Items))
 	for _, it := range snap.Items {
 		keys = append(keys, it.Kind+"/"+it.Key)
 	}
 	return keys
-}
-
-func hasDeletion(b *pb.Backup, kind, key string) bool {
-	return slices.ContainsFunc(b.Deletions, func(d *pb.BackupDeletedItem) bool {
-		return d.Kind == kind && d.Key == key
-	})
 }

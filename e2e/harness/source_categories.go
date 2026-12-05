@@ -56,6 +56,12 @@ func SourceCategories(db *sql.DB) ([]SourceCategory, error) {
 	return out, assignments.Err()
 }
 
+func HasSourceCategoryTable(db *sql.DB) (bool, error) {
+	var n int
+	err := db.QueryRow(`SELECT COUNT(*) FROM main.sqlite_master WHERE type = 'table' AND name = 'source_category'`).Scan(&n)
+	return n > 0, err
+}
+
 func SourceCategoryNames(cats []SourceCategory) []string {
 	names := make([]string, 0, len(cats))
 	for _, c := range cats {

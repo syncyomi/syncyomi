@@ -21,6 +21,28 @@ const sourceCategoryAssignmentSchema = `CREATE TABLE source_category_assignment(
 	UNIQUE(source_id, category_id)
 )`
 
+func TestHasSourceCategoryTable(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		schema string
+		want   bool
+	}{
+		{"with the table", sourceCategorySchema, true},
+		{"without the table", sourceCategoryAssignmentSchema, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := HasSourceCategoryTable(seedAppDB(t, tc.schema))
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestSourceCategories(t *testing.T) {
 	db := seedAppDB(t,
 		sourceCategorySchema,
