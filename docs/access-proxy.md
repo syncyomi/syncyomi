@@ -132,6 +132,39 @@ SyncYomi can, a visitor can choose the address the limit counts against and so e
 proxy's own login in front of the web UI is what protects the password in that setup. See
 [Web UI password and login protection](operations.md#web-ui-password-and-login-protection).
 
+## CrowdSec AppSec on Traefik
+
+With the [CrowdSec bouncer plugin](https://github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin)
+for Traefik and AppSec enabled (`crowdsecAppsecEnabled: true`), a sync can fail with `403` on
+`/api/sync/v2/merge` while every other request works. Nothing shows in SyncYomi's log, because
+the plugin answers before the request reaches it, and CrowdSec lists no decision for the address.
+
+TachiyomiSY streams the merge upload, so over HTTP/2 or HTTP/3 it has no `Content-Length`. The
+plugin cannot buffer such a body for AppSec, and its default
+(`crowdsecAppsecUnreadableBodyBlock: true`) is to block the request. In the Traefik access log
+the line has status `403`, no backend and a duration of `0ms`. A `curl` upload of a file does
+send a `Content-Length`, so it passes and does not reproduce the problem.
+
+Both fixes go in the plugin's middleware configuration. The first leaves AppSec out of the three
+sync API paths, which only carry a compressed backup that its rules cannot read. IP bans from
+CrowdSec still apply to them, unless the plugin runs in `crowdsecMode: appsec`, which has no ban
+check:
+
+```yaml
+crowdsecAppsecExcludedLocations:
+  - sync.example.com/api/sync/v2/
+  - sync.example.com/api/sync/content
+  - sync.example.com/api/sync/event
+```
+
+The second sends a request whose body the plugin cannot read to AppSec with its headers only, and
+the body is not inspected. It applies to every route that uses the middleware, so give the
+SyncYomi router a middleware of its own if you want it limited to SyncYomi:
+
+```yaml
+crowdsecAppsecUnreadableBodyBlock: false
+```
+
 ## Checking it
 
 From outside your network, with no proxy session:
