@@ -1,0 +1,23 @@
+appId: eu.kanade.tachiyomi.sy.debug
+---
+- runFlow:
+    when:
+      visible: "Wait"
+    commands:
+      - tapOn: "Wait"
+- launchApp:
+    permissions: {}
+- extendedWaitUntil:
+    visible: "Browse"
+    timeout: 30000
+- tapOn: "Browse"
+- extendedWaitUntil:
+    visible: ${SOURCE}
+    timeout: 30000
+- longPressOn: ${SOURCE}
+- tapOn: "Categories"
+- extendedWaitUntil:
+    visible: ${CATEGORY}
+    timeout: 30000
+- tapOn: ${CATEGORY}
+- tapOn: "OK"
