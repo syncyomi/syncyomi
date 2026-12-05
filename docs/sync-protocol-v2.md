@@ -406,14 +406,22 @@ feature before it sends `items` instead of its own `extra` field.
 
 ### Example: source categories
 
-A client maps each source category to kind `sy.source_category` and key `uid:<uid>`, with its own
-encoding of the record as `payload`:
+TachiyomiSY maps each source category to kind `sy.source_category` and key `uid:<uid>`, with its
+own encoding of the name and the sources as `payload`. The order of the list is one more item, kind
+`sy.source_category_order` and key `list`, whose payload lists the uids in display order, so a
+reorder changes one record instead of every category:
 
 ```
 Backup {
-  items { kind: "sy.source_category"  key: "uid:7"  version: 3  modified_at: 1760000000  payload: <bytes> }
+  items { kind: "sy.source_category"        key: "uid:7"  version: 3  modified_at: 1760000000  payload: <bytes> }
+  items { kind: "sy.source_category_order"  key: "list"   version: 2  modified_at: 1760000050  payload: <bytes> }
 }
 ```
+
+The order item is only sent once the order differs from ascending uid, so a server can hold source
+categories and no order item. The `version` of an item counts the changes this device has synced
+for that record. It is not a counter of the database row, which a reorder would also raise on rows
+whose content did not change.
 
 Deleting it on this device:
 
@@ -430,7 +438,8 @@ Backup {
 }
 ```
 
-and it deletes its local source category 7, unless that row is newer than `at`.
+and it deletes its local source category 7. A tombstone only comes back when the server's copy
+won over what the device uploaded, so the device applies it without comparing times.
 
 ## Merge rules
 
