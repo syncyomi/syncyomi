@@ -15,6 +15,7 @@ var scrubKeep = map[string]bool{
 	"syncyomi.backup.v1.BackupSourcePreferences.source_key": true,
 	"syncyomi.backup.v1.PreferenceValue.type":               true,
 	"syncyomi.backup.v1.BackupSource.name":                  true,
+	"syncyomi.backup.v1.BackupSyncItem.kind":                true,
 }
 
 // Scrub replaces every string and bytes value with a deterministic placeholder and drops

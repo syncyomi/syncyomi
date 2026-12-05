@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
@@ -46,6 +47,11 @@ func TestDecodeRecordBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	manyItems, err := Encode(&pb.Backup{Items: slices.Repeat([]*pb.BackupSyncItem{{Kind: "note", Key: "k"}}, 10)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	tests := []struct {
 		name    string
 		data    []byte
@@ -57,6 +63,8 @@ func TestDecodeRecordBudget(t *testing.T) {
 		{name: "rejects gzipped records past the budget", data: gzipped(t, emptyMangaRecords(10)), budget: 9, wantErr: ErrTooLarge},
 		{name: "counts nested chapters against the budget", data: nested, budget: 5, wantErr: ErrTooLarge},
 		{name: "accepts nested chapters exactly at the budget", data: nested, budget: 6},
+		{name: "counts client-defined items against the budget", data: manyItems, budget: 9, wantErr: ErrTooLarge},
+		{name: "accepts client-defined items exactly at the budget", data: manyItems, budget: 10},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -294,6 +294,18 @@ func TestScrubRemovesText(t *testing.T) {
 	}
 }
 
+func TestScrubKeepsClientItemKinds(t *testing.T) {
+	b := &pb.Backup{Items: []*pb.BackupSyncItem{{Kind: "source_category", Key: "uid:7", Version: 3, ModifiedAt: 9, Payload: []byte("private")}}}
+
+	got := Scrub(b).Items[0]
+	if got.Kind != "source_category" || got.Version != 3 || got.ModifiedAt != 9 {
+		t.Errorf("kind or numbers changed: %+v", got)
+	}
+	if got.Key == "uid:7" || len(got.Key) == 0 || bytes.Contains(got.Payload, []byte("private")) {
+		t.Errorf("key or payload not scrubbed: %+v", got)
+	}
+}
+
 // kotlinx always writes the polymorphic preference payload, even when empty.
 func TestEmptyPreferencePayloadIsPreserved(t *testing.T) {
 	var value []byte
