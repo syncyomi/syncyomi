@@ -86,6 +86,7 @@ type Backup struct {
 	// J2K 800+ (nested), Suwayomi 9000+, komi-kun 10000-10999
 	// (BackupManga 10000-10099, Backup root 10500-10599).
 	Deletions     []*BackupDeletedItem `protobuf:"bytes,11000,rep,name=deletions,proto3" json:"deletions,omitempty"`
+	Items         []*BackupSyncItem    `protobuf:"bytes,11001,rep,name=items,proto3" json:"items,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -176,6 +177,13 @@ func (x *Backup) GetDeletions() []*BackupDeletedItem {
 	return nil
 }
 
+func (x *Backup) GetItems() []*BackupSyncItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
 // BackupDeletedItem is one explicit tombstone: the kind of sync item, its merge key, the
 // seq at which the deletion was recorded and when the deletion happened. `at` is the action
 // time the client sent with the deletion, or the server's receipt time when it sent none;
@@ -249,6 +257,84 @@ func (x *BackupDeletedItem) GetAt() int64 {
 	return 0
 }
 
+// BackupSyncItem is one client-defined record, merged per kind and key without reading
+// its payload. It is reachable only through Backup.items = 11001.
+type BackupSyncItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Key           string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	Version       int64                  `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
+	ModifiedAt    int64                  `protobuf:"varint,4,opt,name=modified_at,json=modifiedAt,proto3" json:"modified_at,omitempty"`
+	Payload       []byte                 `protobuf:"bytes,5,opt,name=payload,proto3" json:"payload,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BackupSyncItem) Reset() {
+	*x = BackupSyncItem{}
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BackupSyncItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BackupSyncItem) ProtoMessage() {}
+
+func (x *BackupSyncItem) ProtoReflect() protoreflect.Message {
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BackupSyncItem.ProtoReflect.Descriptor instead.
+func (*BackupSyncItem) Descriptor() ([]byte, []int) {
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *BackupSyncItem) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *BackupSyncItem) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *BackupSyncItem) GetVersion() int64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *BackupSyncItem) GetModifiedAt() int64 {
+	if x != nil {
+		return x.ModifiedAt
+	}
+	return 0
+}
+
+func (x *BackupSyncItem) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
 type BackupManga struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	Source       int64                  `protobuf:"varint,1,opt,name=source,proto3" json:"source,omitempty"`
@@ -296,7 +382,7 @@ type BackupManga struct {
 
 func (x *BackupManga) Reset() {
 	*x = BackupManga{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[2]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -308,7 +394,7 @@ func (x *BackupManga) String() string {
 func (*BackupManga) ProtoMessage() {}
 
 func (x *BackupManga) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[2]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -321,7 +407,7 @@ func (x *BackupManga) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupManga.ProtoReflect.Descriptor instead.
 func (*BackupManga) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{2}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *BackupManga) GetSource() int64 {
@@ -590,7 +676,7 @@ type BackupChapter struct {
 
 func (x *BackupChapter) Reset() {
 	*x = BackupChapter{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[3]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -602,7 +688,7 @@ func (x *BackupChapter) String() string {
 func (*BackupChapter) ProtoMessage() {}
 
 func (x *BackupChapter) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[3]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -615,7 +701,7 @@ func (x *BackupChapter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupChapter.ProtoReflect.Descriptor instead.
 func (*BackupChapter) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{3}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *BackupChapter) GetUrl() string {
@@ -724,7 +810,7 @@ type BackupCategory struct {
 
 func (x *BackupCategory) Reset() {
 	*x = BackupCategory{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[4]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -736,7 +822,7 @@ func (x *BackupCategory) String() string {
 func (*BackupCategory) ProtoMessage() {}
 
 func (x *BackupCategory) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[4]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -749,7 +835,7 @@ func (x *BackupCategory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupCategory.ProtoReflect.Descriptor instead.
 func (*BackupCategory) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{4}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *BackupCategory) GetName() string {
@@ -811,7 +897,7 @@ type BackupSource struct {
 
 func (x *BackupSource) Reset() {
 	*x = BackupSource{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[5]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -823,7 +909,7 @@ func (x *BackupSource) String() string {
 func (*BackupSource) ProtoMessage() {}
 
 func (x *BackupSource) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[5]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -836,7 +922,7 @@ func (x *BackupSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupSource.ProtoReflect.Descriptor instead.
 func (*BackupSource) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{5}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *BackupSource) GetName() string {
@@ -864,7 +950,7 @@ type BackupHistory struct {
 
 func (x *BackupHistory) Reset() {
 	*x = BackupHistory{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[6]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -876,7 +962,7 @@ func (x *BackupHistory) String() string {
 func (*BackupHistory) ProtoMessage() {}
 
 func (x *BackupHistory) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[6]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -889,7 +975,7 @@ func (x *BackupHistory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupHistory.ProtoReflect.Descriptor instead.
 func (*BackupHistory) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{6}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *BackupHistory) GetUrl() string {
@@ -934,7 +1020,7 @@ type BackupTracking struct {
 
 func (x *BackupTracking) Reset() {
 	*x = BackupTracking{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[7]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -946,7 +1032,7 @@ func (x *BackupTracking) String() string {
 func (*BackupTracking) ProtoMessage() {}
 
 func (x *BackupTracking) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[7]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -959,7 +1045,7 @@ func (x *BackupTracking) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupTracking.ProtoReflect.Descriptor instead.
 func (*BackupTracking) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{7}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *BackupTracking) GetSyncId() int32 {
@@ -1065,7 +1151,7 @@ type BackupSavedSearch struct {
 
 func (x *BackupSavedSearch) Reset() {
 	*x = BackupSavedSearch{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[8]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1077,7 +1163,7 @@ func (x *BackupSavedSearch) String() string {
 func (*BackupSavedSearch) ProtoMessage() {}
 
 func (x *BackupSavedSearch) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[8]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1090,7 +1176,7 @@ func (x *BackupSavedSearch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupSavedSearch.ProtoReflect.Descriptor instead.
 func (*BackupSavedSearch) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{8}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *BackupSavedSearch) GetName() string {
@@ -1133,7 +1219,7 @@ type PreferenceValue struct {
 
 func (x *PreferenceValue) Reset() {
 	*x = PreferenceValue{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[9]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1145,7 +1231,7 @@ func (x *PreferenceValue) String() string {
 func (*PreferenceValue) ProtoMessage() {}
 
 func (x *PreferenceValue) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[9]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1158,7 +1244,7 @@ func (x *PreferenceValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreferenceValue.ProtoReflect.Descriptor instead.
 func (*PreferenceValue) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{9}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PreferenceValue) GetType() string {
@@ -1185,7 +1271,7 @@ type BackupPreference struct {
 
 func (x *BackupPreference) Reset() {
 	*x = BackupPreference{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[10]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1197,7 +1283,7 @@ func (x *BackupPreference) String() string {
 func (*BackupPreference) ProtoMessage() {}
 
 func (x *BackupPreference) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[10]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1210,7 +1296,7 @@ func (x *BackupPreference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupPreference.ProtoReflect.Descriptor instead.
 func (*BackupPreference) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{10}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *BackupPreference) GetKey() string {
@@ -1237,7 +1323,7 @@ type BackupSourcePreferences struct {
 
 func (x *BackupSourcePreferences) Reset() {
 	*x = BackupSourcePreferences{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[11]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1249,7 +1335,7 @@ func (x *BackupSourcePreferences) String() string {
 func (*BackupSourcePreferences) ProtoMessage() {}
 
 func (x *BackupSourcePreferences) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[11]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1262,7 +1348,7 @@ func (x *BackupSourcePreferences) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupSourcePreferences.ProtoReflect.Descriptor instead.
 func (*BackupSourcePreferences) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{11}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *BackupSourcePreferences) GetSourceKey() string {
@@ -1295,7 +1381,7 @@ type BackupExtensionStore struct {
 
 func (x *BackupExtensionStore) Reset() {
 	*x = BackupExtensionStore{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[12]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1307,7 +1393,7 @@ func (x *BackupExtensionStore) String() string {
 func (*BackupExtensionStore) ProtoMessage() {}
 
 func (x *BackupExtensionStore) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[12]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1320,7 +1406,7 @@ func (x *BackupExtensionStore) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupExtensionStore.ProtoReflect.Descriptor instead.
 func (*BackupExtensionStore) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{12}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *BackupExtensionStore) GetIndexUrl() string {
@@ -1395,7 +1481,7 @@ type BackupMergedMangaReference struct {
 
 func (x *BackupMergedMangaReference) Reset() {
 	*x = BackupMergedMangaReference{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[13]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1407,7 +1493,7 @@ func (x *BackupMergedMangaReference) String() string {
 func (*BackupMergedMangaReference) ProtoMessage() {}
 
 func (x *BackupMergedMangaReference) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[13]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1420,7 +1506,7 @@ func (x *BackupMergedMangaReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupMergedMangaReference.ProtoReflect.Descriptor instead.
 func (*BackupMergedMangaReference) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{13}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *BackupMergedMangaReference) GetIsInfoManga() bool {
@@ -1490,7 +1576,7 @@ type BackupFlatMetadata struct {
 
 func (x *BackupFlatMetadata) Reset() {
 	*x = BackupFlatMetadata{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[14]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1502,7 +1588,7 @@ func (x *BackupFlatMetadata) String() string {
 func (*BackupFlatMetadata) ProtoMessage() {}
 
 func (x *BackupFlatMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[14]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1515,7 +1601,7 @@ func (x *BackupFlatMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupFlatMetadata.ProtoReflect.Descriptor instead.
 func (*BackupFlatMetadata) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{14}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *BackupFlatMetadata) GetSearchMetadata() *BackupSearchMetadata {
@@ -1551,7 +1637,7 @@ type BackupSearchMetadata struct {
 
 func (x *BackupSearchMetadata) Reset() {
 	*x = BackupSearchMetadata{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[15]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1563,7 +1649,7 @@ func (x *BackupSearchMetadata) String() string {
 func (*BackupSearchMetadata) ProtoMessage() {}
 
 func (x *BackupSearchMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[15]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1576,7 +1662,7 @@ func (x *BackupSearchMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupSearchMetadata.ProtoReflect.Descriptor instead.
 func (*BackupSearchMetadata) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{15}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *BackupSearchMetadata) GetUploader() string {
@@ -1618,7 +1704,7 @@ type BackupSearchTag struct {
 
 func (x *BackupSearchTag) Reset() {
 	*x = BackupSearchTag{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[16]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1630,7 +1716,7 @@ func (x *BackupSearchTag) String() string {
 func (*BackupSearchTag) ProtoMessage() {}
 
 func (x *BackupSearchTag) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[16]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1643,7 +1729,7 @@ func (x *BackupSearchTag) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupSearchTag.ProtoReflect.Descriptor instead.
 func (*BackupSearchTag) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{16}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *BackupSearchTag) GetNamespace() string {
@@ -1677,7 +1763,7 @@ type BackupSearchTitle struct {
 
 func (x *BackupSearchTitle) Reset() {
 	*x = BackupSearchTitle{}
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[17]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1689,7 +1775,7 @@ func (x *BackupSearchTitle) String() string {
 func (*BackupSearchTitle) ProtoMessage() {}
 
 func (x *BackupSearchTitle) ProtoReflect() protoreflect.Message {
-	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[17]
+	mi := &file_syncyomi_backup_v1_backup_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1702,7 +1788,7 @@ func (x *BackupSearchTitle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupSearchTitle.ProtoReflect.Descriptor instead.
 func (*BackupSearchTitle) Descriptor() ([]byte, []int) {
-	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{17}
+	return file_syncyomi_backup_v1_backup_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *BackupSearchTitle) GetTitle() string {
@@ -1723,7 +1809,7 @@ var File_syncyomi_backup_v1_backup_proto protoreflect.FileDescriptor
 
 const file_syncyomi_backup_v1_backup_proto_rawDesc = "" +
 	"\n" +
-	"\x1fsyncyomi/backup/v1/backup.proto\x12\x12syncyomi.backup.v1\"\xa8\x05\n" +
+	"\x1fsyncyomi/backup/v1/backup.proto\x12\x12syncyomi.backup.v1\"\xe3\x05\n" +
 	"\x06Backup\x12B\n" +
 	"\fbackup_manga\x18\x01 \x03(\v2\x1f.syncyomi.backup.v1.BackupMangaR\vbackupManga\x12O\n" +
 	"\x11backup_categories\x18\x02 \x03(\v2\".syncyomi.backup.v1.BackupCategoryR\x10backupCategories\x12G\n" +
@@ -1732,12 +1818,20 @@ const file_syncyomi_backup_v1_backup_proto_rawDesc = "" +
 	"\x19backup_source_preferences\x18i \x03(\v2+.syncyomi.backup.v1.BackupSourcePreferencesR\x17backupSourcePreferences\x12`\n" +
 	"\x17backup_extension_stores\x18j \x03(\v2(.syncyomi.backup.v1.BackupExtensionStoreR\x15backupExtensionStores\x12Z\n" +
 	"\x15backup_saved_searches\x18\xd8\x04 \x03(\v2%.syncyomi.backup.v1.BackupSavedSearchR\x13backupSavedSearches\x12D\n" +
-	"\tdeletions\x18\xf8U \x03(\v2%.syncyomi.backup.v1.BackupDeletedItemR\tdeletions\"[\n" +
+	"\tdeletions\x18\xf8U \x03(\v2%.syncyomi.backup.v1.BackupDeletedItemR\tdeletions\x129\n" +
+	"\x05items\x18\xf9U \x03(\v2\".syncyomi.backup.v1.BackupSyncItemR\x05items\"[\n" +
 	"\x11BackupDeletedItem\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x10\n" +
 	"\x03seq\x18\x03 \x01(\x03R\x03seq\x12\x0e\n" +
-	"\x02at\x18\x04 \x01(\x03R\x02at\"\xa8\r\n" +
+	"\x02at\x18\x04 \x01(\x03R\x02at\"\x8b\x01\n" +
+	"\x0eBackupSyncItem\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x10\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\x03R\aversion\x12\x1f\n" +
+	"\vmodified_at\x18\x04 \x01(\x03R\n" +
+	"modifiedAt\x12\x18\n" +
+	"\apayload\x18\x05 \x01(\fR\apayload\"\xa8\r\n" +
 	"\vBackupManga\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\x03R\x06source\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x14\n" +
@@ -1922,53 +2016,55 @@ func file_syncyomi_backup_v1_backup_proto_rawDescGZIP() []byte {
 }
 
 var file_syncyomi_backup_v1_backup_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_syncyomi_backup_v1_backup_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_syncyomi_backup_v1_backup_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_syncyomi_backup_v1_backup_proto_goTypes = []any{
 	(UpdateStrategy)(0),                // 0: syncyomi.backup.v1.UpdateStrategy
 	(*Backup)(nil),                     // 1: syncyomi.backup.v1.Backup
 	(*BackupDeletedItem)(nil),          // 2: syncyomi.backup.v1.BackupDeletedItem
-	(*BackupManga)(nil),                // 3: syncyomi.backup.v1.BackupManga
-	(*BackupChapter)(nil),              // 4: syncyomi.backup.v1.BackupChapter
-	(*BackupCategory)(nil),             // 5: syncyomi.backup.v1.BackupCategory
-	(*BackupSource)(nil),               // 6: syncyomi.backup.v1.BackupSource
-	(*BackupHistory)(nil),              // 7: syncyomi.backup.v1.BackupHistory
-	(*BackupTracking)(nil),             // 8: syncyomi.backup.v1.BackupTracking
-	(*BackupSavedSearch)(nil),          // 9: syncyomi.backup.v1.BackupSavedSearch
-	(*PreferenceValue)(nil),            // 10: syncyomi.backup.v1.PreferenceValue
-	(*BackupPreference)(nil),           // 11: syncyomi.backup.v1.BackupPreference
-	(*BackupSourcePreferences)(nil),    // 12: syncyomi.backup.v1.BackupSourcePreferences
-	(*BackupExtensionStore)(nil),       // 13: syncyomi.backup.v1.BackupExtensionStore
-	(*BackupMergedMangaReference)(nil), // 14: syncyomi.backup.v1.BackupMergedMangaReference
-	(*BackupFlatMetadata)(nil),         // 15: syncyomi.backup.v1.BackupFlatMetadata
-	(*BackupSearchMetadata)(nil),       // 16: syncyomi.backup.v1.BackupSearchMetadata
-	(*BackupSearchTag)(nil),            // 17: syncyomi.backup.v1.BackupSearchTag
-	(*BackupSearchTitle)(nil),          // 18: syncyomi.backup.v1.BackupSearchTitle
+	(*BackupSyncItem)(nil),             // 3: syncyomi.backup.v1.BackupSyncItem
+	(*BackupManga)(nil),                // 4: syncyomi.backup.v1.BackupManga
+	(*BackupChapter)(nil),              // 5: syncyomi.backup.v1.BackupChapter
+	(*BackupCategory)(nil),             // 6: syncyomi.backup.v1.BackupCategory
+	(*BackupSource)(nil),               // 7: syncyomi.backup.v1.BackupSource
+	(*BackupHistory)(nil),              // 8: syncyomi.backup.v1.BackupHistory
+	(*BackupTracking)(nil),             // 9: syncyomi.backup.v1.BackupTracking
+	(*BackupSavedSearch)(nil),          // 10: syncyomi.backup.v1.BackupSavedSearch
+	(*PreferenceValue)(nil),            // 11: syncyomi.backup.v1.PreferenceValue
+	(*BackupPreference)(nil),           // 12: syncyomi.backup.v1.BackupPreference
+	(*BackupSourcePreferences)(nil),    // 13: syncyomi.backup.v1.BackupSourcePreferences
+	(*BackupExtensionStore)(nil),       // 14: syncyomi.backup.v1.BackupExtensionStore
+	(*BackupMergedMangaReference)(nil), // 15: syncyomi.backup.v1.BackupMergedMangaReference
+	(*BackupFlatMetadata)(nil),         // 16: syncyomi.backup.v1.BackupFlatMetadata
+	(*BackupSearchMetadata)(nil),       // 17: syncyomi.backup.v1.BackupSearchMetadata
+	(*BackupSearchTag)(nil),            // 18: syncyomi.backup.v1.BackupSearchTag
+	(*BackupSearchTitle)(nil),          // 19: syncyomi.backup.v1.BackupSearchTitle
 }
 var file_syncyomi_backup_v1_backup_proto_depIdxs = []int32{
-	3,  // 0: syncyomi.backup.v1.Backup.backup_manga:type_name -> syncyomi.backup.v1.BackupManga
-	5,  // 1: syncyomi.backup.v1.Backup.backup_categories:type_name -> syncyomi.backup.v1.BackupCategory
-	6,  // 2: syncyomi.backup.v1.Backup.backup_sources:type_name -> syncyomi.backup.v1.BackupSource
-	11, // 3: syncyomi.backup.v1.Backup.backup_preferences:type_name -> syncyomi.backup.v1.BackupPreference
-	12, // 4: syncyomi.backup.v1.Backup.backup_source_preferences:type_name -> syncyomi.backup.v1.BackupSourcePreferences
-	13, // 5: syncyomi.backup.v1.Backup.backup_extension_stores:type_name -> syncyomi.backup.v1.BackupExtensionStore
-	9,  // 6: syncyomi.backup.v1.Backup.backup_saved_searches:type_name -> syncyomi.backup.v1.BackupSavedSearch
+	4,  // 0: syncyomi.backup.v1.Backup.backup_manga:type_name -> syncyomi.backup.v1.BackupManga
+	6,  // 1: syncyomi.backup.v1.Backup.backup_categories:type_name -> syncyomi.backup.v1.BackupCategory
+	7,  // 2: syncyomi.backup.v1.Backup.backup_sources:type_name -> syncyomi.backup.v1.BackupSource
+	12, // 3: syncyomi.backup.v1.Backup.backup_preferences:type_name -> syncyomi.backup.v1.BackupPreference
+	13, // 4: syncyomi.backup.v1.Backup.backup_source_preferences:type_name -> syncyomi.backup.v1.BackupSourcePreferences
+	14, // 5: syncyomi.backup.v1.Backup.backup_extension_stores:type_name -> syncyomi.backup.v1.BackupExtensionStore
+	10, // 6: syncyomi.backup.v1.Backup.backup_saved_searches:type_name -> syncyomi.backup.v1.BackupSavedSearch
 	2,  // 7: syncyomi.backup.v1.Backup.deletions:type_name -> syncyomi.backup.v1.BackupDeletedItem
-	4,  // 8: syncyomi.backup.v1.BackupManga.chapters:type_name -> syncyomi.backup.v1.BackupChapter
-	8,  // 9: syncyomi.backup.v1.BackupManga.tracking:type_name -> syncyomi.backup.v1.BackupTracking
-	7,  // 10: syncyomi.backup.v1.BackupManga.history:type_name -> syncyomi.backup.v1.BackupHistory
-	0,  // 11: syncyomi.backup.v1.BackupManga.update_strategy:type_name -> syncyomi.backup.v1.UpdateStrategy
-	14, // 12: syncyomi.backup.v1.BackupManga.merged_manga_references:type_name -> syncyomi.backup.v1.BackupMergedMangaReference
-	15, // 13: syncyomi.backup.v1.BackupManga.flat_metadata:type_name -> syncyomi.backup.v1.BackupFlatMetadata
-	10, // 14: syncyomi.backup.v1.BackupPreference.value:type_name -> syncyomi.backup.v1.PreferenceValue
-	11, // 15: syncyomi.backup.v1.BackupSourcePreferences.prefs:type_name -> syncyomi.backup.v1.BackupPreference
-	16, // 16: syncyomi.backup.v1.BackupFlatMetadata.search_metadata:type_name -> syncyomi.backup.v1.BackupSearchMetadata
-	17, // 17: syncyomi.backup.v1.BackupFlatMetadata.search_tags:type_name -> syncyomi.backup.v1.BackupSearchTag
-	18, // 18: syncyomi.backup.v1.BackupFlatMetadata.search_titles:type_name -> syncyomi.backup.v1.BackupSearchTitle
-	19, // [19:19] is the sub-list for method output_type
-	19, // [19:19] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	3,  // 8: syncyomi.backup.v1.Backup.items:type_name -> syncyomi.backup.v1.BackupSyncItem
+	5,  // 9: syncyomi.backup.v1.BackupManga.chapters:type_name -> syncyomi.backup.v1.BackupChapter
+	9,  // 10: syncyomi.backup.v1.BackupManga.tracking:type_name -> syncyomi.backup.v1.BackupTracking
+	8,  // 11: syncyomi.backup.v1.BackupManga.history:type_name -> syncyomi.backup.v1.BackupHistory
+	0,  // 12: syncyomi.backup.v1.BackupManga.update_strategy:type_name -> syncyomi.backup.v1.UpdateStrategy
+	15, // 13: syncyomi.backup.v1.BackupManga.merged_manga_references:type_name -> syncyomi.backup.v1.BackupMergedMangaReference
+	16, // 14: syncyomi.backup.v1.BackupManga.flat_metadata:type_name -> syncyomi.backup.v1.BackupFlatMetadata
+	11, // 15: syncyomi.backup.v1.BackupPreference.value:type_name -> syncyomi.backup.v1.PreferenceValue
+	12, // 16: syncyomi.backup.v1.BackupSourcePreferences.prefs:type_name -> syncyomi.backup.v1.BackupPreference
+	17, // 17: syncyomi.backup.v1.BackupFlatMetadata.search_metadata:type_name -> syncyomi.backup.v1.BackupSearchMetadata
+	18, // 18: syncyomi.backup.v1.BackupFlatMetadata.search_tags:type_name -> syncyomi.backup.v1.BackupSearchTag
+	19, // 19: syncyomi.backup.v1.BackupFlatMetadata.search_titles:type_name -> syncyomi.backup.v1.BackupSearchTitle
+	20, // [20:20] is the sub-list for method output_type
+	20, // [20:20] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_syncyomi_backup_v1_backup_proto_init() }
@@ -1976,19 +2072,19 @@ func file_syncyomi_backup_v1_backup_proto_init() {
 	if File_syncyomi_backup_v1_backup_proto != nil {
 		return
 	}
-	file_syncyomi_backup_v1_backup_proto_msgTypes[2].OneofWrappers = []any{}
 	file_syncyomi_backup_v1_backup_proto_msgTypes[3].OneofWrappers = []any{}
-	file_syncyomi_backup_v1_backup_proto_msgTypes[9].OneofWrappers = []any{}
-	file_syncyomi_backup_v1_backup_proto_msgTypes[12].OneofWrappers = []any{}
-	file_syncyomi_backup_v1_backup_proto_msgTypes[15].OneofWrappers = []any{}
+	file_syncyomi_backup_v1_backup_proto_msgTypes[4].OneofWrappers = []any{}
+	file_syncyomi_backup_v1_backup_proto_msgTypes[10].OneofWrappers = []any{}
+	file_syncyomi_backup_v1_backup_proto_msgTypes[13].OneofWrappers = []any{}
 	file_syncyomi_backup_v1_backup_proto_msgTypes[16].OneofWrappers = []any{}
+	file_syncyomi_backup_v1_backup_proto_msgTypes[17].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_syncyomi_backup_v1_backup_proto_rawDesc), len(file_syncyomi_backup_v1_backup_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   18,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

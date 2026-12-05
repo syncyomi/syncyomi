@@ -152,11 +152,20 @@ func addSettings(ctx context.Context, tx domain.SyncStoreReader, q partQuery, wa
 		if err != nil {
 			return err
 		}
-		for _, it := range stored {
-			if it.Deleted && changedByAnotherDevice(it, q.cursor, q.device) || !it.Deleted && !q.body.has(kind, it.Key) {
-				want.add(it)
-			}
+		addMissingFromBody(q, want, stored)
+	}
+	clientItems, err := tx.ItemsOfCustomKinds(ctx)
+	if err != nil {
+		return err
+	}
+	addMissingFromBody(q, want, clientItems)
+	return nil
+}
+
+func addMissingFromBody(q partQuery, want itemSet, stored []*merge.Item) {
+	for _, it := range stored {
+		if it.Deleted && changedByAnotherDevice(it, q.cursor, q.device) || !it.Deleted && !q.body.has(it.Kind, it.Key) {
+			want.add(it)
 		}
 	}
-	return nil
 }

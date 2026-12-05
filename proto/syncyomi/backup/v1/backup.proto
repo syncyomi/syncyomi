@@ -22,6 +22,7 @@ message Backup {
   // J2K 800+ (nested), Suwayomi 9000+, komi-kun 10000-10999
   // (BackupManga 10000-10099, Backup root 10500-10599).
   repeated BackupDeletedItem deletions = 11000;
+  repeated BackupSyncItem items = 11001;
 }
 
 // BackupDeletedItem is one explicit tombstone: the kind of sync item, its merge key, the
@@ -34,6 +35,16 @@ message BackupDeletedItem {
   string key  = 2;
   int64  seq  = 3;
   int64  at   = 4;
+}
+
+// BackupSyncItem is one client-defined record, merged per kind and key without reading
+// its payload. It is reachable only through Backup.items = 11001.
+message BackupSyncItem {
+  string kind        = 1;
+  string key         = 2;
+  int64  version     = 3;
+  int64  modified_at = 4;
+  bytes  payload     = 5;
 }
 
 enum UpdateStrategy {

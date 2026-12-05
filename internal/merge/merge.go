@@ -37,8 +37,11 @@ func Merge(store Store, req Request) *Result {
 		case KindManga, KindChapter, KindHistory:
 			m.versioned(it)
 		default:
-			if IsSectionKind(it.Kind) {
+			switch {
+			case IsSectionKind(it.Kind):
 				m.section(it)
+			case IsCustomKind(it.Kind):
+				m.custom(it)
 			}
 		}
 	}
@@ -88,6 +91,14 @@ func (m *merger) category(it *Item) {
 		}
 	}
 
+	m.byVersion(it, cur, false)
+}
+
+func (m *merger) custom(it *Item) {
+	m.byVersion(it, m.store.Get(it.Kind, it.Key), true)
+}
+
+func (m *merger) byVersion(it, cur *Item, returnFullTie bool) {
 	switch {
 	case cur == nil:
 		m.write(it)
@@ -102,7 +113,7 @@ func (m *merger) category(it *Item) {
 	case it.Version < cur.Version:
 		m.returnItem(cur)
 	default:
-		m.tiebreak(it, cur)
+		m.tiebreak(it, cur, returnFullTie)
 	}
 }
 
@@ -137,14 +148,14 @@ func (m *merger) versioned(it *Item) {
 	case it.Version < cur.Version:
 		m.returnItem(cur)
 	default:
-		m.tiebreak(it, cur)
+		m.tiebreak(it, cur, false)
 	}
 }
 
 // tiebreak resolves an equal-version conflict by ModifiedAt. Clients whose SQL triggers
 // bump Version never land here with a real difference, but clients that leave Version at
 // zero (v1-era builds) rely on this to propagate anything after their first upload.
-func (m *merger) tiebreak(it, cur *Item) {
+func (m *merger) tiebreak(it, cur *Item, returnFullTie bool) {
 	// a restore re-uploading what it received differs only by timestamp
 	if m.store.SameContent(it, cur) {
 		return
@@ -152,7 +163,7 @@ func (m *merger) tiebreak(it, cur *Item) {
 	switch {
 	case it.ModifiedAt > cur.ModifiedAt:
 		m.write(it)
-	case it.ModifiedAt < cur.ModifiedAt:
+	case it.ModifiedAt < cur.ModifiedAt, returnFullTie:
 		m.returnItem(cur)
 	}
 	// full tie: server keeps its copy

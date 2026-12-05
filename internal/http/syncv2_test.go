@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -28,6 +29,10 @@ func TestSyncV2_capabilities(t *testing.T) {
 	}
 	if caps["deletions"] != "/api/sync/v2/deletions" || caps["snapshot"] != "/api/sync/v2/snapshot" {
 		t.Errorf("routes not advertised: %v", caps)
+	}
+	features, _ := caps["features"].([]any)
+	if len(features) != 2 || features[0] != sync.FeatureParts || features[1] != sync.FeatureItems || sync.FeatureItems != "items" {
+		t.Errorf("features = %v, want [parts items]", caps["features"])
 	}
 }
 
@@ -349,9 +354,45 @@ func TestSyncV2_deletions(t *testing.T) {
 			wantNoCall: true,
 		},
 		{
-			name:       "unknown kind is acknowledged but not applied",
+			name:       "a kind that is neither built-in nor a valid client-defined name is acknowledged but not applied",
 			device:     "d",
-			body:       `{"items":[{"kind":"nope","key":"k"}]}`,
+			body:       `{"items":[{"kind":"NOPE","key":"k"}]}`,
+			wantStatus: http.StatusOK,
+			wantAck:    1,
+			wantNoCall: true,
+		},
+		{
+			name:        "a client-defined kind is accepted like a built-in one",
+			device:      "d",
+			body:        `{"items":[{"kind":"source_category","key":"uid:7","at":1700000000},{"kind":"note.v2-x","key":"k"}]}`,
+			applied:     2,
+			wantStatus:  http.StatusOK,
+			wantAck:     2,
+			wantApplied: 2,
+			wantKinds:   []merge.Kind{"source_category", "note.v2-x"},
+			wantKeys:    []string{"uid:7", "k"},
+			wantAt:      []int64{1700000000, 0},
+		},
+		{
+			name:       "an invalid client-defined kind is acknowledged but not applied",
+			device:     "d",
+			body:       `{"items":[{"kind":"Source Category","key":"k"},{"kind":"1abc","key":"k"},{"kind":"","key":"k"},{"kind":"Manga","key":"k"}]}`,
+			wantStatus: http.StatusOK,
+			wantAck:    4,
+			wantNoCall: true,
+		},
+		{
+			name:       "a key with a NUL byte is acknowledged but not applied",
+			device:     "d",
+			body:       `{"items":[{"kind":"note","key":"a\u0000b"}]}`,
+			wantStatus: http.StatusOK,
+			wantAck:    1,
+			wantNoCall: true,
+		},
+		{
+			name:       "a built-in kind with a NUL byte in its key is acknowledged but not applied",
+			device:     "d",
+			body:       `{"items":[{"kind":"manga","key":"1|/a\u0000b"}]}`,
 			wantStatus: http.StatusOK,
 			wantAck:    1,
 			wantNoCall: true,
@@ -383,7 +424,7 @@ func TestSyncV2_deletions(t *testing.T) {
 		{
 			name:        "mixed valid and invalid still acknowledges every entry",
 			device:      "d",
-			body:        `{"items":[{"kind":"chapter","key":"c"},{"kind":"nope","key":"k"},{"kind":"manga","key":""},{"kind":"history","key":"` + strings.Repeat("x", 4097) + `"}]}`,
+			body:        `{"items":[{"kind":"chapter","key":"c"},{"kind":"NOPE","key":"k"},{"kind":"manga","key":""},{"kind":"history","key":"` + strings.Repeat("x", 4097) + `"}]}`,
 			applied:     1,
 			wantStatus:  http.StatusOK,
 			wantAck:     4,
@@ -453,6 +494,67 @@ func TestSyncV2_deletions(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func postDeletions(t *testing.T, mock *mockSyncService, kind string, keys []string) *httptest.ResponseRecorder {
+	t.Helper()
+	var items []map[string]string
+	for _, key := range keys {
+		items = append(items, map[string]string{"kind": kind, "key": key})
+	}
+	body, err := json.Marshal(map[string]any{"items": items})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/v2/deletions", bytes.NewReader(body))
+	req.Header.Set("X-API-Token", "key1")
+	req.Header.Set("X-Device-ID", "d")
+	rec := httptest.NewRecorder()
+	newRouter(mock, 0).ServeHTTP(rec, req)
+	return rec
+}
+
+func TestSyncV2_deletionsKeyLimitsDependOnTheKind(t *testing.T) {
+	tests := []struct {
+		name        string
+		kind        string
+		keyLen      int
+		wantApplied bool
+	}{
+		{"client key at 1024 bytes", "note", 1024, true},
+		{"client key over 1024 bytes", "note", 1025, false},
+		{"built-in key at 4096 bytes", "history", 4096, true},
+		{"built-in key over 4096 bytes", "history", 4097, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mock := &mockSyncService{deleteApplied: 1}
+
+			rec := postDeletions(t, mock, tt.kind, []string{strings.Repeat("k", tt.keyLen)})
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (%s)", rec.Code, rec.Body.String())
+			}
+			if called := len(mock.deleteReq) == 1; called != tt.wantApplied {
+				t.Errorf("submitted tombstones = %d, want applied=%v", len(mock.deleteReq), tt.wantApplied)
+			}
+		})
+	}
+}
+
+func TestSyncV2_mergeSaysWhyAnInvalidItemWasRejected(t *testing.T) {
+	invalid := fmt.Errorf("%w: %w", sync.ErrBadPayload, &backup.InvalidItemError{Reason: `kind "note": the key is empty`})
+	mock := &mockSyncService{mergeErr: invalid}
+	req := httptest.NewRequest(http.MethodPost, "/v2/merge", bytes.NewReader(encodedBackup(t, "/m")))
+	req.Header.Set("X-API-Token", "key1")
+	req.Header.Set("X-Device-ID", "d")
+	rec := httptest.NewRecorder()
+
+	newRouter(mock, 0).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `kind \"note\": the key is empty`) {
+		t.Errorf("status = %d body = %s, want a 400 carrying the reason", rec.Code, rec.Body.String())
 	}
 }
 

@@ -24,7 +24,6 @@ const (
 	headerPart              = "X-Sync-Part"
 	headerDeletedCategories = "X-Sync-Deleted-Categories"
 	maxDeviceIDLen          = 128
-	maxDeletionKeyLen       = 4096
 )
 
 type deletionsRequest struct {
@@ -84,7 +83,7 @@ func (h syncHandler) capabilities(w http.ResponseWriter, r *http.Request) {
 		"merge":     "/api/sync/v2/merge",
 		"snapshot":  "/api/sync/v2/snapshot",
 		"deletions": "/api/sync/v2/deletions",
-		"features":  []string{sync.FeatureParts},
+		"features":  []string{sync.FeatureParts, sync.FeatureItems},
 		"fullSync":  map[string]int{"parts": parts},
 	})
 }
@@ -146,6 +145,11 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, sync.ErrMangaOutsidePart) {
 			bad("a manga in the body is outside the part declared in " + headerPart)
+			return
+		}
+		var invalid *backup.InvalidItemError
+		if errors.As(err, &invalid) {
+			bad(invalid.Error())
 			return
 		}
 		if errors.Is(err, sync.ErrBadPayload) {
@@ -214,7 +218,7 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 	acknowledged := 0
 	add := func(kind merge.Kind, key string, at int64) {
 		acknowledged++
-		if key == "" || len(key) > maxDeletionKeyLen {
+		if !merge.ValidKey(kind, key) {
 			return
 		}
 		if i, dup := seen[deletionKey{kind, key}]; dup {

@@ -2,6 +2,12 @@
 // It never inspects payloads, so the same rules serve plaintext and encrypted items.
 package merge
 
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
 type Kind string
 
 const (
@@ -18,11 +24,54 @@ const (
 	ExtraItemKey         = "extra"
 )
 
+const (
+	maxKindLen      = 64
+	maxKeyLen       = 4096
+	maxClientKeyLen = 1024
+)
+
+var BuiltinKinds = []Kind{
+	KindManga, KindChapter, KindCategory, KindHistory, KindSource, KindAppPref,
+	KindSourcePref, KindExtStore, KindSavedSearch, KindExtra,
+}
+
+func IsCustomKind(k Kind) bool {
+	name := string(k)
+	if name == "" || len(name) > maxKindLen || name[0] < 'a' || name[0] > 'z' || slices.Contains(BuiltinKinds, k) {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '.' && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+func ValidKey(kind Kind, key string) bool {
+	return KeyProblem(kind, key) == ""
+}
+
+func KeyProblem(kind Kind, key string) string {
+	limit := maxKeyLen
+	if IsCustomKind(kind) {
+		limit = maxClientKeyLen
+	}
+	switch {
+	case key == "":
+		return "the key is empty"
+	case len(key) > limit:
+		return fmt.Sprintf("the key is longer than %d bytes", limit)
+	case strings.ContainsRune(key, 0):
+		return "the key contains a NUL byte"
+	}
+	return ""
+}
+
 func ParseKind(name string) (Kind, bool) {
 	kind := Kind(name)
-	switch kind {
-	case KindManga, KindChapter, KindCategory, KindHistory, KindSource, KindAppPref,
-		KindSourcePref, KindExtStore, KindSavedSearch, KindExtra:
+	if slices.Contains(BuiltinKinds, kind) || IsCustomKind(kind) {
 		return kind, true
 	}
 	return "", false
@@ -90,4 +139,17 @@ type Result struct {
 	ReturnKeys map[Kind][]string
 	// ChangedForClient is true when the client's state differs from the server's after the merge.
 	ChangedForClient bool
+}
+
+func PrintableKindName(name string) bool {
+	if name == "" || len(name) > maxKindLen {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '.' && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
 }

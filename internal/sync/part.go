@@ -12,7 +12,10 @@ import (
 	"github.com/SyncYomi/SyncYomi/internal/merge"
 )
 
-const FeatureParts = "parts"
+const (
+	FeatureParts = "parts"
+	FeatureItems = "items"
+)
 
 const (
 	maxParts        = 1024

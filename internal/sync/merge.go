@@ -311,6 +311,9 @@ func (s *service) respondMerge(ctx context.Context, req MergeRequest, prepared *
 			out, changed, err = partAnswer(ctx, tx, partQuery{part: *req.Part, cursor: cursor, device: req.Device.Key(), body: newItemSet(prepared.items), applied: applied})
 		case full || cursor == 0:
 			out, err = s.renderAll(ctx, tx)
+			if err == nil {
+				out.Deletions, err = returnedTombstones(ctx, tx, applied)
+			}
 			changed = true
 		default:
 			out, changed, err = s.delta(ctx, tx, cursor, req.Device.Key(), applied)
@@ -536,7 +539,7 @@ func (s *service) RestoreHistory(ctx context.Context, apiKey string, id int) (*s
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrBadPayload, err)
 	}
-	items, err := splitBackup(b)
+	items, err := s.splitLenient(b)
 	if err != nil {
 		return nil, err
 	}
@@ -625,7 +628,7 @@ func (s *service) prepareImport(ctx context.Context, tx domain.SyncStoreReader) 
 	p := &preparedImport{seq: tx.Seq(), rawETag: raw.ETag, start: time.Now()}
 	p.backup, err = backup.Decode(raw.Data, s.maxInflatedBytes)
 	if err == nil {
-		p.items, err = splitBackup(p.backup)
+		p.items, err = s.splitLenient(p.backup)
 	}
 	if err != nil {
 		s.logUnimportable(err)
@@ -667,10 +670,21 @@ func (s *service) applyImport(ctx context.Context, tx domain.SyncStoreTx, p *pre
 	return true, nil
 }
 
+func (s *service) splitLenient(b *pb.Backup) ([]*merge.Item, error) {
+	items, dropped, err := backup.SplitDroppingInvalid(b)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrBadPayload, err)
+	}
+	if dropped > 0 {
+		s.log.Warn().Int("dropped_items", dropped).Msg("dropped client-defined items with an invalid kind or key")
+	}
+	return items, nil
+}
+
 func splitBackup(b *pb.Backup) ([]*merge.Item, error) {
 	items, err := backup.Split(b)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrBadPayload, err)
+		return nil, fmt.Errorf("%w: %w", ErrBadPayload, err)
 	}
 	return items, nil
 }
@@ -728,12 +742,27 @@ func loadStoreView(ctx context.Context, tx domain.SyncStoreReader, items []*merg
 		}
 	}
 	view := &storeView{items: map[merge.Kind]map[string]*merge.Item{}}
+	clientKeys := map[merge.Kind][]string{}
 	for kind, ks := range keys {
+		if merge.IsCustomKind(kind) {
+			clientKeys[kind] = ks
+			view.items[kind] = make(map[string]*merge.Item, len(ks))
+			continue
+		}
 		found, err := lookupItems(ctx, tx, kind, ks)
 		if err != nil {
 			return nil, err
 		}
 		view.items[kind] = found
+	}
+	if len(clientKeys) > 0 {
+		found, err := tx.ItemsByKeys(ctx, clientKeys)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range found {
+			view.items[it.Kind][it.Key] = it
+		}
 	}
 	cats, err := tx.Categories(ctx)
 	if err != nil {

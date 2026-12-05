@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -134,8 +135,8 @@ func TestSyncV2_capabilitiesAdvertisePartsAndTheSuggestedCount(t *testing.T) {
 			}
 			features, _ := caps["features"].([]any)
 			fullSync, _ := caps["fullSync"].(map[string]any)
-			if len(features) != 1 || features[0] != sync.FeatureParts || fullSync["parts"] != float64(parts) {
-				t.Errorf("features = %v fullSync = %v, want [%s] and parts = %d", caps["features"], caps["fullSync"], sync.FeatureParts, parts)
+			if !slices.Equal(features, []any{sync.FeatureParts, sync.FeatureItems}) || fullSync["parts"] != float64(parts) {
+				t.Errorf("features = %v fullSync = %v, want [%s %s] and parts = %d", caps["features"], caps["fullSync"], sync.FeatureParts, sync.FeatureItems, parts)
 			}
 			if caps["version"] != float64(2) || caps["merge"] != "/api/sync/v2/merge" || caps["snapshot"] != "/api/sync/v2/snapshot" || caps["deletions"] != "/api/sync/v2/deletions" {
 				t.Errorf("existing capabilities lost: %v", caps)
