@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { QueryClient } from "@tanstack/vue-query";
+import { ApiError } from "@/api/ApiError";
 import { bodyText, dialog, findButton, isDialogOpen, mountWithToaster } from "./testHarness";
 
 const { sync } = vi.hoisted(() => ({
@@ -21,14 +22,14 @@ vi.mock("@/api/APIClient", () => ({ APIClient: { sync } }));
 import KeyDetails from "./KeyDetails.vue";
 
 const mountDetails = async (queryClient = new QueryClient()) => {
-  const mounted = mountWithToaster(KeyDetails, { apiKey: "key1" }, queryClient);
+  const mounted = mountWithToaster(KeyDetails, { keyValue: "key1" }, queryClient);
   await flushPromises();
   return mounted;
 };
 
 const section = (heading: string): HTMLElement => {
   const title = [...document.querySelectorAll("h3")].find((h) => h.textContent?.trim() === heading);
-  const container = title?.closest("section");
+  const container = title?.parentElement;
   if (!container) throw new Error(`No section titled ${heading}`);
   return container;
 };
@@ -159,7 +160,7 @@ describe("KeyDetails", () => {
     const deviceRows = rows("Devices");
     expect(deviceRows[0]?.textContent).toContain("Legacy device");
     expect(deviceRows[0]?.textContent).toContain("Up to date");
-    expect(deviceRows[1]?.textContent).toContain("3 syncs behind");
+    expect(deviceRows[1]?.textContent).toContain("3 changes behind");
 
     const backupRows = rows("Backups");
     expect(backupRows[0]?.textContent).toContain("uploaded by a device");
@@ -190,7 +191,7 @@ describe("KeyDetails", () => {
   });
 
   it("shows empty states", async () => {
-    sync.status.mockRejectedValue(new Error("404"));
+    sync.status.mockRejectedValue(new ApiError("", 404));
     sync.devices.mockResolvedValue([]);
     sync.history.mockResolvedValue([]);
 
@@ -384,6 +385,112 @@ describe("KeyDetails", () => {
 
     expect(rows("Backups")).toHaveLength(5);
     expect(findButton("Hide older backups").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("shows each device's ID and what the legacy row stands for", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([
+      device({ id: 1, device_id: "pixel-9-id", device_name: "Pixel 9", cursor: 58 }),
+      device({ id: 2, device_id: "legacy", protocol: "v1", cursor: 58 }),
+    ]);
+    sync.history.mockResolvedValue([]);
+
+    await mountDetails();
+
+    const deviceRows = rows("Devices");
+    expect(deviceRows[0]?.textContent).toContain("ID: pixel-9-id");
+    expect(deviceRows[1]?.textContent).toContain(
+      "One or more older apps that do not name themselves share this row.",
+    );
+  });
+
+  it("shows the date of each backup next to how long ago it was", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([
+      { id: 10, etag: "seq=12", size: 1024, created_at: "2026-08-30T15:04:27Z" },
+    ]);
+
+    await mountDetails();
+
+    expect(rows("Backups")[0]?.textContent).toMatch(/\d{1,2} August 2026 at \d{2}:\d{2}/);
+  });
+
+  it("shows placeholders in the summary until the status has loaded", async () => {
+    sync.status.mockReturnValue(new Promise(() => {}));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+
+    await mountDetails();
+
+    expect(tile("Library")).not.toContain("Not counted yet");
+    expect(tile("Server backup")).not.toContain("Not saved yet");
+    expect(document.querySelectorAll("dl [data-slot='skeleton']").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps the restore busy while it runs so it cannot be sent twice", async () => {
+    let finish: (value: { etag: string }) => void = () => {};
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([
+      { id: 10, etag: "seq=12", size: 5033164, created_at: "2026-08-30T15:04:27Z" },
+      { id: 9, etag: "seq=11", size: 5033000, created_at: "2026-08-30T15:00:00Z" },
+    ]);
+    sync.restore.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await mountDetails();
+
+    findButton(/^Restore/, rows("Backups")[1]).click();
+    await flushPromises();
+    findButton("Restore backup", dialog()).click();
+    await flushPromises();
+    const busy = findButton("Restoring…", dialog());
+    expect(busy.disabled).toBe(true);
+    busy.click();
+    await flushPromises();
+    expect(sync.restore).toHaveBeenCalledTimes(1);
+
+    finish({ etag: "seq=13" });
+    await flushPromises();
+    await vi.waitFor(() => expect(isDialogOpen()).toBe(false));
+  });
+
+  it("moves focus to the next device after one is forgotten", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([
+      device({ id: 7, device_id: "a", device_name: "Pixel 9", cursor: 58 }),
+      device({ id: 8, device_id: "b", device_name: "Tablet", cursor: 58 }),
+    ]);
+    sync.history.mockResolvedValue([]);
+    sync.deleteDevice.mockResolvedValue(undefined);
+    await mountDetails();
+
+    sync.devices.mockResolvedValue([device({ id: 8, device_id: "b", device_name: "Tablet", cursor: 58 })]);
+    findButton("Forget Pixel 9").click();
+    await flushPromises();
+    findButton("Forget device", dialog()).click();
+    await flushPromises();
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(findButton("Forget Tablet")));
+  });
+
+  it("moves focus to the devices heading after the last device is forgotten", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([device({ id: 7, device_id: "a", device_name: "Pixel 9", cursor: 58 })]);
+    sync.history.mockResolvedValue([]);
+    sync.deleteDevice.mockResolvedValue(undefined);
+    await mountDetails();
+
+    sync.devices.mockResolvedValue([]);
+    findButton("Forget Pixel 9").click();
+    await flushPromises();
+    findButton("Forget device", dialog()).click();
+    await flushPromises();
+
+    await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe("Devices"));
   });
 
   it("fetches devices and backups for its key only", async () => {

@@ -10,16 +10,16 @@
       <div class="flex flex-wrap items-start gap-4">
         <div
           aria-label="QR code with the API key"
-          class="shrink-0 rounded-lg bg-white p-2"
+          class="shrink-0 overflow-hidden rounded-lg bg-white"
           role="img"
         >
           <Qrcode
             background="#ffffff"
             foreground="#000000"
             level="Q"
-            :margin="0"
+            :margin="4"
             render-as="svg"
-            :size="148"
+            :size="176"
             :value="apiKey.key"
           />
         </div>

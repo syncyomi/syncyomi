@@ -1,35 +1,24 @@
 import { computed, type ComputedRef, type Ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import { APIClient } from "@/api/APIClient";
-
-const MINUTE_MS = 60_000;
-const UPDATE_POLL_MS = 5_000;
+import { statusQuery } from "@/api/syncQueries";
+import { keyHealth, type KeyHealth } from "./syncKeyModel";
 
 export interface KeyStatus {
-  readonly status: ComputedRef<SyncStatus | null>;
+  readonly status: ComputedRef<SyncStatus | null | undefined>;
+  readonly health: ComputedRef<KeyHealth>;
   readonly isLoading: Ref<boolean>;
   readonly fetchedAt: ComputedRef<number>;
 }
 
-export const syncStatusKey = (apiKey: string) => ["syncStatus", apiKey] as const;
-
-export const useKeyStatus = (apiKey: string): KeyStatus => {
-  const query = useQuery({
-    queryKey: syncStatusKey(apiKey),
-    queryFn: () => APIClient.sync.status(apiKey).catch(() => null),
-    retry: false,
-    refetchOnWindowFocus: false,
-    refetchInterval: (current) => {
-      const dueAt = current.state.data?.payload_due_at;
-      if (!dueAt) return false;
-      const untilDue = new Date(dueAt).getTime() - Date.now();
-      return untilDue > 0 ? Math.min(untilDue, MINUTE_MS) : UPDATE_POLL_MS;
-    },
-  });
+export const useKeyStatus = (key: string): KeyStatus => {
+  const query = useQuery(statusQuery(key));
+  const fetchedAt = computed(() => query.dataUpdatedAt.value || Date.now());
+  const status = computed(() => (query.isError.value ? undefined : query.data.value));
 
   return {
-    status: computed(() => query.data.value ?? null),
+    status,
+    health: computed(() => keyHealth(status.value, fetchedAt.value)),
     isLoading: query.isLoading,
-    fetchedAt: computed(() => query.dataUpdatedAt.value || Date.now()),
+    fetchedAt,
   };
 };

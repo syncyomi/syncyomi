@@ -1,6 +1,6 @@
 <template>
   <div v-if="keysQuery.isLoading.value" aria-busy="true" class="flex flex-col gap-5">
-    <span class="sr-only">Loading API keys</span>
+    <span class="sr-only" role="status">Loading API keys</span>
     <div
       v-for="placeholder in 2"
       :key="placeholder"
@@ -33,8 +33,10 @@
   <ul v-else aria-label="API keys" class="flex flex-col gap-5">
     <li v-for="apiKey in keys" :key="apiKey.key">
       <KeyCard
+        :ref="(card) => rememberCard(apiKey.key, card)"
         :api-key="apiKey"
-        :expanded="isExpanded(apiKey.key)"
+        :expanded="expansion.get(apiKey.key) ?? false"
+        @deleted="focusAfterRemoving(apiKey.key)"
         @update:expanded="expansion.set(apiKey.key, $event)"
       />
     </li>
@@ -42,22 +44,54 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, reactive } from "vue";
+import { computed, nextTick, reactive, watch, type ComponentPublicInstance } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import { APIClient } from "@/api/APIClient";
+import { apiKeysQuery } from "@/api/syncQueries";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import KeyCard from "./KeyCard.vue";
 
-const keysQuery = useQuery({
-  queryKey: ["apiKeys"],
-  queryFn: () => APIClient.apikeys.getAll(),
-  retry: false,
-  refetchOnWindowFocus: false,
-});
+type CardHandle = InstanceType<typeof KeyCard>;
 
+const emit = defineEmits<{ emptied: [] }>();
+
+const keysQuery = useQuery(apiKeysQuery);
 const keys = computed(() => keysQuery.data.value ?? []);
 const expansion = reactive(new Map<string, boolean>());
+const cards = new Map<string, CardHandle>();
+let defaultsDecided = false;
+let removedAt: number | null = null;
 
-const isExpanded = (key: string): boolean => expansion.get(key) ?? keys.value.length === 1;
+const isCardHandle = (value: unknown): value is CardHandle =>
+  typeof value === "object" && value !== null && "focusHeading" in value;
+
+const rememberCard = (key: string, card: Element | ComponentPublicInstance | null) => {
+  if (isCardHandle(card)) cards.set(key, card);
+  else cards.delete(key);
+};
+
+watch(
+  keys,
+  async (list) => {
+    if (!defaultsDecided && keysQuery.isSuccess.value) {
+      defaultsDecided = true;
+      for (const apiKey of list) expansion.set(apiKey.key, list.length === 1);
+    }
+    if (removedAt === null) return;
+    const index = removedAt;
+    removedAt = null;
+    await nextTick();
+    if (list.length === 0) {
+      emit("emptied");
+      return;
+    }
+    const next = list[Math.min(index, list.length - 1)];
+    if (next) cards.get(next.key)?.focusHeading();
+  },
+  { immediate: true },
+);
+
+const focusAfterRemoving = (key: string) => {
+  removedAt = keys.value.findIndex((apiKey) => apiKey.key === key);
+};
 </script>

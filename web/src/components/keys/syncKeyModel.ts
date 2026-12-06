@@ -1,17 +1,57 @@
 import { format, formatDistanceStrict } from "date-fns";
 
-export type KeyHealth = "not-used" | "syncing" | "failed" | "cancelled" | "in-sync";
+export type KeyHealth =
+  | "not-used"
+  | "syncing"
+  | "stalled"
+  | "failed"
+  | "cancelled"
+  | "in-sync"
+  | "unavailable";
+
+export type PillTone = "good" | "active" | "attention" | "neutral";
+export type StateTone = "good" | "attention";
+
+export interface DeviceState {
+  readonly label: string;
+  readonly tone: StateTone;
+  readonly title?: string;
+}
+
+export interface SummaryParts {
+  readonly before: string;
+  readonly time: string | null;
+  readonly after: string;
+}
+
+export interface BackupSchedule {
+  readonly isUpdating: boolean;
+  readonly dueIn: string | null;
+  readonly isFirstPending: boolean;
+  readonly intervalMinutes: number | null;
+}
 
 export const LEGACY_DEVICE_ID = "legacy";
+export const STALE_SYNC_MS = 30 * 60_000;
 
+const MINUTE_MS = 60_000;
+const FAST_POLL_MS = 5_000;
+const RETRY_POLL_MS = 30_000;
 const PLURAL_RULES = new Intl.PluralRules("en-US");
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
+const NAME_LIST = new Intl.ListFormat("en-US", { style: "long", type: "conjunction" });
 const BYTE_UNITS = ["B", "KB", "MB", "GB"] as const;
 const MASK = "•••• •••• ••••";
 
-const assertNever = (value: never): never => {
-  throw new Error(`Unexpected value ${String(value)}`);
-};
+export const HEALTH_PILLS = {
+  "in-sync": { label: "In sync", tone: "good" },
+  syncing: { label: "Syncing", tone: "active" },
+  stalled: { label: "Last sync did not finish", tone: "neutral" },
+  failed: { label: "Last sync failed", tone: "attention" },
+  cancelled: { label: "Last sync cancelled", tone: "neutral" },
+  "not-used": { label: "Not used yet", tone: "neutral" },
+  unavailable: { label: "Status unavailable", tone: "neutral" },
+} as const satisfies Record<KeyHealth, { label: string; tone: PillTone }>;
 
 export const countOf = (count: number, one: string, other: string): string =>
   `${NUMBER_FORMAT.format(count)} ${PLURAL_RULES.select(count) === "one" ? one : other}`;
@@ -27,11 +67,19 @@ export const formatBackupTime = (iso: string): string =>
 
 export const maskKey = (key: string): string => `${MASK} ${key.slice(-4)}`;
 
-export const keyHealth = (status: SyncStatus | null): KeyHealth => {
-  if (!status) return "not-used";
+export const keyEnding = (key: string): string => key.slice(-4);
+
+const isStaleRun = (status: SyncStatus, now: number): boolean => {
+  const startedAt = status.last_event_at ? Date.parse(status.last_event_at) : Number.NaN;
+  return Number.isFinite(startedAt) && now - startedAt > STALE_SYNC_MS;
+};
+
+export const keyHealth = (status: SyncStatus | null | undefined, now: number): KeyHealth => {
+  if (status === undefined) return "unavailable";
+  if (status === null) return "not-used";
   switch (status.last_status) {
     case "running":
-      return "syncing";
+      return isStaleRun(status, now) ? "stalled" : "syncing";
     case "error":
       return "failed";
     case "cancelled":
@@ -40,8 +88,72 @@ export const keyHealth = (status: SyncStatus | null): KeyHealth => {
     case "":
       return status.last_synced_at || status.last_event_at ? "in-sync" : "not-used";
     default:
-      return assertNever(status.last_status);
+      return "unavailable";
   }
+};
+
+export const statusRefetchInterval = (
+  status: SyncStatus | null | undefined,
+  loadFailed: boolean,
+  now: number,
+): number | false => {
+  if (loadFailed) return RETRY_POLL_MS;
+  if (!status) return false;
+  if (status.last_status === "running" && !isStaleRun(status, now)) return FAST_POLL_MS;
+  if (!status.payload_due_at) return false;
+  const untilDue = Date.parse(status.payload_due_at) - now;
+  return untilDue > 0 ? Math.min(untilDue, MINUTE_MS) : FAST_POLL_MS;
+};
+
+const fromDevice = (status: SyncStatus): string =>
+  status.last_device ? ` from ${status.last_device}` : "";
+
+export const statusSummary = (
+  status: SyncStatus | null | undefined,
+  health: KeyHealth,
+): SummaryParts => {
+  const sentence = (before: string): SummaryParts => ({ before, time: null, after: "" });
+  if (health === "unavailable" || !status) {
+    return health === "unavailable"
+      ? sentence("Could not load this key's status. It will retry.")
+      : sentence("Add this key in the app's sync settings, or scan its QR code, to start.");
+  }
+  switch (health) {
+    case "not-used":
+      return sentence("Add this key in the app's sync settings, or scan its QR code, to start.");
+    case "syncing":
+      return status.last_event_at
+        ? { before: "Sync started ", time: status.last_event_at, after: fromDevice(status) }
+        : sentence(`Syncing now${fromDevice(status)}`);
+    case "stalled":
+      return {
+        before: "A sync started ",
+        time: status.last_event_at,
+        after: `${fromDevice(status)} and did not finish`,
+      };
+    case "failed":
+      return status.last_event_at
+        ? { before: `${status.last_device || "A device"} tried to sync `, time: status.last_event_at, after: "" }
+        : sentence("The last sync failed");
+    case "cancelled":
+    case "in-sync":
+      return status.last_synced_at
+        ? { before: "Last synced ", time: status.last_synced_at, after: fromDevice(status) }
+        : sentence("Nothing uploaded yet");
+  }
+};
+
+export const failureMessage = (status: SyncStatus | null | undefined, health: KeyHealth): string =>
+  health === "failed" ? (status?.last_message ?? "") : "";
+
+export const libraryCounts = (
+  status: SyncStatus | null | undefined,
+): { manga: string; rest: string } | null => {
+  if (!status || ((status.manga_count ?? 0) === 0 && (status.category_count ?? 0) === 0)) return null;
+  return {
+    manga: countOf(status.manga_count ?? 0, "manga", "manga"),
+    rest: `${countOf(status.chapter_count ?? 0, "chapter", "chapters")} · ${countOf(status.category_count ?? 0, "category", "categories")}`,
+  };
 };
 
 export const deviceName = (device: SyncDevice): string => {
@@ -60,41 +172,78 @@ export const deviceDetail = (device: SyncDevice): string | undefined => {
   return undefined;
 };
 
-/** A v1 row other than the legacy aggregate is tagged from events only, so its cursor of 0 is not real. */
+const isEventOnlyV1Row = (device: SyncDevice): boolean =>
+  device.protocol === "v1" && device.cursor === 0 && device.device_id !== LEGACY_DEVICE_ID;
+
 export const deviceLag = (device: SyncDevice, seq: number | undefined): number | null => {
-  if (seq === undefined || !device.protocol) return null;
-  if (device.protocol === "v1" && device.cursor === 0 && device.device_id !== LEGACY_DEVICE_ID) {
-    return null;
-  }
+  if (seq === undefined || !device.protocol || isEventOnlyV1Row(device)) return null;
   return Math.max(0, seq - device.cursor);
 };
 
-/** The legacy row aggregates anonymous v1 uploads, so once a named device is tagged v1 it would list that device twice. */
-export const visibleDevices = (devices: readonly SyncDevice[]): SyncDevice[] => {
-  const namedLegacy = devices.some(
-    (device) => device.device_id !== LEGACY_DEVICE_ID && device.protocol === "v1",
-  );
-  return namedLegacy
+const namedDeviceIsTaggedV1 = (devices: readonly SyncDevice[]): boolean =>
+  devices.some((device) => device.device_id !== LEGACY_DEVICE_ID && device.protocol === "v1");
+
+export const visibleDevices = (devices: readonly SyncDevice[]): SyncDevice[] =>
+  namedDeviceIsTaggedV1(devices)
     ? devices.filter((device) => device.device_id !== LEGACY_DEVICE_ID)
     : [...devices];
+
+export const deviceStates = (device: SyncDevice, seq: number | undefined): DeviceState[] => {
+  const states: DeviceState[] = [];
+  if (device.protocol === "v1") {
+    states.push({
+      label: "Older sync method",
+      tone: "attention",
+      title: "Updating the app on this device makes syncing faster.",
+    });
+  }
+  const lag = deviceLag(device, seq);
+  if (lag === 0) {
+    states.push({ label: "Up to date", tone: "good" });
+  } else if (lag !== null) {
+    states.push({
+      label: `${countOf(lag, "change", "changes")} behind`,
+      tone: "attention",
+      title: "Changes on the server that this device has not downloaded yet.",
+    });
+  }
+  return states;
 };
 
-export const usesOlderSyncMethod = (
-  status: SyncStatus | null,
-  devices: readonly SyncDevice[],
-): boolean => status?.last_protocol === "v1" || devices.some((device) => device.protocol === "v1");
+export const deviceSummary = (devices: readonly SyncDevice[], seq: number | undefined): string => {
+  const lags = devices.map((device) => deviceLag(device, seq));
+  const upToDate = lags.filter((lag) => lag === 0).length;
+  const behind = lags.filter((lag) => lag !== null && lag > 0).length;
+  return [upToDate ? `${upToDate} up to date` : "", behind ? `${behind} behind` : ""]
+    .filter(Boolean)
+    .join(" · ");
+};
+
+export const olderMethodNotice = (
+  status: SyncStatus | null | undefined,
+  allDevices: readonly SyncDevice[],
+): string | null => {
+  const usesOlderMethod =
+    status?.last_protocol === "v1" || allDevices.some((device) => device.protocol === "v1");
+  if (!usesOlderMethod) return null;
+  const named = visibleDevices(allDevices)
+    .filter((device) => device.protocol === "v1" && device.device_id !== LEGACY_DEVICE_ID)
+    .map(deviceName);
+  if (named.length === 0) {
+    return "A device on this key still uses the older sync method. Updating the app on it makes syncing faster.";
+  }
+  return named.length === 1
+    ? `${named[0]} still uses the older sync method. Updating the app on it makes syncing faster.`
+    : `${NAME_LIST.format(named)} still use the older sync method. Updating the app on them makes syncing faster.`;
+};
 
 export const backupOrigin = (entry: SyncHistoryEntry): "device" | "server" =>
   entry.etag.startsWith("uuid=") ? "device" : "server";
 
-export interface BackupSchedule {
-  readonly isUpdating: boolean;
-  readonly dueIn: string | null;
-  readonly isFirstPending: boolean;
-  readonly intervalMinutes: number | null;
-}
-
-export const backupSchedule = (status: SyncStatus | null, fetchedAt: number): BackupSchedule => {
+export const backupSchedule = (
+  status: SyncStatus | null | undefined,
+  fetchedAt: number,
+): BackupSchedule => {
   const dueAt = status?.payload_due_at ?? null;
   const dueTime = dueAt === null ? null : new Date(dueAt).getTime();
   const isUpdating = dueTime !== null && dueTime <= fetchedAt;
@@ -107,5 +256,44 @@ export const backupSchedule = (status: SyncStatus | null, fetchedAt: number): Ba
         : formatDistanceStrict(dueTime, fetchedAt, { addSuffix: true, roundingMethod: "ceil" }),
     isFirstPending: dueTime !== null && !status?.data_size,
     intervalMinutes: seconds ? Math.round(seconds / 60) : null,
+  };
+};
+
+export const backupIntro = (status: SyncStatus | null | undefined): string => {
+  const seconds = status?.payload_interval_seconds;
+  const minutes = seconds ? Math.round(seconds / 60) : null;
+  const cadence = minutes
+    ? `saved at most every ${countOf(minutes, "minute", "minutes")} after something changes`
+    : "saved a few minutes after something changes";
+  const limit = status?.history_limit;
+  return `A full copy of this library, ${cadence}.${limit ? ` The last ${limit} are kept.` : ""}`;
+};
+
+export const backupPendingNote = (schedule: BackupSchedule): string | null => {
+  if (schedule.isUpdating) return "Updating the backup now…";
+  if (!schedule.dueIn) return null;
+  return schedule.isFirstPending ? `First backup ${schedule.dueIn}` : `Next backup ${schedule.dueIn}`;
+};
+
+export const backupAnnouncement = (schedule: BackupSchedule): string => {
+  if (!backupPendingNote(schedule)) return "";
+  return schedule.isUpdating ? "Updating the backup" : "A backup update is pending";
+};
+
+export const backupEmptyText = (schedule: BackupSchedule): string => {
+  if (schedule.isUpdating) return "The first backup is being saved now…";
+  return schedule.dueIn ? `The first backup is saved ${schedule.dueIn}.` : "No backups yet.";
+};
+
+export const backupTile = (
+  status: SyncStatus | null | undefined,
+  schedule: BackupSchedule,
+): { size: string; savedAt: string | null; next: string } => {
+  const size = status?.data_size ?? 0;
+  const saved = size > 0 && !schedule.isFirstPending;
+  return {
+    size: saved ? formatBytes(size) : "Not saved yet",
+    savedAt: size > 0 ? (status?.data_updated_at ?? null) : null,
+    next: schedule.isUpdating ? "updating now" : schedule.dueIn ? `next ${schedule.dueIn}` : "",
   };
 };

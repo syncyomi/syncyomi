@@ -16,6 +16,7 @@
           <Label :for="inputId">Name</Label>
           <Input
             :id="inputId"
+            ref="nameInput"
             v-model="name"
             :aria-describedby="nameError ? errorId : undefined"
             :aria-invalid="nameError ? 'true' : undefined"
@@ -41,10 +42,12 @@
 </template>
 
 <script lang="ts" setup>
-import { nextTick, ref, useId, watch } from "vue";
+import { nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { APIClient } from "@/api/APIClient";
+import { syncKeys } from "@/api/syncQueries";
+import { focusElement } from "@/lib/focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -62,6 +65,7 @@ import {
 const inputId = useId();
 const errorId = useId();
 const queryClient = useQueryClient();
+const nameInput = useTemplateRef<InstanceType<typeof Input>>("nameInput");
 
 const open = ref(false);
 const name = ref("");
@@ -78,7 +82,7 @@ watch(open, (isOpen) => {
 const create = useMutation({
   mutationFn: (keyName: string) => APIClient.apikeys.create({ name: keyName, scopes: [] }),
   onSuccess: (_result, keyName) => {
-    void queryClient.invalidateQueries({ queryKey: ["apiKeys"] });
+    void queryClient.invalidateQueries({ queryKey: syncKeys.apiKeys() });
     open.value = false;
     toast.success(`API key "${keyName}" created`);
   },
@@ -93,7 +97,7 @@ const submit = async () => {
   if (!trimmed) {
     nameError.value = "Enter a name for the key.";
     await nextTick();
-    document.getElementById(inputId)?.focus();
+    focusElement(nameInput.value?.$el);
     return;
   }
   nameError.value = "";

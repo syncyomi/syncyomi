@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { QueryClient } from "@tanstack/vue-query";
-import { bodyText, findButton, mountWithToaster } from "./testHarness";
+import { ApiError } from "@/api/ApiError";
+import { bodyText, dialog, findButton, mountWithToaster } from "./testHarness";
 
 const { apikeys, sync } = vi.hoisted(() => ({
   apikeys: { getAll: vi.fn(), delete: vi.fn() },
@@ -26,10 +27,23 @@ const apiKey = (name: string, key: string): APIKey => ({
   created_at: new Date(),
 });
 
-const mountList = async (queryClient = new QueryClient()) => {
-  const mounted = mountWithToaster(KeyList, {}, queryClient);
+const mountList = async (queryClient = new QueryClient(), props: Record<string, unknown> = {}) => {
+  const mounted = mountWithToaster(KeyList, props, queryClient);
   await flushPromises();
   return mounted;
+};
+
+const deleteKey = async (name: string) => {
+  const menu = findButton(`More actions for ${name}`);
+  menu.focus();
+  menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await flushPromises();
+  [...document.querySelectorAll<HTMLElement>("[role='menuitem']")]
+    .find((item) => item.textContent?.trim() === "Delete key")
+    ?.click();
+  await flushPromises();
+  findButton("Delete key", dialog()).click();
+  await flushPromises();
 };
 
 const cardFor = (name: string): HTMLElement => {
@@ -39,14 +53,14 @@ const cardFor = (name: string): HTMLElement => {
   return card;
 };
 
-const disclosure = (name: string) => findButton(/details$/, cardFor(name));
+const disclosure = (name: string) => findButton(/ details for /, cardFor(name));
 
 describe("KeyList", () => {
   beforeEach(() => {
     document.body.replaceChildren();
     Object.values(sync).forEach((mock) => mock.mockReset());
     Object.values(apikeys).forEach((mock) => mock.mockReset());
-    sync.status.mockRejectedValue(new Error("404"));
+    sync.status.mockRejectedValue(new ApiError("", 404));
     sync.devices.mockResolvedValue([]);
     sync.history.mockResolvedValue([]);
   });
@@ -62,6 +76,7 @@ describe("KeyList", () => {
 
     expect(document.querySelectorAll("[data-slot='skeleton']").length).toBeGreaterThan(0);
     expect(document.querySelector("[aria-busy='true']")).not.toBeNull();
+    expect(document.querySelector("[role='status']")?.textContent).toContain("Loading API keys");
   });
 
   it("opens a single key's details from the start", async () => {
@@ -97,6 +112,43 @@ describe("KeyList", () => {
 
     expect(disclosure("family").getAttribute("aria-expanded")).toBe("true");
     expect(disclosure("phone").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("keeps a single open key open when a second key is added", async () => {
+    apikeys.getAll.mockResolvedValue([apiKey("phone", "key-1")]);
+    const queryClient = new QueryClient();
+    await mountList(queryClient);
+
+    apikeys.getAll.mockResolvedValue([apiKey("phone", "key-1"), apiKey("family", "key-2")]);
+    await queryClient.invalidateQueries({ queryKey: ["apiKeys"] });
+    await flushPromises();
+
+    expect(disclosure("phone").getAttribute("aria-expanded")).toBe("true");
+    expect(disclosure("family").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("moves focus to the next key after one is deleted", async () => {
+    apikeys.getAll.mockResolvedValue([apiKey("phone", "key-1"), apiKey("family", "key-2")]);
+    apikeys.delete.mockResolvedValue(undefined);
+    await mountList();
+
+    apikeys.getAll.mockResolvedValue([apiKey("family", "key-2")]);
+    await deleteKey("phone");
+
+    await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe("family"));
+    expect(document.activeElement?.tagName).toBe("H2");
+  });
+
+  it("says when the last key is gone so the page can take focus", async () => {
+    apikeys.getAll.mockResolvedValue([apiKey("phone", "key-1")]);
+    apikeys.delete.mockResolvedValue(undefined);
+    const onEmptied = vi.fn();
+    await mountList(new QueryClient(), { onEmptied });
+
+    apikeys.getAll.mockResolvedValue([]);
+    await deleteKey("phone");
+
+    await vi.waitFor(() => expect(onEmptied).toHaveBeenCalled());
   });
 
   it("explains how to start when there are no keys", async () => {

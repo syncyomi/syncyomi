@@ -50,6 +50,7 @@ describe("NewKeyDialog", () => {
     expect(nameInput().getAttribute("aria-invalid")).toBe("true");
     const errorId = nameInput().getAttribute("aria-describedby") ?? "";
     expect(document.getElementById(errorId)?.textContent).toBe("Enter a name for the key.");
+    expect(document.activeElement).toBe(nameInput());
   });
 
   it("creates the key, closes and refreshes the list", async () => {
