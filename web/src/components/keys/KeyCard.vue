@@ -6,7 +6,7 @@
     @update:open="emit('update:expanded', $event)"
   >
     <Card class="gap-0 py-0">
-      <CardHeader class="flex flex-wrap items-center gap-x-5 gap-y-3 p-4 sm:p-5">
+      <CardHeader class="flex flex-wrap items-center gap-x-5 gap-y-3 p-4 sm:p-6">
         <div class="flex min-w-0 flex-[1_1_16.25rem] flex-col gap-0.5">
           <div class="flex flex-wrap items-center gap-2.5">
             <h2
@@ -70,7 +70,7 @@
       </CardHeader>
 
       <Separator />
-      <CardFooter class="px-2 py-1 sm:px-3">
+      <CardFooter class="px-2 py-1 sm:px-4">
         <CollapsibleTrigger as-child>
           <Button class="min-h-11 w-full justify-between px-2 sm:w-auto sm:justify-start" variant="ghost">
             <span>
@@ -84,7 +84,7 @@
         </CollapsibleTrigger>
       </CardFooter>
 
-      <CollapsibleContent :aria-label="`Details for ${apiKey.name}`" class="border-t pt-4 sm:pt-5" role="region">
+      <CollapsibleContent :aria-label="`Details for ${apiKey.name}`" class="border-t pt-4 sm:pt-6" role="region">
         <KeyDetails :key-value="apiKey.key" />
       </CollapsibleContent>
     </Card>

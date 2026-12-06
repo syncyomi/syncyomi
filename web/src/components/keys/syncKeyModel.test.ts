@@ -7,6 +7,8 @@ import {
   backupPendingNote,
   backupSchedule,
   backupAnnouncement,
+  backupTimeLabel,
+  nextBackupProgress,
   appLine,
   deviceDetail,
   deviceName,
@@ -352,5 +354,34 @@ describe("backups", () => {
     expect(backupEmptyText(due)).toBe("First backup in 13 minutes.");
     expect(backupEmptyText(updating)).toBe("Saving the first backup…");
     expect(backupEmptyText(idle)).toBe("No backups yet.");
+  });
+
+  it("fills the wait for the next backup from empty to full", () => {
+    const dueIn = (minutes: number) => status({ payload_due_at: minutesAhead(minutes) });
+
+    expect(nextBackupProgress(dueIn(15), NOW)).toBe(0);
+    expect(nextBackupProgress(dueIn(7.5), NOW)).toBeCloseTo(0.5);
+    expect(nextBackupProgress(dueIn(13), NOW)).toBeCloseTo(2 / 15);
+    expect(nextBackupProgress(dueIn(20), NOW)).toBe(0);
+    expect(nextBackupProgress(status({ payload_due_at: minutesAgo(1) }), NOW)).toBe(1);
+  });
+
+  it("has no progress without a scheduled backup or a known interval", () => {
+    expect(nextBackupProgress(status(), NOW)).toBeNull();
+    expect(nextBackupProgress(status({ payload_due_at: minutesAhead(5), payload_interval_seconds: undefined }), NOW))
+      .toBeNull();
+    expect(nextBackupProgress(null, NOW)).toBeNull();
+    expect(nextBackupProgress(undefined, NOW)).toBeNull();
+  });
+
+  it("names a backup by its day and time", () => {
+    const now = new Date(2026, 11, 6, 14, 33).getTime();
+    const at = (day: number, hours: number, minutes: number) =>
+      new Date(2026, 11, day, hours, minutes).toISOString();
+
+    expect(backupTimeLabel(at(6, 14, 19), now)).toBe("Today at 14:19");
+    expect(backupTimeLabel(at(6, 0, 5), now)).toBe("Today at 00:05");
+    expect(backupTimeLabel(at(5, 22, 31), now)).toBe("Yesterday at 22:31");
+    expect(backupTimeLabel(at(4, 9, 15), now)).toBe("4 December 2026 at 09:15");
   });
 });

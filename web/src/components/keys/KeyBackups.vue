@@ -1,45 +1,51 @@
 <template>
-  <div class="flex flex-col border-t border-border px-4 pt-4 pb-3 sm:px-5">
-    <h3 class="text-[0.9375rem] font-semibold">Backups</h3>
-    <p class="mt-0.5 mb-3 text-[0.8125rem] text-muted-foreground">{{ backupIntro(status) }}</p>
-    <span class="sr-only" role="status">{{ backupAnnouncement(schedule) }}</span>
+  <div class="flex flex-col border-t border-border">
+    <div class="flex flex-col px-4 pt-4 pb-1 sm:px-6">
+      <h3 class="text-sm leading-snug font-semibold">Backups</h3>
+      <p class="mt-1 mb-3 text-muted-foreground">{{ backupIntro(status) }}</p>
+      <span class="sr-only" role="status">{{ backupAnnouncement(schedule) }}</span>
 
-    <Alert v-if="pendingNote" class="mb-1" role="note">
-      <AlertTitle class="line-clamp-none">{{ pendingNote }}</AlertTitle>
-      <AlertDescription>
-        Your recent syncs are already saved and on your devices.
-      </AlertDescription>
-    </Alert>
+      <Alert v-if="pendingNote" class="p-4" role="note">
+        <ClockIcon aria-hidden="true" />
+        <AlertTitle class="line-clamp-none">{{ pendingNote }}</AlertTitle>
+        <AlertDescription>
+          Your recent syncs are already saved and on your devices.
+        </AlertDescription>
+      </Alert>
 
-    <div v-if="history.isLoading.value" aria-busy="true" class="flex flex-col gap-3 py-3">
-      <span class="sr-only">Loading backups</span>
-      <Skeleton class="h-10 w-full" />
-      <Skeleton class="h-10 w-full" />
-    </div>
-    <p v-else-if="!entries.length" class="py-3 text-muted-foreground">
-      {{ pendingNote ? "No backups yet." : backupEmptyText(schedule) }}
-    </p>
-    <template v-else>
-      <ul :id="listId" class="flex flex-col">
+      <div v-if="history.isLoading.value" aria-busy="true" class="flex flex-col gap-3 py-3">
+        <span class="sr-only">Loading backups</span>
+        <Skeleton class="h-10 w-full" />
+        <Skeleton class="h-10 w-full" />
+      </div>
+      <p v-else-if="!entries.length" class="py-3 text-muted-foreground">
+        {{ pendingNote ? "No backups yet." : backupEmptyText(schedule) }}
+      </p>
+      <ul v-else :id="listId" class="flex flex-col">
         <Item
           v-for="(entry, index) in shownBackups"
           :key="entry.id"
           as="li"
-          class="rounded-none px-0 not-first:border-t-border"
+          class="gap-x-4 gap-y-2 rounded-none px-0 not-first:border-t-border"
           size="sm"
         >
-          <ItemContent class="min-w-0 basis-60 gap-0.5">
-            <ItemTitle>
-              <RelativeTime class="first-letter:uppercase" :value="entry.created_at" />
+          <ItemMedia variant="icon">
+            <ArchiveIcon aria-hidden="true" />
+          </ItemMedia>
+          <ItemContent class="min-w-0 basis-60">
+            <ItemTitle class="flex-wrap">
+              <time :datetime="entry.created_at" :title="formatBackupTime(entry.created_at)"
+                >{{ backupTimeLabel(entry.created_at, fetchedAt) }}</time
+              >
               <Badge v-if="index === 0" variant="info">Current</Badge>
             </ItemTitle>
             <ItemDescription class="line-clamp-none">
-              {{ formatBackupTime(entry.created_at) }} · {{ formatBytes(entry.size) }} ·
+              {{ formatBytes(entry.size) }} ·
               {{ backupOrigin(entry) === "device" ? "from a device" : "from the server" }}
             </ItemDescription>
           </ItemContent>
-          <ItemActions>
-            <Button as-child class="px-3" variant="link">
+          <ItemActions class="flex-wrap">
+            <Button as-child class="min-h-11 px-2" variant="link">
               <a
                 :aria-label="`Download the backup from ${formatBackupTime(entry.created_at)}`"
                 :href="APIClient.sync.downloadHistoryUrl(keyValue, entry.id)"
@@ -50,7 +56,7 @@
             <Button
               v-if="index > 0"
               :aria-label="`Restore the backup from ${formatBackupTime(entry.created_at)}`"
-              class="px-3.5"
+              class="min-h-11 px-4"
               variant="outline"
               @click="askToRestore(entry, $event)"
             >
@@ -59,17 +65,19 @@
           </ItemActions>
         </Item>
       </ul>
+    </div>
+
+    <div v-if="olderCount > 0" class="border-t border-border px-4 py-3 sm:px-6">
       <Button
-        v-if="olderCount > 0"
         :aria-controls="listId"
         :aria-expanded="showOlder"
-        class="min-h-11 self-start px-0"
+        class="min-h-11 px-0"
         variant="link"
         @click="showOlder = !showOlder"
       >
         {{ showOlder ? "Hide older backups" : `Show ${countOf(olderCount, "older backup", "older backups")}` }}
       </Button>
-    </template>
+    </div>
 
     <ConfirmDialog
       v-model:open="confirmOpen"
@@ -92,13 +100,13 @@ import { focusElement } from "@/lib/focus";
 import { countOf } from "@/utils/count";
 import { APIClient } from "@/api/APIClient";
 import { historyQuery, syncKeys } from "@/api/syncQueries";
+import { ArchiveIcon, ClockIcon } from "@lucide/vue";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
-import RelativeTime from "@/components/common/RelativeTime.vue";
 import {
   backupAnnouncement,
   backupEmptyText,
@@ -106,6 +114,7 @@ import {
   backupOrigin,
   backupPendingNote,
   backupSchedule,
+  backupTimeLabel,
   formatBackupTime,
   formatBytes,
 } from "./syncKeyModel";
