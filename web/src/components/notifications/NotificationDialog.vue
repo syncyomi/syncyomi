@@ -5,13 +5,14 @@
         <DialogTitle class="pr-8 break-words">{{ title }}</DialogTitle>
         <DialogDescription>{{ description }}</DialogDescription>
       </DialogHeader>
-      <TypePicker v-if="!activeType" @pick="chosenType = $event" />
+      <TypePicker v-if="!activeType" autofocus @pick="chosenType = $event" />
       <NotificationForm
         v-else
         :key="`${notification?.id ?? 'new'}-${activeType}`"
         :initial="initialDraft"
         :mode="notification ? 'edit' : 'create'"
         @change-type="chosenType = null"
+        @deleted="emit('deleted')"
         @done="open = false"
       />
     </DialogContent>
@@ -34,19 +35,13 @@ import { draftFrom, emptyDraft, typeLabel } from "./notificationModel";
 
 const props = defineProps<{ notification?: Notification; type?: NotificationType }>();
 const open = defineModel<boolean>("open", { required: true });
+const emit = defineEmits<{ deleted: [] }>();
 
 const chosenType = ref<NotificationType | null>(props.type ?? null);
 
 watch(open, (isOpen) => {
   if (isOpen) chosenType.value = props.type ?? null;
 });
-
-watch(
-  () => props.type,
-  (type) => {
-    chosenType.value = type ?? null;
-  },
-);
 
 const activeType = computed<NotificationType | null>(
   () => props.notification?.type ?? chosenType.value,

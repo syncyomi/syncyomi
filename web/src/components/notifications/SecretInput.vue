@@ -3,7 +3,7 @@
     <Input
       v-bind="$attrs"
       v-model="model"
-      autocomplete="off"
+      autocomplete="new-password"
       class="h-11 min-w-0 flex-1 font-mono"
       spellcheck="false"
       :type="revealed ? 'text' : 'password'"

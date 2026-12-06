@@ -1,9 +1,10 @@
 <template>
-  <form class="grid gap-5" novalidate @submit.prevent="save">
+  <form ref="formElement" class="grid gap-5" novalidate @submit.prevent="save">
     <div class="grid gap-2">
       <Label :for="inputId('name')">Name</Label>
       <Input
         :id="inputId('name')"
+        ref="nameInput"
         v-model="draft.name"
         :aria-describedby="describedBy('name')"
         :aria-invalid="errors.name ? 'true' : undefined"
@@ -42,7 +43,7 @@
       </p>
     </div>
 
-    <fieldset class="grid">
+    <fieldset ref="eventList" class="grid" :aria-describedby="errors.events ? errorId('events') : undefined">
       <legend class="mb-1 text-sm font-medium">Sends when</legend>
       <label
         v-for="event in EVENTS"
@@ -57,6 +58,9 @@
         />
         <span>{{ sentenceCase(event.phrase) }}</span>
       </label>
+      <p v-if="errors.events" :id="errorId('events')" class="text-sm text-destructive">
+        {{ errors.events }}
+      </p>
     </fieldset>
 
     <p v-if="saveError" class="text-sm text-destructive" role="alert">{{ saveError }}</p>
@@ -82,63 +86,53 @@
       </Button>
       <span class="grow" />
       <Button
-        class="min-h-11 px-3.5"
-        :disabled="sendTest.isPending.value"
+        :aria-disabled="sendTest.isPending.value ? 'true' : undefined"
+        class="min-h-11 px-3.5 aria-disabled:opacity-60"
         type="button"
         variant="outline"
         @click="test"
       >
         Send a test
       </Button>
-      <Button class="min-h-11 px-4" :disabled="persist.isPending.value" type="submit">Save</Button>
+      <Button
+        :aria-disabled="persist.isPending.value ? 'true' : undefined"
+        class="min-h-11 px-4 aria-disabled:opacity-60"
+        type="submit"
+      >
+        Save
+      </Button>
     </div>
 
-    <AlertDialog v-if="mode === 'edit'" v-model:open="deleteOpen">
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle class="break-words">Delete {{ initial.name }}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            SyncYomi stops sending messages there. This cannot be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel class="min-h-11">Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            :class="cn(buttonVariants({ variant: 'destructive' }), 'min-h-11')"
-            @click="remove.mutate()"
-          >
-            Delete notification
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog
+      v-if="mode === 'edit'"
+      v-model:open="deleteOpen"
+      confirm-label="Delete notification"
+      description="SyncYomi stops sending messages there. This cannot be undone."
+      pending-label="Deleting…"
+      :pending="remove.isPending.value"
+      :title="`Delete ${initial.name}?`"
+      @confirm="remove.mutate()"
+    />
   </form>
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, reactive, ref, useId } from "vue";
+import { computed, nextTick, onMounted, reactive, ref, useId, useTemplateRef } from "vue";
 import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
-import { cn } from "@/lib/utils";
+import type { Notification } from "@/types/Notification";
+import { focusElement } from "@/lib/focus";
 import { APIClient } from "@/api/APIClient";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import SecretInput from "./SecretInput.vue";
+import { describeDeliveryError } from "./deliveryError";
 import {
   EVENTS,
-  describeDeliveryError,
   fieldsFor,
+  sentenceCase,
   toNotification,
   typeLabel,
   validateDraft,
@@ -149,14 +143,18 @@ import {
 } from "./notificationModel";
 
 type InputKey = "name" | FieldKey;
+type ErrorKey = InputKey | "events";
 
 const NOTIFICATIONS_KEY = ["notifications"] as const;
 
 const props = defineProps<{ initial: Draft; mode: "create" | "edit" }>();
-const emit = defineEmits<{ done: []; changeType: [] }>();
+const emit = defineEmits<{ done: []; deleted: []; changeType: [] }>();
 
 const idPrefix = useId();
 const queryClient = useQueryClient();
+const nameInput = useTemplateRef<InstanceType<typeof Input>>("nameInput");
+const eventList = useTemplateRef<HTMLFieldSetElement>("eventList");
+const formElement = useTemplateRef<HTMLFormElement>("formElement");
 const draft = reactive<Draft>({ ...props.initial, events: [...props.initial.events] });
 const attempted = ref(false);
 const saveError = ref("");
@@ -166,7 +164,7 @@ const fields = computed(() => fieldsFor(draft.type));
 const errors = computed<DraftErrors>(() => (attempted.value ? validateDraft(draft) : {}));
 
 const inputId = (key: InputKey) => `${idPrefix}-${key}`;
-const errorId = (key: InputKey) => `${idPrefix}-${key}-error`;
+const errorId = (key: ErrorKey) => `${idPrefix}-${key}-error`;
 const helpId = (key: InputKey) => `${idPrefix}-${key}-help`;
 
 const describedBy = (key: InputKey, field?: FieldSpec): string | undefined => {
@@ -174,25 +172,29 @@ const describedBy = (key: InputKey, field?: FieldSpec): string | undefined => {
   return ids.length ? ids.join(" ") : undefined;
 };
 
-const sentenceCase = (phrase: string) => phrase.charAt(0).toUpperCase() + phrase.slice(1);
-
-const firstInvalid = (): InputKey | undefined => {
-  const current = validateDraft(draft);
+const focusFirstInvalid = (current: DraftErrors) => {
   const order: InputKey[] = ["name", ...fields.value.map((field) => field.key)];
-  return order.find((key) => current[key]);
+  const invalid = order.find((key) => current[key]);
+  if (invalid === "name") {
+    focusElement(nameInput.value?.$el);
+  } else if (invalid) {
+    focusElement(formElement.value?.querySelector(`[id="${inputId(invalid)}"]`));
+  } else if (current.events) {
+    focusElement(eventList.value?.querySelector("input"));
+  }
 };
 
 const readyToSend = async (): Promise<boolean> => {
   attempted.value = true;
-  const invalid = firstInvalid();
-  if (!invalid) return true;
+  const current = validateDraft(draft);
+  if (Object.keys(current).length === 0) return true;
   await nextTick();
-  document.getElementById(inputId(invalid))?.focus();
+  focusFirstInvalid(current);
   return false;
 };
 
 const persist = useMutation({
-  mutationFn: (notification: ReturnType<typeof toNotification>) =>
+  mutationFn: (notification: Notification) =>
     props.mode === "edit"
       ? APIClient.notifications.update(notification)
       : APIClient.notifications.create(notification),
@@ -207,10 +209,9 @@ const persist = useMutation({
 });
 
 const sendTest = useMutation({
-  mutationFn: (notification: ReturnType<typeof toNotification>) =>
-    APIClient.notifications.test(notification),
+  mutationFn: (notification: Notification) => APIClient.notifications.test(notification),
   onSuccess: (_result, notification) => {
-    toast.success(`Test messages sent to ${notification.name}. Check ${typeLabel(notification.type)}.`);
+    toast.success(`Test message sent to ${notification.name}. Check ${typeLabel(notification.type)}.`);
   },
   onError: (error) => {
     toast.error(describeDeliveryError(error));
@@ -222,19 +223,29 @@ const remove = useMutation({
   onSuccess: () => {
     void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
     toast.success(`${props.initial.name} deleted`);
+    emit("deleted");
     emit("done");
   },
   onError: () => {
     toast.error(`Could not delete ${props.initial.name}. Try again.`);
   },
+  onSettled: () => {
+    deleteOpen.value = false;
+  },
 });
 
 const save = async () => {
+  if (persist.isPending.value) return;
   saveError.value = "";
   if (await readyToSend()) persist.mutate(toNotification(draft));
 };
 
 const test = async () => {
+  if (sendTest.isPending.value) return;
   if (await readyToSend()) sendTest.mutate(toNotification(draft));
 };
+
+onMounted(() => {
+  focusElement(nameInput.value?.$el);
+});
 </script>

@@ -5,7 +5,14 @@
   >
     <div class="flex items-center gap-4 px-4 py-4 sm:px-5">
       <div class="flex min-w-0 flex-1 flex-col">
-        <h2 :id="titleId" class="text-base font-semibold break-words">{{ notification.name }}</h2>
+        <h2
+          :id="titleId"
+          ref="heading"
+          class="self-start rounded-sm text-base font-semibold break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          tabindex="-1"
+        >
+          {{ notification.name }}
+        </h2>
         <span class="text-muted-foreground">
           {{ typeLabel(notification.type) }}<template v-if="!notification.enabled"> · turned off</template>
         </span>
@@ -21,8 +28,8 @@
       </label>
     </div>
     <div class="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 sm:px-5">
-      <span class="mr-1 text-[13px] text-muted-foreground">Sends when</span>
-      <ul v-if="events.length" class="flex flex-wrap gap-2">
+      <span :id="eventsLabelId" class="mr-1 text-[13px] text-muted-foreground">Sends when</span>
+      <ul v-if="events.length" :aria-labelledby="eventsLabelId" class="flex flex-wrap gap-2">
         <li
           v-for="event in events"
           :key="event"
@@ -34,11 +41,11 @@
       <span v-else class="text-[13px] text-muted-foreground">No events chosen yet</span>
       <span class="grow" />
       <Button
+        :aria-disabled="sendTest.isPending.value ? 'true' : undefined"
         :aria-label="`Send a test to ${notification.name}`"
-        class="min-h-11 px-3 text-primary"
-        :disabled="sendTest.isPending.value"
+        class="min-h-11 px-3 text-primary aria-disabled:opacity-60"
         variant="ghost"
-        @click="sendTest.mutate()"
+        @click="sendTest.isPending.value || sendTest.mutate()"
       >
         Send a test
       </Button>
@@ -55,14 +62,16 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, useId } from "vue";
+import { computed, useId, useTemplateRef } from "vue";
 import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import type { Notification } from "@/types/Notification";
 import { APIClient } from "@/api/APIClient";
+import { focusElement } from "@/lib/focus";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { describeDeliveryError, eventPhrase, typeLabel } from "./notificationModel";
+import { describeDeliveryError } from "./deliveryError";
+import { eventPhrase, typeLabel } from "./notificationModel";
 
 const NOTIFICATIONS_KEY = ["notifications"] as const;
 
@@ -70,10 +79,13 @@ const props = defineProps<{ notification: Notification }>();
 const emit = defineEmits<{ edit: [] }>();
 
 const titleId = useId();
+const eventsLabelId = useId();
+const heading = useTemplateRef<HTMLElement>("heading");
 const queryClient = useQueryClient();
 const events = computed(() => props.notification.events ?? []);
 
 const toggle = useMutation({
+  scope: { id: `notification-${props.notification.id}` },
   mutationFn: (enabled: boolean) =>
     APIClient.notifications.update({ ...props.notification, enabled }),
   onMutate: async (enabled: boolean) => {
@@ -97,11 +109,13 @@ const sendTest = useMutation({
   mutationFn: () => APIClient.notifications.test(props.notification),
   onSuccess: () => {
     toast.success(
-      `Test messages sent to ${props.notification.name}. Check ${typeLabel(props.notification.type)}.`,
+      `Test message sent to ${props.notification.name}. Check ${typeLabel(props.notification.type)}.`,
     );
   },
   onError: (error) => {
     toast.error(describeDeliveryError(error));
   },
 });
+
+defineExpose({ focusHeading: () => focusElement(heading.value) });
 </script>

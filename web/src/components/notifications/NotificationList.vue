@@ -23,7 +23,11 @@
   <template v-else>
     <ul v-if="list.length" aria-label="Notifications" class="flex flex-col gap-5">
       <li v-for="notification in list" :key="notification.id">
-        <NotificationCard :notification="notification" @edit="openEdit(notification)" />
+        <NotificationCard
+          :ref="(card) => rememberCard(notification.id, card)"
+          :notification="notification"
+          @edit="openEdit(notification)"
+        />
       </li>
     </ul>
 
@@ -36,7 +40,7 @@
           {{ list.length ? "Add another" : "Where should messages go?" }}
         </h2>
         <p v-if="list.length" class="mt-0.5 text-[13px] text-muted-foreground">
-          Pick where the messages should go. Each one takes about a minute to set up.
+          Pick where the messages should go.
         </p>
         <p v-else class="mt-0.5 text-muted-foreground">
           Notifications send a message to Discord, Telegram, ntfy, Notifiarr or your own webhook
@@ -48,11 +52,16 @@
     </section>
   </template>
 
-  <NotificationDialog v-model:open="dialogOpen" :notification="editing" :type="pickedType" />
+  <NotificationDialog
+    v-model:open="dialogOpen"
+    :notification="editing"
+    :type="pickedType"
+    @deleted="focusAfterRemoving"
+  />
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, useId } from "vue";
+import { computed, nextTick, ref, useId, watch, type ComponentPublicInstance } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import type { Notification, NotificationType } from "@/types/Notification";
 import { APIClient } from "@/api/APIClient";
@@ -62,7 +71,21 @@ import NotificationCard from "./NotificationCard.vue";
 import NotificationDialog from "./NotificationDialog.vue";
 import TypePicker from "./TypePicker.vue";
 
+type CardHandle = InstanceType<typeof NotificationCard>;
+
+const emit = defineEmits<{ emptied: [] }>();
+
 const addHeadingId = useId();
+const cards = new Map<number, CardHandle>();
+let removedAt: number | null = null;
+
+const isCardHandle = (value: unknown): value is CardHandle =>
+  typeof value === "object" && value !== null && "focusHeading" in value;
+
+const rememberCard = (id: number, card: Element | ComponentPublicInstance | null) => {
+  if (isCardHandle(card)) cards.set(id, card);
+  else cards.delete(id);
+};
 
 const listQuery = useQuery({
   queryKey: ["notifications"],
@@ -87,6 +110,24 @@ const openEdit = (notification: Notification) => {
   pickedType.value = undefined;
   dialogOpen.value = true;
 };
+
+const focusAfterRemoving = () => {
+  const id = editing.value?.id;
+  removedAt = list.value.findIndex((notification) => notification.id === id);
+};
+
+watch(list, async (current) => {
+  if (removedAt === null || removedAt < 0) return;
+  const index = removedAt;
+  removedAt = null;
+  await nextTick();
+  if (current.length === 0) {
+    emit("emptied");
+    return;
+  }
+  const next = current[Math.min(index, current.length - 1)];
+  if (next) cards.get(next.id)?.focusHeading();
+});
 
 defineExpose({ startAdding: () => openCreate() });
 </script>

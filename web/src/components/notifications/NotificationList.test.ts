@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { ApiError } from "@/api/ApiError";
 import type { Notification } from "@/types/Notification";
-import { bodyText, dialog, findButton, mountWithToaster } from "@/components/common/testHarness";
+import { bodyText, dialog, findButton, mountWithProviders } from "@/test/mountWithProviders";
 
 const { notifications } = vi.hoisted(() => ({
   notifications: {
@@ -33,8 +33,8 @@ const destination = (extra: Partial<Notification> = {}): Notification => ({
   ...extra,
 });
 
-const mountList = async () => {
-  const mounted = mountWithToaster(NotificationList);
+const mountList = async (props: Record<string, unknown> = {}) => {
+  const mounted = mountWithProviders(NotificationList, props);
   await flushPromises();
   return mounted;
 };
@@ -126,6 +126,75 @@ describe("NotificationList", () => {
     );
   });
 
+  it("never sends two changes for one notification at the same time", async () => {
+    notifications.getAll.mockResolvedValue([destination()]);
+    const pending: Array<() => void> = [];
+    notifications.update.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+    await mountList();
+
+    toggleFor("Sync alerts").click();
+    await flushPromises();
+    toggleFor("Sync alerts").click();
+    await flushPromises();
+    expect(notifications.update).toHaveBeenCalledTimes(1);
+
+    pending[0]?.();
+    await flushPromises();
+    await vi.waitFor(() => expect(notifications.update).toHaveBeenCalledTimes(2));
+    expect(notifications.update.mock.calls[1]?.[0]).toEqual(expect.objectContaining({ enabled: true }));
+  });
+
+  it("ties the event list to its Sends when label", async () => {
+    notifications.getAll.mockResolvedValue([destination()]);
+
+    await mountList();
+
+    const list = cardFor("Sync alerts").querySelector("ul");
+    const labelId = list?.getAttribute("aria-labelledby") ?? "";
+    expect(document.getElementById(labelId)?.textContent?.trim()).toBe("Sends when");
+  });
+
+  it("moves focus to the next notification after one is deleted", async () => {
+    notifications.getAll.mockResolvedValue([destination(), destination({ id: 2, name: "Phone push", type: "NTFY" })]);
+    notifications.delete.mockResolvedValue(undefined);
+    await mountList();
+
+    notifications.getAll.mockResolvedValue([destination({ id: 2, name: "Phone push", type: "NTFY" })]);
+    findButton("Edit Sync alerts").click();
+    await flushPromises();
+    findButton("Delete", dialog()).click();
+    await flushPromises();
+    const confirm = document.querySelector<HTMLElement>("[role='alertdialog']") ?? document.body;
+    findButton("Delete notification", confirm).click();
+    await flushPromises();
+
+    await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe("Phone push"));
+    expect(document.activeElement?.tagName).toBe("H2");
+  });
+
+  it("says when the last notification is gone so the page can take focus", async () => {
+    notifications.getAll.mockResolvedValue([destination()]);
+    notifications.delete.mockResolvedValue(undefined);
+    const onEmptied = vi.fn();
+    await mountList({ onEmptied });
+
+    notifications.getAll.mockResolvedValue([]);
+    findButton("Edit Sync alerts").click();
+    await flushPromises();
+    findButton("Delete", dialog()).click();
+    await flushPromises();
+    const confirm = document.querySelector<HTMLElement>("[role='alertdialog']") ?? document.body;
+    findButton("Delete notification", confirm).click();
+    await flushPromises();
+
+    await vi.waitFor(() => expect(onEmptied).toHaveBeenCalled());
+  });
+
   it("sends a test to a saved destination", async () => {
     notifications.getAll.mockResolvedValue([destination()]);
     notifications.test.mockResolvedValue(undefined);
@@ -135,7 +204,7 @@ describe("NotificationList", () => {
     await flushPromises();
 
     expect(notifications.test).toHaveBeenCalledWith(expect.objectContaining({ id: 1, webhook: SECRET }));
-    await vi.waitFor(() => expect(bodyText()).toContain("Test messages sent to Sync alerts"));
+    await vi.waitFor(() => expect(bodyText()).toContain("Test message sent to Sync alerts"));
   });
 
   it("reports a failed test without the destination's address", async () => {
@@ -148,7 +217,9 @@ describe("NotificationList", () => {
     findButton("Send a test to Sync alerts").click();
     await flushPromises();
 
-    await vi.waitFor(() => expect(bodyText()).toContain("The destination answered with HTTP 404."));
+    await vi.waitFor(() =>
+      expect(bodyText()).toContain("The notification service answered with HTTP 404."),
+    );
     expect(bodyText()).not.toContain("very-secret-token");
   });
 

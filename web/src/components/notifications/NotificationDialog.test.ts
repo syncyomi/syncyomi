@@ -4,7 +4,7 @@ import { reactive } from "vue";
 import { QueryClient } from "@tanstack/vue-query";
 import { ApiError } from "@/api/ApiError";
 import type { Notification } from "@/types/Notification";
-import { bodyText, dialog, findButton, isDialogOpen, mountWithToaster } from "@/components/common/testHarness";
+import { bodyText, dialog, findButton, isDialogOpen, mountWithProviders } from "@/test/mountWithProviders";
 
 const { notifications } = vi.hoisted(() => ({
   notifications: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), test: vi.fn() },
@@ -24,7 +24,7 @@ const mountDialog = async (extra: Record<string, unknown> = {}, queryClient = ne
     }),
     ...extra,
   });
-  const mounted = mountWithToaster(NotificationDialog, props, queryClient);
+  const mounted = mountWithProviders(NotificationDialog, props, queryClient);
   await flushPromises();
   return { ...mounted, props };
 };
@@ -91,6 +91,7 @@ describe("NotificationDialog", () => {
     findButton(/^Telegram/, dialog()).click();
     await flushPromises();
 
+    expect(document.activeElement).toBe(field("Name"));
     expect(field("Bot token")).toBeTruthy();
     expect(field("Chat or channel ID")).toBeTruthy();
     expect(dialog().textContent).not.toContain("Webhook URL");
@@ -107,6 +108,57 @@ describe("NotificationDialog", () => {
     expect(errorFor("Name")).toContain("Enter a name.");
     expect(errorFor("URL")).toContain("Enter the URL.");
     expect(document.activeElement).toBe(field("Name"));
+    expect(dialog().textContent).toContain("Choose at least one event");
+  });
+
+  it("asks for at least one event next to the event list", async () => {
+    await mountDialog({ type: "DISCORD" });
+    await fill("Name", "Alerts");
+    await fill("Webhook URL", "https://discord.com/api/webhooks/1/abc");
+
+    findButton("Save", dialog()).click();
+    await flushPromises();
+
+    expect(notifications.create).not.toHaveBeenCalled();
+    const events = dialog().querySelector("fieldset");
+    expect(events?.getAttribute("aria-describedby")).toBeTruthy();
+    const errorId = events?.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(errorId)?.textContent).toContain("Choose at least one event");
+    expect(document.activeElement).toBe(events?.querySelector("input[type='checkbox']"));
+  });
+
+  it("goes back to the first type when the type is changed", async () => {
+    await mountDialog({ type: "DISCORD" });
+
+    findButton("Change type", dialog()).click();
+    await flushPromises();
+
+    expect(document.activeElement).toBe(findButton(/^Discord/, dialog()));
+  });
+
+  it("keeps Save focusable but ignores it while saving", async () => {
+    notifications.create.mockReturnValue(new Promise(() => {}));
+    await mountDialog({ type: "WEBHOOK" });
+    await fill("Name", "Local hook");
+    await fill("URL", SECRET_URL);
+    await check("A sync fails");
+    const save = findButton("Save", dialog());
+
+    save.click();
+    await flushPromises();
+    expect(save.getAttribute("aria-disabled")).toBe("true");
+    expect(save.disabled).toBe(false);
+    save.click();
+    await flushPromises();
+
+    expect(notifications.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps password managers from filling the secrets", async () => {
+    await mountDialog({ type: "WEBHOOK" });
+
+    expect(field("URL").getAttribute("autocomplete")).toBe("new-password");
+    expect(field("Bearer token (optional)").getAttribute("autocomplete")).toBe("new-password");
   });
 
   it("rejects an address that is not http or https", async () => {
@@ -138,8 +190,8 @@ describe("NotificationDialog", () => {
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     const { props } = await mountDialog({ type: "WEBHOOK" }, queryClient);
     await fill("Name", "Local hook");
-    await fill("URL", SECRET_URL);
-    await fill("Bearer token (optional)", "t0ken");
+    await fill("URL", `${SECRET_URL} `);
+    await fill("Bearer token (optional)", " t0ken ");
     await check("A sync fails");
 
     findButton("Save", dialog()).click();
@@ -165,6 +217,7 @@ describe("NotificationDialog", () => {
     await mountDialog({ type: "WEBHOOK" });
     await fill("Name", "Local hook");
     await fill("URL", SECRET_URL);
+    await check("A sync fails");
 
     findButton("Send a test", dialog()).click();
     await flushPromises();
@@ -174,7 +227,7 @@ describe("NotificationDialog", () => {
     );
     expect(notifications.create).not.toHaveBeenCalled();
     expect(isDialogOpen()).toBe(true);
-    await vi.waitFor(() => expect(bodyText()).toContain("Test messages sent to Local hook"));
+    await vi.waitFor(() => expect(bodyText()).toContain("Test message sent to Local hook"));
   });
 
   it("keeps the address out of a failure message", async () => {
@@ -184,6 +237,7 @@ describe("NotificationDialog", () => {
     await mountDialog({ type: "WEBHOOK" });
     await fill("Name", "Local hook");
     await fill("URL", SECRET_URL);
+    await check("A sync fails");
 
     findButton("Save", dialog()).click();
     await flushPromises();

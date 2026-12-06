@@ -1,8 +1,7 @@
-import { ApiError } from "@/api/ApiError";
 import type { Notification, NotificationEvent, NotificationType } from "@/types/Notification";
 
 export type FieldKey = "webhook" | "token" | "api_key" | "channel";
-export type DraftErrors = Partial<Record<"name" | FieldKey, string>>;
+export type DraftErrors = Partial<Record<"name" | FieldKey | "events", string>>;
 
 export interface FieldSpec {
   readonly key: FieldKey;
@@ -194,8 +193,15 @@ export const draftFrom = (notification: Notification): Draft => ({
 export const toNotification = (draft: Draft): Notification => ({
   ...draft,
   name: draft.name.trim(),
+  webhook: draft.webhook.trim(),
+  token: draft.token.trim(),
+  api_key: draft.api_key.trim(),
+  channel: draft.channel.trim(),
   events: [...draft.events],
 });
+
+export const sentenceCase = (phrase: string): string =>
+  phrase.charAt(0).toUpperCase() + phrase.slice(1);
 
 const URL_MESSAGE = "Enter an address that starts with http:// or https://.";
 
@@ -219,31 +225,6 @@ export const validateDraft = (draft: Draft): DraftErrors => {
       errors[field.key] = URL_MESSAGE;
     }
   }
+  if (draft.events.length === 0) errors.events = "Choose at least one event";
   return errors;
-};
-
-const BAD_STATUS = /bad status: (\d{3})/;
-const URL_REJECTED = /webhook url must|invalid webhook url/;
-const UNREACHABLE = "Could not reach the destination. Check the details and try again.";
-
-const serverText = (error: unknown): string => {
-  if (!(error instanceof ApiError)) return "";
-  try {
-    const parsed: unknown = JSON.parse(error.message);
-    if (typeof parsed === "object" && parsed !== null && "message" in parsed) {
-      return typeof parsed.message === "string" ? parsed.message : "";
-    }
-  } catch {
-    return error.message;
-  }
-  return "";
-};
-
-/** Server errors from the senders can quote the webhook URL or the whole request, so only a status code or a known validation message is ever shown. */
-export const describeDeliveryError = (error: unknown): string => {
-  const text = serverText(error);
-  const status = BAD_STATUS.exec(text)?.[1];
-  if (status) return `The destination answered with HTTP ${status}. Check the details and try again.`;
-  if (URL_REJECTED.test(text)) return URL_MESSAGE;
-  return UNREACHABLE;
 };
