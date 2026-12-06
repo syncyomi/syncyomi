@@ -189,3 +189,9 @@ var earlierContributors = sync.OnceValue(func() map[string]bool {
 	}
 	return logins
 })
+
+func CompareVersions(a, b string) int {
+	va, _ := parseVersion(a)
+	vb, _ := parseVersion(b)
+	return va.compare(vb)
+}
