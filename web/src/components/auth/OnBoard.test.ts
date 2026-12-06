@@ -4,6 +4,7 @@ import { QueryClient } from "@tanstack/vue-query";
 import { createPinia, setActivePinia } from "pinia";
 import { ApiError } from "@/api/ApiError";
 import { useAuthStore } from "@/store/auth/authStore";
+import { installFakeCredentialStore } from "@/test/fakeCredentialStore";
 import { bodyText, mountWithProviders } from "@/test/mountWithProviders";
 
 const { onboardMock, loginMock, pushMock } = vi.hoisted(() => ({
@@ -64,6 +65,7 @@ describe("OnBoard", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -73,6 +75,17 @@ describe("OnBoard", () => {
     expect(field("Username").autocomplete).toBe("username");
     expect(field("Password").autocomplete).toBe("new-password");
     expect(field("Repeat password").autocomplete).toBe("new-password");
+  });
+
+  it("tells password generators the length rules on the new password fields only", async () => {
+    await mountOnboard();
+
+    for (const label of ["Password", "Repeat password"]) {
+      expect(field(label).getAttribute("passwordrules")).toBe("minlength: 8; maxlength: 128;");
+      expect(field(label).getAttribute("minlength")).toBe("8");
+    }
+    expect(field("Username").hasAttribute("passwordrules")).toBe(false);
+    expect(field("Username").hasAttribute("minlength")).toBe(false);
   });
 
   it("asks for a username and focuses it", async () => {
@@ -157,6 +170,55 @@ describe("OnBoard", () => {
     expect(loginMock).toHaveBeenCalledWith("admin", "12345678");
     expect(useAuthStore().loggedInUser).toBe("admin");
     expect(pushMock).toHaveBeenCalledWith("/");
+  });
+
+  it("asks the browser to save the new password once the account exists", async () => {
+    const { store, created } = installFakeCredentialStore();
+    await mountOnboard();
+
+    await fillAndSubmit("12345678", "12345678", "ad min");
+
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(created[0]).toMatchObject({ id: "ad min", password: "12345678", name: "ad min" });
+  });
+
+  it("does not ask the browser to save anything when the account cannot be created", async () => {
+    const { store } = installFakeCredentialStore();
+    onboardMock.mockRejectedValue(new ApiError("Password must be at least 8 characters\n", 400));
+    await mountOnboard();
+
+    await fillAndSubmit("12345678");
+
+    expect(store).not.toHaveBeenCalled();
+  });
+
+  it("does not ask the browser to save anything when the form is invalid", async () => {
+    const { store } = installFakeCredentialStore();
+    await mountOnboard();
+
+    await fillAndSubmit("1234567");
+
+    expect(store).not.toHaveBeenCalled();
+  });
+
+  it("still creates the account in a browser without PasswordCredential", async () => {
+    vi.stubGlobal("PasswordCredential", undefined);
+    await mountOnboard();
+
+    await fillAndSubmit("12345678");
+
+    expect(pushMock).toHaveBeenCalledWith("/");
+  });
+
+  it("still signs in when the browser refuses to store the password", async () => {
+    installFakeCredentialStore({ store: () => Promise.reject(new DOMException("refused", "NotAllowedError")) });
+    await mountOnboard();
+
+    await fillAndSubmit("12345678");
+
+    expect(loginMock).toHaveBeenCalledWith("admin", "12345678");
+    expect(pushMock).toHaveBeenCalledWith("/");
+    expect(document.querySelector("[role='alert']")).toBeNull();
   });
 
   it("shows the server's busy message instead of the cookie hint", async () => {
