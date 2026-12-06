@@ -1,6 +1,9 @@
 <template>
   <Dialog :open="open" @update:open="onOpenChange">
-    <DialogContent class="sm:max-w-md" @close-auto-focus="emit('closeAutoFocus', $event)">
+    <DialogContent
+      class="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md"
+      @close-auto-focus="emit('closeAutoFocus', $event)"
+    >
       <form class="grid gap-4" novalidate @submit.prevent="submit">
         <DialogHeader>
           <DialogTitle>Add a passkey</DialogTitle>
@@ -18,8 +21,8 @@
           type="text"
           :value="username"
         />
-        <div class="grid gap-1.5">
-          <Label :for="nameId">Passkey name</Label>
+        <Field :data-invalid="nameError ? 'true' : undefined">
+          <FieldLabel :for="nameId">Passkey name</FieldLabel>
           <Input
             :id="nameId"
             ref="nameInput"
@@ -31,10 +34,10 @@
             name="passkey-name"
             placeholder="For example, Work laptop"
           />
-          <p v-if="nameError" :id="nameErrorId" class="text-sm text-destructive">{{ nameError }}</p>
-        </div>
-        <div class="grid gap-1.5">
-          <Label :for="passwordId">Password to confirm</Label>
+          <FieldError v-if="nameError" :id="nameErrorId" role="none">{{ nameError }}</FieldError>
+        </Field>
+        <Field :data-invalid="passwordError ? 'true' : undefined">
+          <FieldLabel :for="passwordId">Password to confirm</FieldLabel>
           <SecretInput
             :id="passwordId"
             ref="passwordInput"
@@ -45,14 +48,16 @@
             :monospace="false"
             noun="password"
           />
-          <span :id="passwordHintId" class="text-[13px] text-muted-foreground">
+          <FieldDescription :id="passwordHintId">
             Your password confirms that it is you adding the passkey.
-          </span>
-          <p v-if="passwordError" :id="passwordErrorId" class="text-sm text-destructive">
+          </FieldDescription>
+          <FieldError v-if="passwordError" :id="passwordErrorId" role="none">
             {{ passwordError }}
-          </p>
-        </div>
-        <p v-if="problem" class="text-sm text-destructive" role="alert">{{ problem }}</p>
+          </FieldError>
+        </Field>
+        <Alert v-if="problem" variant="destructive">
+          <AlertDescription>{{ problem }}</AlertDescription>
+        </Alert>
         <DialogFooter>
           <DialogClose as-child>
             <Button
@@ -86,9 +91,10 @@ import { MAX_PASSKEY_NAME_LENGTH, passkeyNameLength } from "@/domain/passkeyPoli
 import { focusElement } from "@/lib/focus";
 import { useAuthStore } from "@/store/auth/authStore";
 import { addPasskey } from "@/utils/passkeys";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogClose,

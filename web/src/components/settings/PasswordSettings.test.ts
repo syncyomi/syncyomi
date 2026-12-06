@@ -240,6 +240,15 @@ describe("PasswordSettings", () => {
       return mountForm();
     };
     const removeBox = () => document.querySelector<HTMLInputElement>('input[name="revoke-passkeys"]');
+    const revokeLabel = () =>
+      [...document.querySelectorAll("label")].find(
+        (candidate) => candidate.textContent?.trim() === "Also remove my passkeys",
+      );
+    const revokeCheckbox = (): HTMLElement => {
+      const box = document.getElementById(revokeLabel()?.htmlFor ?? "");
+      if (box?.getAttribute("role") !== "checkbox") throw new Error("No checkbox Also remove my passkeys");
+      return box;
+    };
 
     it("offers no passkey option when there are none", async () => {
       capabilitiesMock.mockResolvedValue({ passkeys: true });
@@ -248,12 +257,13 @@ describe("PasswordSettings", () => {
       await mountForm();
 
       expect(removeBox()).toBeNull();
+      expect(revokeLabel()).toBeUndefined();
     });
 
     it("explains the option in the checkbox's own description", async () => {
       await withPasskeys();
 
-      expect(describedText(removeBox() ?? document.body)).toContain("someone else may have had access");
+      expect(describedText(revokeCheckbox())).toContain("someone else may have had access");
     });
 
     it("keeps the passkeys unless asked to remove them", async () => {
@@ -261,6 +271,7 @@ describe("PasswordSettings", () => {
       await withPasskeys();
       await fill({ current: CURRENT, next: NEXT, confirm: NEXT });
 
+      expect(revokeCheckbox().getAttribute("aria-checked")).toBe("false");
       expect(removeBox()?.checked).toBe(false);
       await submit();
 
@@ -271,13 +282,16 @@ describe("PasswordSettings", () => {
       changePasswordMock.mockResolvedValue(undefined);
       await withPasskeys();
       await fill({ current: CURRENT, next: NEXT, confirm: NEXT });
-      removeBox()?.click();
+      revokeCheckbox().click();
       await flushPromises();
+      expect(revokeCheckbox().getAttribute("aria-checked")).toBe("true");
+      expect(removeBox()?.checked).toBe(true);
 
       await submit();
 
       expect(changePasswordMock).toHaveBeenCalledWith(CURRENT, NEXT, true);
       expect(buttonRowMessage("status")).toContain("passkeys removed");
+      expect(revokeCheckbox().getAttribute("aria-checked")).toBe("false");
       expect(removeBox()?.checked).toBe(false);
     });
   });

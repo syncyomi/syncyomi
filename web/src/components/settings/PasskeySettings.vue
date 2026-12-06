@@ -1,76 +1,85 @@
 <template>
-  <section
-    :aria-labelledby="headingId"
-    class="flex flex-col rounded-lg border border-border bg-card text-card-foreground"
-  >
-    <div class="flex flex-wrap items-center gap-3 px-4 pt-4 pb-3 sm:px-5">
-      <div class="min-w-0 flex-[1_1_280px]">
-        <h2 :id="headingId" ref="heading" class="text-base font-semibold outline-none" tabindex="-1">
-          Passkeys
-        </h2>
-        <p class="mt-0.5 text-[13px] text-muted-foreground">
-          Sign in with your fingerprint, face or security key instead of the password. The password
-          keeps working.
-        </p>
-      </div>
-      <Button v-if="canAdd" ref="addButton" class="min-h-11 px-3.5" variant="outline" @click="openAdd">
-        Add a passkey
-      </Button>
-    </div>
-
-    <div class="flex flex-col gap-3 border-t border-border px-4 py-3 sm:px-5">
-      <div v-if="loadFailed" class="flex flex-wrap items-center gap-3" role="alert">
-        <p class="grow">{{ TEXT.loadFailed }}</p>
-        <Button class="min-h-11 px-4" variant="outline" @click="retryLoad">Try again</Button>
-      </div>
-
-      <p v-else-if="serverOff" class="text-sm text-muted-foreground">
-        Passkeys are off on this server. Set <code class="font-mono">webauthnOrigin</code> in
-        <code class="font-mono">config.toml</code> to the https domain name you use to open SyncYomi
-        and restart to turn them on. An IP address or a plain http address (other than localhost)
-        cannot be used for passkeys and is ignored.
-      </p>
-
-      <template v-else-if="capabilities.isSuccess.value">
-        <p v-if="!browserSupported" class="text-sm text-muted-foreground">
-          Adding a passkey needs a secure address. Open SyncYomi through its https address (or
-          localhost) to add one.
-        </p>
-        <p v-else-if="atLimit" class="text-sm text-muted-foreground">
-          You have reached the limit of {{ MAX_PASSKEYS }} passkeys. Remove one to add another.
-        </p>
-
-        <div v-if="listing.isLoading.value" aria-busy="true" class="flex flex-col gap-3">
-          <span class="sr-only">Loading passkeys</span>
-          <Skeleton class="h-10 w-full" />
+  <section :aria-labelledby="headingId">
+    <Card class="gap-0 py-0">
+      <CardHeader class="flex flex-wrap items-center gap-3 px-4 pt-4 pb-3 sm:px-5">
+        <div class="min-w-0 flex-[1_1_280px]">
+          <h2 :id="headingId" ref="heading" class="text-base font-semibold outline-none" tabindex="-1">
+            Passkeys
+          </h2>
+          <CardDescription class="mt-0.5 text-[13px]">
+            Sign in with your fingerprint, face or security key instead of the password. The password
+            keeps working.
+          </CardDescription>
         </div>
-        <p v-else-if="!passkeys.length" class="text-muted-foreground">No passkeys yet.</p>
-        <ul v-else class="-my-3 divide-y divide-border">
-          <li
-            v-for="passkey in passkeys"
-            :key="passkey.id"
-            class="flex flex-wrap items-center gap-x-4 gap-y-1 py-3"
-          >
-            <span class="flex min-w-0 flex-[1_1_240px] flex-col">
-              <span class="font-medium break-words">{{ passkey.name }}</span>
-              <span class="text-[13px] text-muted-foreground">{{ usage(passkey) }}</span>
-            </span>
-            <Button
-              :ref="(button) => rememberRemove(passkey.id, button)"
-              :aria-label="`Remove passkey ${passkey.name}`"
-              class="min-h-11 px-3 text-destructive"
-              variant="ghost"
-              @click="askToRemove(passkey, $event)"
-            >
-              Remove
-            </Button>
-          </li>
-        </ul>
-      </template>
+        <CardAction v-if="canAdd" class="self-center">
+          <Button ref="addButton" class="min-h-11 px-3.5" variant="outline" @click="openAdd">
+            Add a passkey
+          </Button>
+        </CardAction>
+      </CardHeader>
 
-      <p :class="notice ? 'text-sm text-green-700 dark:text-green-300' : 'sr-only'" role="status">{{ notice }}</p>
-      <p v-if="problem" class="text-sm text-destructive" role="alert">{{ problem }}</p>
-    </div>
+      <CardContent class="flex flex-col gap-3 border-t px-4 py-3 sm:px-5">
+        <Alert v-if="loadFailed">
+          <AlertTitle class="line-clamp-none">{{ TEXT.loadFailed }}</AlertTitle>
+          <AlertDescription class="mt-2">
+            <Button class="min-h-11 px-4" variant="outline" @click="retryLoad">Try again</Button>
+          </AlertDescription>
+        </Alert>
+
+        <p v-else-if="serverOff" class="text-sm text-muted-foreground">
+          Passkeys are off on this server. Set <code class="font-mono">webauthnOrigin</code> in
+          <code class="font-mono">config.toml</code> to the https domain name you use to open SyncYomi
+          and restart to turn them on. An IP address or a plain http address (other than localhost)
+          cannot be used for passkeys and is ignored.
+        </p>
+
+        <template v-else-if="capabilities.isSuccess.value">
+          <p v-if="!browserSupported" class="text-sm text-muted-foreground">
+            Adding a passkey needs a secure address. Open SyncYomi through its https address (or
+            localhost) to add one.
+          </p>
+          <p v-else-if="atLimit" class="text-sm text-muted-foreground">
+            You have reached the limit of {{ MAX_PASSKEYS }} passkeys. Remove one to add another.
+          </p>
+
+          <div v-if="listing.isLoading.value" aria-busy="true" class="flex flex-col gap-3">
+            <span class="sr-only">Loading passkeys</span>
+            <Skeleton class="h-10 w-full" />
+          </div>
+          <p v-else-if="!passkeys.length" class="text-muted-foreground">No passkeys yet.</p>
+          <ul v-else class="-my-3">
+            <Item
+              v-for="passkey in passkeys"
+              :key="passkey.id"
+              as="li"
+              class="gap-x-4 gap-y-1 rounded-none border-x-0 border-t-0 px-0 py-3 last:border-b-0"
+              variant="outline"
+            >
+              <ItemContent class="min-w-0 basis-60 gap-0">
+                <ItemTitle class="block w-full wrap-anywhere">{{ passkey.name }}</ItemTitle>
+                <ItemDescription class="line-clamp-none text-[13px]">{{ usage(passkey) }}</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Button
+                  :ref="(button) => rememberRemove(passkey.id, button)"
+                  :aria-label="`Remove passkey ${passkey.name}`"
+                  class="min-h-11 px-3 text-destructive"
+                  variant="ghost"
+                  @click="askToRemove(passkey, $event)"
+                >
+                  Remove
+                </Button>
+              </ItemActions>
+            </Item>
+          </ul>
+        </template>
+
+        <p :class="notice ? 'text-sm text-green-700 dark:text-green-300' : 'sr-only'" role="status">{{ notice }}</p>
+        <Alert v-if="problem" variant="destructive">
+          <AlertDescription>{{ problem }}</AlertDescription>
+        </Alert>
+      </CardContent>
+    </Card>
 
     <AddPasskeyDialog
       v-model:open="addOpen"
@@ -108,7 +117,10 @@ import { PASSKEYS_KEY, capabilitiesQuery, passkeysQuery } from "@/api/passkeyQue
 import { MAX_PASSKEYS } from "@/domain/passkeyPolicy";
 import { focusElement } from "@/lib/focus";
 import { passkeysAvailable } from "@/utils/passkeys";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import AddPasskeyDialog from "./AddPasskeyDialog.vue";

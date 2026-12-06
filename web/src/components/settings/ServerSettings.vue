@@ -1,66 +1,73 @@
 <template>
-  <section
-    :aria-labelledby="headingId"
-    class="flex flex-col rounded-lg border border-border bg-card text-card-foreground"
-  >
-    <div class="px-4 pt-4 pb-3 sm:px-5">
-      <h2 :id="headingId" class="text-base font-semibold">Server</h2>
-    </div>
+  <section :aria-labelledby="headingId">
+    <Card class="gap-0 py-0">
+      <CardHeader class="gap-0 px-4 pt-4 pb-3 sm:px-5">
+        <h2 :id="headingId" class="text-base font-semibold">Server</h2>
+      </CardHeader>
 
-    <div v-if="configResult.isLoading.value" aria-busy="true" class="flex flex-col gap-3 border-t border-border px-4 py-3 sm:px-5">
-      <span class="sr-only">Loading server details</span>
-      <Skeleton class="h-5 w-48" />
-      <Skeleton class="h-5 w-64 max-w-full" />
-    </div>
+      <CardContent
+        v-if="configResult.isLoading.value"
+        aria-busy="true"
+        class="flex flex-col gap-3 border-t px-4 py-3 sm:px-5"
+      >
+        <span class="sr-only">Loading server details</span>
+        <Skeleton class="h-5 w-48" />
+        <Skeleton class="h-5 w-64 max-w-full" />
+      </CardContent>
 
-    <div
-      v-else-if="configResult.isError.value || !config"
-      class="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 sm:px-5"
-      role="alert"
-    >
-      <p class="grow">Could not load the server details.</p>
-      <Button class="min-h-11 px-4" variant="outline" @click="configResult.refetch()">Try again</Button>
-    </div>
+      <CardContent v-else-if="configResult.isError.value || !config" class="px-4 pb-4 sm:px-5">
+        <Alert>
+          <AlertTitle class="line-clamp-none">Could not load the server details.</AlertTitle>
+          <AlertDescription class="mt-2">
+            <Button class="min-h-11 px-4" variant="outline" @click="configResult.refetch()">Try again</Button>
+          </AlertDescription>
+        </Alert>
+      </CardContent>
 
-    <template v-else>
-      <dl class="flex flex-col">
-        <div v-for="item in rows" :key="item.kind" :class="ROW_CLASS">
-          <dt class="flex-[0_0_160px] text-muted-foreground">{{ item.label }}</dt>
-          <dd class="flex min-w-0 flex-[1_1_240px] flex-wrap items-center gap-x-2 gap-y-1 break-words">
-            <span :class="item.monospace && 'font-mono text-[13px]'">{{ item.value }}</span>
-            <RouterLink
-              v-if="item.kind === 'version' && release"
-              :class="PILL_TONES.attention"
-              class="inline-flex min-h-6 items-center rounded-full px-2 py-0.5 text-xs font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              :to="{ name: 'WhatsNew' }"
-            >
-              {{ displayVersion(normalizeVersion(release.tag_name)) }} available
-            </RouterLink>
-            <span v-if="item.extra" class="font-mono text-[13px] text-muted-foreground">{{ item.extra }}</span>
-          </dd>
-        </div>
-      </dl>
-      <p class="border-t border-border px-4 py-3 text-[13px] text-muted-foreground sm:px-5">
-        The address is set in <span class="font-mono">config.toml</span>. Restart the server after
-        changing it.
-      </p>
-      <div class="flex items-center gap-4 border-t border-border px-4 py-2 sm:px-5">
-        <span class="flex min-w-0 flex-1 flex-col">
-          <Label :for="switchId" class="text-base leading-normal">Check for updates</Label>
-          <span :id="switchHintId" class="text-[13px] text-muted-foreground">
-            Shows a note here when a new version is out.
-          </span>
-        </span>
-        <span class="flex min-h-11 items-center">
-          <Switch
-            :id="switchId"
-            :aria-describedby="switchHintId"
-            :model-value="config.check_for_updates"
-            @update:model-value="setChecks.mutate(Boolean($event))"
-          />
-        </span>
-      </div>
-    </template>
+      <template v-else>
+        <dl class="flex flex-col">
+          <div v-for="item in rows" :key="item.kind" :class="ROW_CLASS">
+            <dt class="flex-[0_0_160px] text-muted-foreground">{{ item.label }}</dt>
+            <dd class="flex min-w-0 flex-[1_1_240px] flex-wrap items-center gap-x-2 gap-y-1 break-words">
+              <span :class="item.monospace && 'font-mono text-[13px]'">{{ item.value }}</span>
+              <Badge
+                v-if="item.kind === 'version' && release"
+                as-child
+                class="min-h-6 underline-offset-2 hover:underline"
+                variant="attention"
+              >
+                <RouterLink :to="{ name: 'WhatsNew' }">
+                  {{ displayVersion(normalizeVersion(release.tag_name)) }} available
+                </RouterLink>
+              </Badge>
+              <span v-if="item.extra" class="font-mono text-[13px] text-muted-foreground">{{ item.extra }}</span>
+            </dd>
+          </div>
+        </dl>
+        <CardContent class="border-t px-4 py-3 sm:px-5">
+          <CardDescription class="text-[13px]">
+            The address is set in <span class="font-mono">config.toml</span>. Restart the server after
+            changing it.
+          </CardDescription>
+        </CardContent>
+        <CardContent class="border-t px-4 py-2 sm:px-5">
+          <Field class="gap-4 has-[>[data-slot=field-content]]:items-center" orientation="horizontal">
+            <FieldContent class="gap-0">
+              <FieldLabel :for="switchId" class="text-base leading-normal">Check for updates</FieldLabel>
+              <FieldDescription :id="switchHintId" class="text-[13px]">
+                Shows a note here when a new version is out.
+              </FieldDescription>
+            </FieldContent>
+            <Switch
+              :id="switchId"
+              :aria-describedby="switchHintId"
+              :model-value="config.check_for_updates"
+              @update:model-value="setChecks.mutate(Boolean($event))"
+            />
+          </Field>
+        </CardContent>
+      </template>
+    </Card>
   </section>
 </template>
 
@@ -74,13 +81,15 @@ import { APIClient } from "@/api/APIClient";
 import { CONFIG_KEY, configQuery } from "@/api/configQueries";
 import { UPDATES_KEY, useAvailableRelease } from "@/api/updateQueries";
 import { displayVersion, normalizeVersion } from "@/utils/version";
-import { PILL_TONES } from "@/components/common/pillTones";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 
-const ROW_CLASS = "flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py-3 sm:px-5";
+const ROW_CLASS = "flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-3 sm:px-5";
 const SHORT_COMMIT = 7;
 
 const headingId = useId();
