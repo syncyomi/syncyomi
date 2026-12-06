@@ -6,7 +6,7 @@ Every pull request that changes what someone running SyncYomi sees adds one smal
 
 Add a change file when the PR changes behaviour, fixes a bug someone could hit, or adds or corrects documentation people read.
 
-You do not need one for PRs titled `chore`, `ci`, `build`, `style`, `test`, `deps`, `refactor` or `revert`, for dependabot PRs, or when a maintainer adds the `no-changelog` label to the PR. The `change-file` check passes in those cases. On a release PR the check stays red until the change files have been compiled, which takes about a minute after each update.
+You do not need one for PRs titled `chore`, `ci`, `build`, `style`, `test`, `deps`, `refactor` or `revert`, for dependabot PRs, or when a maintainer adds the `no-changelog` label to the PR. The `change-file` check passes in those cases. On a release PR the check waits, without failing, until the change files have been compiled, which takes about a minute after each update. It fails only if they are still not compiled after ten minutes.
 
 ## Format
 
