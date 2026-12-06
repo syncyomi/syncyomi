@@ -13,6 +13,11 @@ async function login(page: Page) {
   await expect(page).toHaveURL(/\/overview$/);
 }
 
+async function signOut(page: Page) {
+  await page.getByRole("button", { name: new RegExp(`^${USER} Signed in`) }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+}
+
 async function openSettings(page: Page) {
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/settings$/);
@@ -90,14 +95,14 @@ test.describe.serial("auth", () => {
   test("logout ends the session", async ({ page }) => {
     await login(page);
 
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOut(page);
     await expect(page).toHaveURL(/login/);
   });
 
-  test("what's new opens from the version and survives a reload", async ({ page }) => {
+  test("what's new opens from the sidebar and survives a reload", async ({ page }) => {
     await login(page);
 
-    await page.getByRole("link", { name: /what's new/ }).click();
+    await page.getByRole("link", { name: "What's new" }).click();
     await expect(page).toHaveURL(/\/whats-new$/);
     await expect(page.getByRole("heading", { level: 1, name: "What's new" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "v1.8.1" })).toBeVisible();
@@ -139,7 +144,7 @@ test.describe.serial("auth", () => {
     await expect(otherPage).toHaveURL(/login/);
     await otherContext.close();
 
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOut(page);
     await expect(page).toHaveURL(/login/);
 
     await page.getByLabel("Username").fill(USER);
@@ -210,7 +215,7 @@ test.describe.serial("auth", () => {
       await expect(page.getByText("Passkey added.")).toBeVisible();
       await expect(page.getByText("Work laptop")).toBeVisible();
 
-      await page.getByRole("button", { name: "Sign out" }).click();
+      await signOut(page);
       await expect(page).toHaveURL(/login/);
       await page.getByRole("button", { name: "Use a passkey" }).click();
 

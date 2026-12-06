@@ -12,8 +12,8 @@
 
   <div v-else-if="isLoading" aria-busy="true" class="flex flex-col gap-5">
     <span class="sr-only" role="status">Loading the overview</span>
-    <div class="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
-      <Skeleton v-for="tile in 4" :key="tile" class="h-24 rounded-lg" />
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Skeleton v-for="tile in 4" :key="tile" class="h-28 rounded-xl" />
     </div>
     <Skeleton class="h-48 rounded-lg" />
   </div>

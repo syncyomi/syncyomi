@@ -99,11 +99,35 @@
     [data-slot="dialog-trigger"],
     [data-slot="alert-dialog-trigger"],
     [data-slot="dropdown-menu-trigger"],
-    [data-slot="sheet-trigger"]
+    [data-sidebar="trigger"],
+    [data-sidebar="menu-button"],
+    a[data-slot="badge"]
   ):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
   box-shadow: none;
+}
+
+[data-mobile="true"] [data-sidebar="menu-button"] {
+  min-height: 44px;
+}
+
+@media (max-width: 47.999rem) {
+  [data-sidebar="trigger"] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="sidebar"],
+  [data-slot="sidebar"] *,
+  [data-slot="sheet-overlay"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="tooltip-content"] {
+    transition: none;
+    animation: none;
+  }
 }
 
 [data-variant="outline"] {

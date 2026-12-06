@@ -1,5 +1,9 @@
 <template>
-  <div class="flex min-h-svh bg-background text-sm leading-normal text-foreground">
+  <SidebarProvider
+    class="text-sm leading-normal text-foreground"
+    :open="sidebarStore.open"
+    @update:open="sidebarStore.setOpen"
+  >
     <a
       class="sr-only rounded-md bg-background font-medium text-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-3 focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-ring"
       href="#main-content"
@@ -8,75 +12,49 @@
       Skip to content
     </a>
 
-    <aside
-      class="hidden w-56 shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:block"
-    >
-      <div class="sticky top-0 h-svh overflow-y-auto">
-        <AppSidebar />
+    <AppSidebar @sheet-closed="focusHeadingUnlessPageTookFocus" />
+
+    <SidebarInset id="main-content" ref="inset" class="min-w-0 outline-none md:border md:border-border" tabindex="-1">
+      <SiteHeader>
+        <template #title>
+          <div ref="pageTitleSlot" class="flex min-w-0 flex-1" />
+        </template>
+      </SiteHeader>
+      <div ref="pageBody" class="flex w-full max-w-240 flex-col gap-5 p-4 md:p-6">
+        <router-view />
       </div>
-    </aside>
-
-    <div class="flex min-w-0 flex-1 flex-col">
-      <header
-        class="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-sidebar-border bg-sidebar px-2 text-sidebar-foreground md:hidden"
-      >
-        <Sheet v-model:open="menuOpen">
-          <SheetTrigger as-child>
-            <Button
-              aria-label="Open menu"
-              class="size-11 focus-visible:ring-0 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:bg-sidebar-accent"
-              size="icon"
-              variant="ghost"
-            >
-              <MenuIcon class="size-5" />
-            </Button>
-          </SheetTrigger>
-          <SheetContent
-            :aria-describedby="undefined"
-            class="w-64 gap-0 border-sidebar-border bg-sidebar text-sm text-sidebar-foreground motion-reduce:animate-none motion-reduce:transition-none"
-            side="left"
-            @close-auto-focus="onMenuCloseAutoFocus"
-          >
-            <SheetTitle class="sr-only">Menu</SheetTitle>
-            <AppSidebar @navigate="closeMenuForNavigation" />
-          </SheetContent>
-        </Sheet>
-        <span class="text-base font-semibold">SyncYomi</span>
-      </header>
-
-      <main
-        id="main-content"
-        ref="mainElement"
-        class="flex-1 px-4 py-6 outline-none md:p-8"
-        tabindex="-1"
-      >
-        <div class="flex w-full max-w-240 flex-col gap-5">
-          <router-view />
-        </div>
-      </main>
-    </div>
+    </SidebarInset>
 
     <UpdatedDialog />
-  </div>
+  </SidebarProvider>
 </template>
 
 <script lang="ts" setup>
-import { nextTick, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, provide, useTemplateRef, watch } from "vue";
 import { useRoute } from "vue-router";
-import { useMediaQuery } from "@vueuse/core";
-import { MenuIcon } from "@lucide/vue";
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useEventListener } from "@vueuse/core";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { useSidebarStore } from "@/store/sidebarStore";
 import AppSidebar from "@/components/shell/AppSidebar.vue";
+import SiteHeader from "@/components/shell/SiteHeader.vue";
+import { PAGE_TITLE_TARGET } from "@/components/shell/pageTitle";
 import UpdatedDialog from "@/components/whatsnew/UpdatedDialog.vue";
 
-const SIDEBAR_LAYOUT_QUERY = "(min-width: 48rem)";
+const SIDEBAR_SHORTCUT_KEY = "b";
+const OPEN_DIALOG = "[role='dialog']:not([data-mobile='true']), [role='alertdialog']";
 
 const route = useRoute();
-const mainElement = useTemplateRef<HTMLElement>("mainElement");
-const isSidebarLayout = useMediaQuery(SIDEBAR_LAYOUT_QUERY);
-const menuOpen = ref(false);
-let navigatedFromMenu = false;
+const sidebarStore = useSidebarStore();
+const inset = useTemplateRef<InstanceType<typeof SidebarInset>>("inset");
+const pageBody = useTemplateRef<HTMLElement>("pageBody");
+const pageTitleSlot = useTemplateRef<HTMLElement>("pageTitleSlot");
+
+provide(PAGE_TITLE_TARGET, pageTitleSlot);
+
+const mainElement = computed(() => {
+  const element: unknown = inset.value?.$el;
+  return element instanceof HTMLElement ? element : null;
+});
 
 const focusMain = () => {
   mainElement.value?.focus();
@@ -88,36 +66,28 @@ const focusPageHeading = () => {
   (heading ?? main)?.focus();
 };
 
-const onMenuCloseAutoFocus = (event: Event) => {
-  if (!navigatedFromMenu && !isSidebarLayout.value) return;
-  navigatedFromMenu = false;
-  event.preventDefault();
-  focusPageHeading();
-};
-
-const closeMenuForNavigation = () => {
-  if (!menuOpen.value) return;
-  navigatedFromMenu = true;
-  menuOpen.value = false;
-};
-
 const pageTookFocus = (): boolean => {
-  const main = mainElement.value;
-  const active = document.activeElement;
-  return main !== null && active !== main && main.contains(active);
+  const body = pageBody.value;
+  return body !== null && body.contains(document.activeElement);
 };
 
-watch(
-  () => route.fullPath,
-  async () => {
-    closeMenuForNavigation();
-    await nextTick();
-    if (!pageTookFocus()) focusPageHeading();
-  },
-  { flush: "post" },
-);
+const focusHeadingUnlessPageTookFocus = async () => {
+  await nextTick();
+  if (!pageTookFocus()) focusPageHeading();
+};
 
-watch(isSidebarLayout, (sidebarLayout) => {
-  if (sidebarLayout) menuOpen.value = false;
-});
+watch(() => route.fullPath, focusHeadingUnlessPageTookFocus, { flush: "post" });
+
+const isEditable = (target: EventTarget | null): boolean =>
+  target instanceof HTMLInputElement ||
+  target instanceof HTMLTextAreaElement ||
+  target instanceof HTMLSelectElement ||
+  (target instanceof HTMLElement && target.isContentEditable);
+
+const keepShortcutFromSidebar = (event: KeyboardEvent) => {
+  if (event.key !== SIDEBAR_SHORTCUT_KEY || !(event.ctrlKey || event.metaKey)) return;
+  if (isEditable(event.target) || document.querySelector(OPEN_DIALOG)) event.stopPropagation();
+};
+
+useEventListener(window, "keydown", keepShortcutFromSidebar, { capture: true });
 </script>

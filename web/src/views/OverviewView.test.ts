@@ -121,10 +121,18 @@ const section = (heading: string): HTMLElement => {
   return container;
 };
 
+const tileCard = (label: string): Element | null =>
+  [...document.querySelectorAll("[data-slot='card-description']")]
+    .find((description) => description.textContent?.trim() === label)
+    ?.closest("[data-slot='card']") ?? null;
+
 const tile = (label: string): string => {
-  const term = [...document.querySelectorAll("dt")].find((dt) => dt.textContent?.trim() === label);
-  return [...(term?.parentElement?.children ?? [])]
+  const copy = tileCard(label)?.cloneNode(true);
+  if (!(copy instanceof Element)) return "";
+  copy.querySelectorAll("[aria-hidden='true']").forEach((hidden) => hidden.remove());
+  return [...copy.querySelectorAll("[data-slot='card-header'] > *, [data-slot='card-footer']")]
     .map((part) => (part.textContent ?? "").replace(/\s+/g, " ").trim())
+    .filter(Boolean)
     .join(" ");
 };
 
