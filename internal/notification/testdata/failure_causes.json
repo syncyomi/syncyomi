@@ -1,0 +1,212 @@
+[
+  {
+    "name": "upload over the limit",
+    "detail": "The upload is larger than the server's limit. Raise syncMaxBodySizeMB on the server.",
+    "kind": "too-large"
+  },
+  {
+    "name": "part over the limit",
+    "detail": "A part of the library is still larger than the server's limit at 1024 parts. Raise syncMaxBodySizeMB on the server.",
+    "kind": "too-large"
+  },
+  {
+    "name": "status 413",
+    "detail": "Server answered 413",
+    "kind": "too-large"
+  },
+  {
+    "name": "gzip header",
+    "detail": "Failed to sync: 400 {\"message\":\"gzip: invalid header\"}\n",
+    "kind": "damaged-upload"
+  },
+  {
+    "name": "unexpected EOF",
+    "detail": "Failed to sync: 400 {\"message\":\"unexpected EOF\"}\n",
+    "kind": "damaged-upload"
+  },
+  {
+    "name": "corrupt flate before any status code",
+    "detail": "flate: corrupt input before offset 413",
+    "kind": "damaged-upload"
+  },
+  {
+    "name": "not a backup",
+    "detail": "Failed to sync: 400 {\"message\":\"body is not a valid backup\"}\n",
+    "kind": "unreadable-backup"
+  },
+  {
+    "name": "not a backup in plain words",
+    "detail": "Failed to sync: 400 body is not a valid backup",
+    "kind": "unreadable-backup"
+  },
+  {
+    "name": "not a backup inside markup",
+    "detail": "Failed to sync: 400 <p>body is <b>not</b> a valid backup</p>",
+    "kind": "unreadable-backup"
+  },
+  {
+    "name": "not a backup after stripping tags",
+    "detail": "Failed to sync: 400 <p>body is not a valid\r\n backup</p>",
+    "kind": "unreadable-backup"
+  },
+  {
+    "name": "not a backup past the first 120 characters",
+    "detail": "Failed to sync: 400 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx not a valid backup",
+    "kind": "rejected-request"
+  },
+  {
+    "name": "missing device id",
+    "detail": "Failed to sync: 400 {\"message\":\"missing or invalid X-Device-ID\"}\n",
+    "kind": "rejected-request"
+  },
+  {
+    "name": "part without full",
+    "detail": "Failed to sync: 400 {\"message\":\"X-Sync-Part requires X-Sync-Full: true\"}\n",
+    "kind": "rejected-request"
+  },
+  {
+    "name": "status 401",
+    "detail": "Failed to sync: 401 Unauthorized",
+    "kind": "blocked"
+  },
+  {
+    "name": "status 403",
+    "detail": "Failed to sync: 403 Forbidden",
+    "kind": "blocked"
+  },
+  {
+    "name": "status 404",
+    "detail": "Failed to sync: 404 Not Found",
+    "kind": "blocked"
+  },
+  {
+    "name": "nginx 502 page",
+    "detail": "Failed to sync: 502 <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n",
+    "kind": "gateway"
+  },
+  {
+    "name": "status 503",
+    "detail": "Failed to sync: 503 ",
+    "kind": "gateway"
+  },
+  {
+    "name": "status 504",
+    "detail": "Failed to sync: 504 ",
+    "kind": "gateway"
+  },
+  {
+    "name": "answered 502",
+    "detail": "Server answered 502",
+    "kind": "gateway"
+  },
+  {
+    "name": "status 520",
+    "detail": "Failed to sync: 520 ",
+    "kind": "gateway"
+  },
+  {
+    "name": "status 521",
+    "detail": "Failed to sync: 521 ",
+    "kind": "gateway"
+  },
+  {
+    "name": "status 522",
+    "detail": "Failed to sync: 522 ",
+    "kind": "gateway"
+  },
+  {
+    "name": "status 523",
+    "detail": "Failed to sync: 523 ",
+    "kind": "gateway"
+  },
+  {
+    "name": "status 524",
+    "detail": "Failed to sync: 524 ",
+    "kind": "gateway"
+  },
+  {
+    "name": "status 500",
+    "detail": "Failed to sync: 500 ",
+    "kind": "server-error"
+  },
+  {
+    "name": "status after HTTP",
+    "detail": "Unexpected HTTP 500 from the server",
+    "kind": "server-error"
+  },
+  {
+    "name": "out of memory error",
+    "detail": "OutOfMemoryError",
+    "kind": "out-of-memory"
+  },
+  {
+    "name": "not enough memory",
+    "detail": "Not enough memory to sync this library",
+    "kind": "out-of-memory"
+  },
+  {
+    "name": "capabilities 403",
+    "detail": "Failed to probe server capabilities: 403",
+    "kind": "capabilities"
+  },
+  {
+    "name": "capabilities 404",
+    "detail": "Failed to probe server capabilities: 404",
+    "kind": "capabilities"
+  },
+  {
+    "name": "capabilities 400",
+    "detail": "Failed to probe server capabilities: 400",
+    "kind": "capabilities"
+  },
+  {
+    "name": "capabilities behind a failing proxy",
+    "detail": "Failed to probe server capabilities: 502",
+    "kind": "gateway"
+  },
+  {
+    "name": "older push",
+    "detail": "Failed to push sync data",
+    "kind": "older-push"
+  },
+  {
+    "name": "older push with more words",
+    "detail": "Failed to push sync data to the server",
+    "kind": "unknown"
+  },
+  {
+    "name": "older download",
+    "detail": "Failed to download sync data: {\"message\":\"database is locked\"}",
+    "kind": "older-download"
+  },
+  {
+    "name": "redirect",
+    "detail": "The sync server address redirects elsewhere. Enter the final address of the server in the sync settings.",
+    "kind": "redirect"
+  },
+  {
+    "name": "invalid header",
+    "detail": "The sync API key or the device name has a character that cannot be sent. Enter the API key again.",
+    "kind": "invalid-header"
+  },
+  {
+    "name": "surrounding whitespace",
+    "detail": "  Failed to push sync data\n",
+    "kind": "older-push"
+  },
+  {
+    "name": "unrecognised message",
+    "detail": "Missing X-Sync-Cursor",
+    "kind": "unknown"
+  },
+  {
+    "name": "blank message",
+    "detail": "  ",
+    "kind": "unknown"
+  },
+  {
+    "name": "error page",
+    "detail": "<html><body><h1>Error</h1><p>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</p></body></html>",
+    "kind": "unknown"
+  }
+]

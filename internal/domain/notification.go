@@ -15,7 +15,7 @@ type NotificationRepo interface {
 }
 
 type NotificationSender interface {
-	Send(event NotificationEvent, payload NotificationPayload) error
+	Send(ctx context.Context, payload NotificationPayload) error
 	CanSend(event NotificationEvent) bool
 }
 

@@ -1,9 +1,9 @@
 package notification
 
 import (
+	"context"
 	"encoding/json"
 	"net/url"
-	"slices"
 	"time"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
@@ -36,12 +36,12 @@ func NewWebhookSender(log zerolog.Logger, settings domain.Notification) domain.N
 	}
 }
 
-func (s *webhookSender) Send(event domain.NotificationEvent, payload domain.NotificationPayload) error {
-	d := newDelivery(s.log, event, append(urlSecrets(s.Settings.Webhook), s.Settings.Token)...)
+func (s *webhookSender) Send(ctx context.Context, payload domain.NotificationPayload) error {
+	d := newDelivery(s.log, payload.Event, append(urlSecrets(s.Settings.Webhook), s.Settings.Token)...)
 
 	body, err := json.Marshal(webhookPayload{
 		Version:         webhookSchemaVersion,
-		Event:           string(event),
+		Event:           string(payload.Event),
 		Subject:         payload.Title,
 		Message:         summaryWithCause(payload),
 		Timestamp:       payload.Timestamp.UTC().Format(time.RFC3339),
@@ -56,11 +56,11 @@ func (s *webhookSender) Send(event domain.NotificationEvent, payload domain.Noti
 		headers["Authorization"] = "Bearer " + s.Settings.Token
 	}
 
-	return s.post(d, outgoing{url: s.Settings.Webhook, headers: headers, body: body, delivered: anySuccess})
+	return s.post(ctx, d, outgoing{url: s.Settings.Webhook, headers: headers, body: body, delivered: anySuccess})
 }
 
 func (s *webhookSender) CanSend(event domain.NotificationEvent) bool {
-	return s.Settings.Enabled && s.Settings.Webhook != "" && slices.Contains(s.Settings.Events, string(event))
+	return subscribed(s.Settings, event) && s.Settings.Webhook != ""
 }
 
 func validateWebhookURL(raw string) error {

@@ -67,7 +67,7 @@ func TestCompose(t *testing.T) {
 				Update: &domain.NotificationUpdate{CurrentVersion: "1.8.1", NewVersion: "v1.9.0"},
 			},
 			wantTitle:   "Update available",
-			wantSummary: "SyncYomi 1.9.0 is available. This server runs 1.8.1.",
+			wantSummary: "SyncYomi 1.9.0 is available, you run 1.8.1.",
 		},
 		{
 			name: "update without the running version",
@@ -82,7 +82,7 @@ func TestCompose(t *testing.T) {
 			name:        "password changed",
 			payload:     domain.NotificationPayload{Event: domain.NotificationEventPasswordChanged},
 			wantTitle:   "Password changed",
-			wantSummary: "The web UI password was changed. All other sessions were signed out.",
+			wantSummary: "The web UI password was changed.",
 		},
 		{
 			name:        "passkey added",
@@ -97,7 +97,23 @@ func TestCompose(t *testing.T) {
 				LoginBlock: &domain.NotificationLoginBlock{Address: "203.0.113.7", Duration: 15 * time.Minute},
 			},
 			wantTitle:   "Login blocked",
-			wantSummary: "Too many failed logins from 203.0.113.7. It is blocked for 15 minutes.",
+			wantSummary: "203.0.113.7 is blocked for 15 minutes after too many failed logins.",
+		},
+		{
+			name:        "login blocked without an address",
+			payload:     domain.NotificationPayload{Event: domain.NotificationEventLoginBlocked},
+			wantTitle:   "Login blocked",
+			wantSummary: "An address was blocked after too many failed logins.",
+		},
+		{
+			name: "names made of spaces count as unknown",
+			payload: domain.NotificationPayload{
+				Event:  domain.NotificationEventSyncSuccess,
+				Device: &domain.NotificationDevice{Name: "  "},
+				Key:    &domain.NotificationKey{Name: " \t"},
+			},
+			wantTitle:   "Sync completed",
+			wantSummary: "A device finished syncing.",
 		},
 		{
 			name: "login blocked for a part of a minute",
@@ -106,7 +122,7 @@ func TestCompose(t *testing.T) {
 				LoginBlock: &domain.NotificationLoginBlock{Address: "203.0.113.7", Duration: 30 * time.Second},
 			},
 			wantTitle:   "Login blocked",
-			wantSummary: "Too many failed logins from 203.0.113.7. It is blocked for 1 minute.",
+			wantSummary: "203.0.113.7 is blocked for 1 minute after too many failed logins.",
 		},
 		{
 			name: "login blocked for an unknown time",
@@ -115,13 +131,13 @@ func TestCompose(t *testing.T) {
 				LoginBlock: &domain.NotificationLoginBlock{Address: "203.0.113.7"},
 			},
 			wantTitle:   "Login blocked",
-			wantSummary: "Too many failed logins from 203.0.113.7. It is blocked for a while.",
+			wantSummary: "203.0.113.7 was blocked after too many failed logins.",
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			title, summary := compose(tc.payload)
+			title, summary := compose(tc.payload, plainWording())
 
 			if title != tc.wantTitle {
 				t.Errorf("title: got %q, want %q", title, tc.wantTitle)
@@ -153,7 +169,15 @@ func TestOptions_Link(t *testing.T) {
 		{"base path is added", Options{PublicURL: "https://example.com", BaseURL: "/SyncYomi/"}, domain.NotificationEventSyncSuccess, "https://example.com/SyncYomi/keys"},
 		{"base path without slashes", Options{PublicURL: "https://example.com/", BaseURL: "SyncYomi"}, domain.NotificationEventSyncSuccess, "https://example.com/SyncYomi/keys"},
 		{"base path already in the public URL", Options{PublicURL: "https://example.com/SyncYomi", BaseURL: "/SyncYomi/"}, domain.NotificationEventSyncSuccess, "https://example.com/SyncYomi/keys"},
+		{"base path already in the public URL with a trailing slash", Options{PublicURL: "https://example.com/SyncYomi/", BaseURL: "/SyncYomi"}, domain.NotificationEventSyncSuccess, "https://example.com/SyncYomi/keys"},
+		{"base path at the end of a longer path", Options{PublicURL: "https://example.com/apps/SyncYomi", BaseURL: "/SyncYomi/"}, domain.NotificationEventSyncSuccess, "https://example.com/apps/SyncYomi/keys"},
+		{"host named like the base path", Options{PublicURL: "http://syncyomi", BaseURL: "/syncyomi/"}, domain.NotificationEventSyncSuccess, "http://syncyomi/syncyomi/keys"},
+		{"host ending in the base path", Options{PublicURL: "https://example.com", BaseURL: "/example.com/"}, domain.NotificationEventSyncSuccess, "https://example.com/example.com/keys"},
+		{"public URL with its own path", Options{PublicURL: "https://example.com/apps", BaseURL: "/SyncYomi/"}, domain.NotificationEventSyncSuccess, "https://example.com/apps/SyncYomi/keys"},
+		{"path that only ends like the base path", Options{PublicURL: "https://example.com/MySyncYomi", BaseURL: "/SyncYomi/"}, domain.NotificationEventSyncSuccess, "https://example.com/MySyncYomi/SyncYomi/keys"},
 		{"empty base path", Options{PublicURL: "http://192.168.1.5:8282"}, domain.NotificationEventSyncSuccess, "http://192.168.1.5:8282/keys"},
+		{"root base path and trailing slash", Options{PublicURL: "http://192.168.1.5:8282/", BaseURL: "/"}, domain.NotificationEventSyncSuccess, "http://192.168.1.5:8282/keys"},
+		{"unparsable public URL", Options{PublicURL: "http://bad host", BaseURL: "/"}, domain.NotificationEventSyncSuccess, ""},
 	}
 
 	for _, tc := range tests {
@@ -211,11 +235,11 @@ func TestOptions_Prepare(t *testing.T) {
 		}
 	})
 
-	t.Run("stamps a payload that carries no time", func(t *testing.T) {
+	t.Run("keeps the time the publisher set", func(t *testing.T) {
 		got := opts.prepare(domain.NotificationEventSyncSuccess, domain.NotificationPayload{})
 
-		if got.Timestamp.IsZero() {
-			t.Error("timestamp: got zero, want the current time")
+		if !got.Timestamp.IsZero() {
+			t.Errorf("timestamp: got %v, want the publisher's value untouched", got.Timestamp)
 		}
 	})
 }

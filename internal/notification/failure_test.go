@@ -12,7 +12,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-	"unicode"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/rs/zerolog"
@@ -169,7 +168,7 @@ func TestSenders_BadStatusDoesNotLeakSecrets(t *testing.T) {
 			srv := echoingServer(t, http.StatusInternalServerError, "")
 			sender := fx.build(log, srv.URL)
 
-			err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
+			err := sender.Send(t.Context(), testPayload())
 
 			if err == nil {
 				t.Fatal("Send: got nil error, want a bad status error")
@@ -193,7 +192,7 @@ func TestSenders_ConnectionErrorDoesNotLeakSecrets(t *testing.T) {
 			base := closedServerURL(t)
 			sender := fx.build(log, base)
 
-			err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
+			err := sender.Send(t.Context(), testPayload())
 
 			if err == nil {
 				t.Fatal("Send: got nil error, want a connection error")
@@ -221,7 +220,7 @@ func TestSenders_ConnectionErrorKeepsHostForDebugging(t *testing.T) {
 			host := strings.TrimPrefix(base, "http://")
 			sender := fx.build(log, base)
 
-			err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
+			err := sender.Send(t.Context(), testPayload())
 
 			if err == nil {
 				t.Fatal("Send: got nil error, want a connection error")
@@ -243,7 +242,7 @@ func TestSenders_ResponseBodyIsBounded(t *testing.T) {
 			srv := echoingServer(t, http.StatusBadGateway, strings.Repeat("x", 1<<20))
 			sender := fx.build(log, srv.URL)
 
-			err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
+			err := sender.Send(t.Context(), testPayload())
 
 			if err == nil {
 				t.Fatal("Send: got nil error, want a bad status error")
@@ -265,7 +264,7 @@ func TestSenders_SuccessfulDeliveryDoesNotLogSecrets(t *testing.T) {
 			srv := echoingServer(t, http.StatusOK, "")
 			sender := fx.build(log, srv.URL)
 
-			err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
+			err := sender.Send(t.Context(), testPayload())
 
 			if err != nil {
 				t.Fatalf("Send: unexpected error %v", err)
@@ -281,7 +280,7 @@ func TestSenders_InvalidAddressDoesNotQuoteItsParseError(t *testing.T) {
 			log, logs := capturedLogger(t)
 			sender := fx.build(log, "http://127.0.0.1:secretport")
 
-			err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
+			err := sender.Send(t.Context(), testPayload())
 
 			if err == nil {
 				t.Fatal("Send: got nil error, want an invalid address error")
@@ -306,7 +305,7 @@ func TestSenders_MalformedRedirectDoesNotLeakSecrets(t *testing.T) {
 			t.Cleanup(srv.Close)
 			sender := fx.build(log, srv.URL)
 
-			err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
+			err := sender.Send(t.Context(), testPayload())
 
 			if err == nil {
 				t.Fatal("Send: got nil error, want a redirect error")
@@ -315,37 +314,6 @@ func TestSenders_MalformedRedirectDoesNotLeakSecrets(t *testing.T) {
 			assertNoSecrets(t, "log output", logs.String(), fx.secrets)
 			if !strings.Contains(err.Error(), "Location") {
 				t.Errorf("returned error %q does not name the redirect problem", err)
-			}
-		})
-	}
-}
-
-func TestSenders_ResponseSummaryDropsControlCharacters(t *testing.T) {
-	for _, fx := range senderFixtures() {
-		t.Run(fx.name, func(t *testing.T) {
-			log, logs := capturedLogger(t)
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(http.StatusBadGateway)
-				io.WriteString(w, "bad\x1b[31m\x00\x07 gateway\r\nnext\tline")
-			}))
-			t.Cleanup(srv.Close)
-			sender := fx.build(log, srv.URL)
-
-			err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
-
-			if err == nil {
-				t.Fatal("Send: got nil error, want a bad status error")
-			}
-			for _, r := range err.Error() {
-				if unicode.IsControl(r) {
-					t.Fatalf("returned error %q holds control character %U", err, r)
-				}
-			}
-			if strings.Contains(logs.String(), `\u001b`) || strings.Contains(logs.String(), `\u0000`) {
-				t.Errorf("log output holds escaped control characters:\n%s", logs)
-			}
-			if !strings.Contains(err.Error(), "gateway next line") {
-				t.Errorf("returned error %q lost the readable text", err)
 			}
 		})
 	}
@@ -360,29 +328,13 @@ func TestTelegramSender_ScrubsTheSecretPartOfTheToken(t *testing.T) {
 	t.Cleanup(srv.Close)
 	sender := senderFixtures()[0].build(log, srv.URL)
 
-	err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
+	err := sender.Send(t.Context(), testPayload())
 
 	if err == nil {
 		t.Fatal("Send: got nil error, want a bad status error")
 	}
 	assertNoSecrets(t, "returned error", err.Error(), []string{"ABCtelegramSecretToken"})
 	assertNoSecrets(t, "log output", logs.String(), []string{"ABCtelegramSecretToken"})
-}
-
-func TestSenders_ResponseSummaryKeepsCommonPathWords(t *testing.T) {
-	log, _ := capturedLogger(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusBadRequest)
-		io.WriteString(w, "invalid webhooks request for api caller")
-	}))
-	t.Cleanup(srv.Close)
-	sender := senderFixtures()[1].build(log, srv.URL)
-
-	err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
-
-	if err == nil || !strings.Contains(err.Error(), "invalid webhooks request for api caller") {
-		t.Fatalf("Send: got %v, want the response text kept", err)
-	}
 }
 
 func TestWebhookSender_ReusesTheConnectionAfterALargeErrorBody(t *testing.T) {
@@ -402,7 +354,7 @@ func TestWebhookSender_ReusesTheConnectionAfterALargeErrorBody(t *testing.T) {
 	sender := senderFixtures()[2].build(log, srv.URL)
 
 	for range 2 {
-		if err := sender.Send(domain.NotificationEventSyncSuccess, testPayload()); err == nil {
+		if err := sender.Send(t.Context(), testPayload()); err == nil {
 			t.Fatal("Send: got nil error, want a bad status error")
 		}
 	}
@@ -419,7 +371,7 @@ func TestSenders_LogNotificationNameAndSender(t *testing.T) {
 			srv := echoingServer(t, http.StatusInternalServerError, "")
 			sender := fx.build(log, srv.URL)
 
-			_ = sender.Send(domain.NotificationEventSyncSuccess, testPayload())
+			_ = sender.Send(t.Context(), testPayload())
 
 			if !strings.Contains(logs.String(), `"sender":"`+fx.name+`"`) {
 				t.Errorf("log output does not name the sender %q:\n%s", fx.name, logs)

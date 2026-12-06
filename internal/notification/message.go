@@ -3,6 +3,8 @@ package notification
 import (
 	"fmt"
 	"math"
+	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -28,16 +30,13 @@ const (
 
 func (o Options) prepare(event domain.NotificationEvent, payload domain.NotificationPayload) domain.NotificationPayload {
 	payload.Event = event
-	if payload.Timestamp.IsZero() {
-		payload.Timestamp = time.Now()
-	}
 	if payload.Failure != nil && payload.Failure.Cause == "" {
 		failure := *payload.Failure
 		failure.Cause = failureCause(failure.Detail)
 		payload.Failure = &failure
 	}
 	if payload.Title == "" {
-		payload.Title, payload.Summary = compose(payload)
+		payload.Title, payload.Summary = compose(payload, plainWording())
 	}
 	if payload.Link == "" {
 		payload.Link = o.link(event)
@@ -47,16 +46,25 @@ func (o Options) prepare(event domain.NotificationEvent, payload domain.Notifica
 }
 
 func (o Options) link(event domain.NotificationEvent) string {
-	root := strings.TrimRight(o.PublicURL, "/")
-	if root == "" {
+	if o.PublicURL == "" {
 		return ""
 	}
 
-	if base := strings.Trim(o.BaseURL, "/"); base != "" && !strings.HasSuffix(root, "/"+base) {
-		root += "/" + base
+	root, err := url.Parse(o.PublicURL)
+	if err != nil || root.Host == "" {
+		return ""
 	}
 
-	return root + "/" + pageFor(event)
+	path := strings.Trim(root.Path, "/")
+	base := strings.Trim(o.BaseURL, "/")
+	if base != "" && path != base && !strings.HasSuffix(path, "/"+base) {
+		path = strings.Trim(path+"/"+base, "/")
+	}
+
+	root.Path = "/" + strings.Trim(path+"/"+pageFor(event), "/")
+	root.RawPath = ""
+
+	return root.String()
 }
 
 func pageFor(event domain.NotificationEvent) string {
@@ -90,77 +98,121 @@ func (o Options) samples(now time.Time) []domain.NotificationPayload {
 	}
 }
 
-func compose(payload domain.NotificationPayload) (title string, summary string) {
+type wording struct {
+	name func(string) string
+	text func(string) string
+}
+
+func plainWording() wording {
+	return wording{name: asIs, text: asIs}
+}
+
+func asIs(text string) string {
+	return text
+}
+
+func compose(payload domain.NotificationPayload, style wording) (title string, summary string) {
 	switch payload.Event {
 	case domain.NotificationEventSyncStarted:
-		return "Sync started", syncSentence(payload, "started syncing")
+		return "Sync started", syncSentence(payload, "started syncing", style)
 	case domain.NotificationEventSyncSuccess:
-		return "Sync completed", syncSentence(payload, "finished syncing")
+		return "Sync completed", syncSentence(payload, "finished syncing", style)
 	case domain.NotificationEventSyncFailed:
-		return "Sync failed", syncSentence(payload, "could not sync")
+		return "Sync failed", syncSentence(payload, "could not sync", style)
 	case domain.NotificationEventSyncError:
-		return "Sync error", syncSentence(payload, "ran into an error while syncing")
+		return "Sync error", syncSentence(payload, "ran into an error while syncing", style)
 	case domain.NotificationEventSyncCancelled:
-		return "Sync cancelled", syncSentence(payload, "cancelled the sync")
+		return "Sync cancelled", syncSentence(payload, "cancelled the sync", style)
 	case domain.NotificationEventAppUpdateAvailable:
-		return "Update available", updateSentence(payload.Update)
+		return "Update available", updateSentence(payload.Update, style)
 	case domain.NotificationEventPasswordChanged:
-		return "Password changed", "The web UI password was changed. All other sessions were signed out."
+		return "Password changed", "The web UI password was changed."
 	case domain.NotificationEventPasskeyAdded:
-		return "Passkey added", passkeySentence(payload.Passkey)
+		return "Passkey added", passkeySentence(payload.Passkey, style)
 	case domain.NotificationEventLoginBlocked:
-		return "Login blocked", loginBlockSentence(payload.LoginBlock)
+		return "Login blocked", loginBlockSentence(payload.LoginBlock, style)
 	}
 
 	return "Notification", "SyncYomi sent a notification."
 }
 
-func syncSentence(payload domain.NotificationPayload, did string) string {
-	device := unnamedDevice
-	if payload.Device != nil && payload.Device.Name != "" {
-		device = payload.Device.Name
-	}
-	if payload.Key == nil || payload.Key.Name == "" {
-		return fmt.Sprintf("%s %s.", device, did)
+func styledSummary(payload domain.NotificationPayload, style wording) string {
+	if _, plain := compose(payload, plainWording()); plain != payload.Summary {
+		return style.text(payload.Summary)
 	}
 
-	return fmt.Sprintf("%s %s to %s.", device, did, payload.Key.Name)
+	_, styled := compose(payload, style)
+
+	return styled
 }
 
-func updateSentence(update *domain.NotificationUpdate) string {
+func deviceName(payload domain.NotificationPayload) string {
+	if payload.Device == nil {
+		return ""
+	}
+
+	return strings.TrimSpace(payload.Device.Name)
+}
+
+func keyName(payload domain.NotificationPayload) string {
+	if payload.Key == nil {
+		return ""
+	}
+
+	return strings.TrimSpace(payload.Key.Name)
+}
+
+func canBecomeMentionOrLink(name string) bool {
+	return strings.ContainsAny(name, "@#/:.$<")
+}
+
+func syncSentence(payload domain.NotificationPayload, did string, style wording) string {
+	device := unnamedDevice
+	if name := deviceName(payload); name != "" {
+		device = style.name(name)
+	}
+	if key := keyName(payload); key != "" {
+		return fmt.Sprintf("%s %s to %s.", device, did, style.name(key))
+	}
+
+	return fmt.Sprintf("%s %s.", device, did)
+}
+
+func updateSentence(update *domain.NotificationUpdate, style wording) string {
 	if update == nil || update.NewVersion == "" {
 		return "A new version of SyncYomi is available."
 	}
 
-	available := fmt.Sprintf("SyncYomi %s is available.", strings.TrimPrefix(update.NewVersion, "v"))
+	available := "SyncYomi " + style.text(strings.TrimPrefix(update.NewVersion, "v")) + " is available"
 	if update.CurrentVersion == "" {
-		return available
+		return available + "."
 	}
 
-	return fmt.Sprintf("%s This server runs %s.", available, strings.TrimPrefix(update.CurrentVersion, "v"))
+	return available + ", you run " + style.text(strings.TrimPrefix(update.CurrentVersion, "v")) + "."
 }
 
-func passkeySentence(passkey *domain.NotificationPasskey) string {
-	if passkey == nil || passkey.Name == "" {
+func passkeySentence(passkey *domain.NotificationPasskey, style wording) string {
+	if passkey == nil || strings.TrimSpace(passkey.Name) == "" {
 		return "A passkey was added for the web UI."
 	}
 
-	return fmt.Sprintf("A passkey named %s was added for the web UI.", passkey.Name)
+	return fmt.Sprintf("A passkey named %s was added for the web UI.", style.name(strings.TrimSpace(passkey.Name)))
 }
 
-func loginBlockSentence(block *domain.NotificationLoginBlock) string {
-	if block == nil || block.Address == "" {
-		return "Too many failed logins. The address is blocked for a while."
+func loginBlockSentence(block *domain.NotificationLoginBlock, style wording) string {
+	if block == nil || strings.TrimSpace(block.Address) == "" {
+		return "An address was blocked after too many failed logins."
 	}
 
-	return fmt.Sprintf("Too many failed logins from %s. It is blocked for %s.", block.Address, blockLength(block.Duration))
+	address := style.name(strings.TrimSpace(block.Address))
+	if block.Duration <= 0 {
+		return address + " was blocked after too many failed logins."
+	}
+
+	return fmt.Sprintf("%s is blocked for %s after too many failed logins.", address, blockLength(block.Duration))
 }
 
 func blockLength(duration time.Duration) string {
-	if duration <= 0 {
-		return "a while"
-	}
-
 	minutes := int(math.Ceil(duration.Minutes()))
 	if minutes == 1 {
 		return "1 minute"
@@ -198,7 +250,11 @@ func appLabel(device *domain.NotificationDevice) string {
 		return ""
 	}
 
-	return strings.TrimSpace(device.AppName + " " + device.AppVersion)
+	return strings.TrimSpace(strings.TrimSpace(device.AppName) + " " + strings.TrimSpace(device.AppVersion))
+}
+
+func subscribed(settings domain.Notification, event domain.NotificationEvent) bool {
+	return settings.Enabled && slices.Contains(settings.Events, string(event))
 }
 
 func joinLines(lines ...string) string {

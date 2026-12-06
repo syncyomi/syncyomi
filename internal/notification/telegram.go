@@ -1,10 +1,10 @@
 package notification
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"html"
-	"slices"
 	"strings"
 	"unicode/utf16"
 
@@ -17,15 +17,20 @@ const (
 	telegramTitleLimit   = 256
 	telegramSummaryLimit = 1024
 	telegramCauseLimit   = 512
-	telegramNameLimit    = 128
+	telegramNameLimit    = 64
 	telegramDetailFloor  = 16
 	telegramLinkLabel    = "Open SyncYomi"
 )
 
 type telegramMessage struct {
-	ChatID    string `json:"chat_id"`
-	Text      string `json:"text"`
-	ParseMode string `json:"parse_mode"`
+	ChatID             string              `json:"chat_id"`
+	Text               string              `json:"text"`
+	ParseMode          string              `json:"parse_mode"`
+	LinkPreviewOptions telegramLinkPreview `json:"link_preview_options"`
+}
+
+type telegramLinkPreview struct {
+	IsDisabled bool `json:"is_disabled"`
 }
 
 type telegramSender struct {
@@ -44,19 +49,20 @@ func NewTelegramSender(log zerolog.Logger, settings domain.Notification) domain.
 	}
 }
 
-func (s *telegramSender) Send(event domain.NotificationEvent, payload domain.NotificationPayload) error {
-	d := newDelivery(s.log, event, tokenSecrets(s.Settings.Token)...)
+func (s *telegramSender) Send(ctx context.Context, payload domain.NotificationPayload) error {
+	d := newDelivery(s.log, payload.Event, tokenSecrets(s.Settings.Token)...)
 
 	body, err := json.Marshal(telegramMessage{
-		ChatID:    s.Settings.Channel,
-		Text:      telegramText(payload),
-		ParseMode: "HTML",
+		ChatID:             s.Settings.Channel,
+		Text:               telegramText(payload),
+		ParseMode:          "HTML",
+		LinkPreviewOptions: telegramLinkPreview{IsDisabled: true},
 	})
 	if err != nil {
 		return d.fail("could not marshal data", err, "")
 	}
 
-	return s.post(d, outgoing{
+	return s.post(ctx, d, outgoing{
 		url:       fmt.Sprintf("%s/bot%v/sendMessage", s.baseURL, s.Settings.Token),
 		headers:   map[string]string{"Content-Type": "application/json"},
 		body:      body,
@@ -65,14 +71,14 @@ func (s *telegramSender) Send(event domain.NotificationEvent, payload domain.Not
 }
 
 func (s *telegramSender) CanSend(event domain.NotificationEvent) bool {
-	return s.Settings.Enabled && s.Settings.Token != "" && s.Settings.Channel != "" &&
-		slices.Contains(s.Settings.Events, string(event))
+	return subscribed(s.Settings, event) && s.Settings.Token != "" && s.Settings.Channel != ""
 }
 
 func telegramText(payload domain.NotificationPayload) string {
+	style := wording{name: telegramName, text: func(text string) string { return telegramEscape(text, telegramSummaryLimit) }}
 	head := joinLines(
 		"<b>"+telegramEscape(payload.Title, telegramTitleLimit)+"</b>",
-		telegramEscape(payload.Summary, telegramSummaryLimit),
+		styledSummary(payload, style),
 		telegramEscape(cause(payload), telegramCauseLimit),
 		telegramNames(payload),
 	)
@@ -94,14 +100,24 @@ func telegramText(payload domain.NotificationPayload) string {
 
 func telegramNames(payload domain.NotificationPayload) string {
 	var names []string
-	if payload.Device != nil && payload.Device.Name != "" {
-		names = append(names, "Device: "+telegramEscape(payload.Device.Name, telegramNameLimit))
+	if device := deviceName(payload); device != "" {
+		names = append(names, "Device: "+telegramName(device))
 	}
-	if payload.Key != nil && payload.Key.Name != "" {
-		names = append(names, "Key: "+telegramEscape(payload.Key.Name, telegramNameLimit))
+	if key := keyName(payload); key != "" {
+		names = append(names, "Key: "+telegramName(key))
 	}
 
 	return strings.Join(names, " · ")
+}
+
+// telegramName shows a name as code when Telegram would otherwise turn it into a mention, hashtag, command or link.
+func telegramName(name string) string {
+	escaped := telegramEscape(name, telegramNameLimit)
+	if canBecomeMentionOrLink(name) {
+		return "<code>" + escaped + "</code>"
+	}
+
+	return escaped
 }
 
 func telegramEscape(text string, limit int) string {

@@ -2,6 +2,7 @@ package notification
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
@@ -19,28 +20,43 @@ type Service interface {
 	Delete(ctx context.Context, id int) error
 	Send(event domain.NotificationEvent, payload domain.NotificationPayload)
 	Test(ctx context.Context, notification domain.Notification) error
+	Close()
 }
 
+const testSamplePause = time.Second
+
 type service struct {
-	log       zerolog.Logger
-	repo      domain.NotificationRepo
-	senders   []domain.NotificationSender
-	testPause time.Duration
-	opts      Options
+	log   zerolog.Logger
+	repo  domain.NotificationRepo
+	pause func(ctx context.Context, wait time.Duration) error
+	opts  Options
+
+	lifetime context.Context
+	stop     context.CancelFunc
+	sends    sync.WaitGroup
+	mu       sync.RWMutex
+	senders  []domain.NotificationSender
+	closed   bool
 }
 
 func NewService(log logger.Logger, repo domain.NotificationRepo, opts Options) Service {
-	s := &service{
-		log:       log.With().Str("module", "notification").Logger(),
-		repo:      repo,
-		senders:   []domain.NotificationSender{},
-		testPause: time.Second,
-		opts:      opts,
-	}
-
+	s := newService(log.With().Str("module", "notification").Logger(), repo, opts)
 	s.registerSenders()
 
 	return s
+}
+
+func newService(log zerolog.Logger, repo domain.NotificationRepo, opts Options) *service {
+	lifetime, stop := context.WithCancel(context.Background())
+
+	return &service{
+		log:      log,
+		repo:     repo,
+		pause:    sleepFor,
+		opts:     opts,
+		lifetime: lifetime,
+		stop:     stop,
+	}
 }
 
 func (s *service) Find(ctx context.Context, params domain.NotificationQueryParams) ([]domain.Notification, int, error) {
@@ -74,10 +90,6 @@ func (s *service) Store(ctx context.Context, n domain.Notification) (*domain.Not
 		return nil, err
 	}
 
-	// reset senders
-	s.senders = []domain.NotificationSender{}
-
-	// re register senders
 	s.registerSenders()
 
 	return nil, nil
@@ -94,10 +106,6 @@ func (s *service) Update(ctx context.Context, n domain.Notification) (*domain.No
 		return nil, err
 	}
 
-	// reset senders
-	s.senders = []domain.NotificationSender{}
-
-	// re register senders
 	s.registerSenders()
 
 	return nil, nil
@@ -110,38 +118,47 @@ func (s *service) Delete(ctx context.Context, id int) error {
 		return err
 	}
 
-	// reset senders
-	s.senders = []domain.NotificationSender{}
-
-	// re register senders
 	s.registerSenders()
 
 	return nil
 }
 
 func (s *service) registerSenders() {
-	senders, err := s.repo.List(context.Background())
+	stored, err := s.repo.List(context.Background())
 	if err != nil {
 		s.log.Error().Err(err).Msg("could not find notifications")
-		return
 	}
 
-	for _, n := range senders {
-		if n.Enabled {
-			switch n.Type {
-			case domain.NotificationTypeDiscord:
-				s.senders = append(s.senders, NewDiscordSender(s.log, n, s.opts.Version))
-			case domain.NotificationTypeNotifiarr:
-				s.senders = append(s.senders, NewNotifiarrSender(s.log, n))
-			case domain.NotificationTypeTelegram:
-				s.senders = append(s.senders, NewTelegramSender(s.log, n))
-			case domain.NotificationTypeNtfy:
-				s.senders = append(s.senders, NewNtfySender(s.log, n))
-			case domain.NotificationTypeWebhook:
-				s.senders = append(s.senders, NewWebhookSender(s.log, n))
-			}
+	var senders []domain.NotificationSender
+	for _, n := range stored {
+		if !n.Enabled {
+			continue
+		}
+		if sender := s.newSender(n); sender != nil {
+			senders = append(senders, sender)
 		}
 	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.senders = senders
+}
+
+func (s *service) newSender(n domain.Notification) domain.NotificationSender {
+	switch n.Type {
+	case domain.NotificationTypeDiscord:
+		return NewDiscordSender(s.log, n, s.opts.Version)
+	case domain.NotificationTypeNotifiarr:
+		return NewNotifiarrSender(s.log, n)
+	case domain.NotificationTypeTelegram:
+		return NewTelegramSender(s.log, n)
+	case domain.NotificationTypeNtfy:
+		return NewNtfySender(s.log, n)
+	case domain.NotificationTypeWebhook:
+		return NewWebhookSender(s.log, n)
+	}
+
+	return nil
 }
 
 func validate(n domain.Notification) error {
@@ -153,19 +170,30 @@ func validate(n domain.Notification) error {
 }
 
 func (s *service) Send(event domain.NotificationEvent, payload domain.NotificationPayload) {
-	senders := s.senders
-	if len(senders) == 0 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.closed || len(s.senders) == 0 {
 		return
 	}
 
 	s.log.Debug().Msgf("sending notification for %v", string(event))
 	prepared := s.opts.prepare(event, payload)
 
-	for _, sender := range senders {
+	for _, sender := range s.senders {
 		if sender.CanSend(event) {
-			go func() { _ = sender.Send(event, prepared) }()
+			s.sends.Go(func() { _ = sender.Send(s.lifetime, prepared) })
 		}
 	}
+}
+
+func (s *service) Close() {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+
+	s.stop()
+	s.sends.Wait()
 }
 
 func (s *service) Test(ctx context.Context, notification domain.Notification) error {
@@ -173,35 +201,25 @@ func (s *service) Test(ctx context.Context, notification domain.Notification) er
 		return err
 	}
 
-	var agent domain.NotificationSender
-
-	events := s.opts.samples(time.Now())
-
-	switch notification.Type {
-	case domain.NotificationTypeDiscord:
-		agent = NewDiscordSender(s.log, notification, s.opts.Version)
-	case domain.NotificationTypeNotifiarr:
-		agent = NewNotifiarrSender(s.log, notification)
-	case domain.NotificationTypeTelegram:
-		agent = NewTelegramSender(s.log, notification)
-	case domain.NotificationTypeNtfy:
-		agent = NewNtfySender(s.log, notification)
-	case domain.NotificationTypeWebhook:
-		agent = NewWebhookSender(s.log, notification)
-	default:
+	agent := s.newSender(notification)
+	if agent == nil {
 		s.log.Error().Msgf("unsupported notification type: %v", notification.Type)
 		return errors.New("unsupported notification type")
 	}
 
 	g, ctx := errgroup.WithContext(ctx)
 
-	for _, event := range events {
-		e := event
-		g.Go(func() error {
-			return agent.Send(e.Event, e)
-		})
+	for i, sample := range s.opts.samples(time.Now()) {
+		if i > 0 {
+			if err := s.pause(ctx, testSamplePause); err != nil {
+				g.Go(func() error { return err })
+				break
+			}
+		}
 
-		time.Sleep(s.testPause)
+		g.Go(func() error {
+			return agent.Send(ctx, sample)
+		})
 	}
 
 	if err := g.Wait(); err != nil {

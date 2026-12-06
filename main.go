@@ -163,6 +163,7 @@ func main() {
 			log.Log().Msg("shutting down server sighup")
 			srv.Shutdown()
 			syncService.Flush()
+			notificationService.Close()
 			err := db.Close()
 			if err != nil {
 				log.Fatal().Stack().Err(err).Msg("could not close db connection")
@@ -172,6 +173,7 @@ func main() {
 		case syscall.SIGINT, syscall.SIGQUIT:
 			srv.Shutdown()
 			syncService.Flush()
+			notificationService.Close()
 			err := db.Close()
 			if err != nil {
 				log.Fatal().Stack().Err(err).Msg("could not close db connection")
@@ -181,6 +183,7 @@ func main() {
 		case syscall.SIGKILL, syscall.SIGTERM:
 			srv.Shutdown()
 			syncService.Flush()
+			notificationService.Close()
 			err := db.Close()
 			if err != nil {
 				log.Fatal().Stack().Err(err).Msg("could not close db connection")

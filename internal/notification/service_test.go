@@ -3,6 +3,7 @@ package notification
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -46,11 +47,10 @@ func (f *fakeNotificationRepo) Delete(context.Context, int) error {
 }
 
 func newTestService(repo *fakeNotificationRepo) *service {
-	return &service{
-		log:     zerolog.Nop(),
-		repo:    repo,
-		senders: []domain.NotificationSender{},
-	}
+	s := newService(zerolog.Nop(), repo, Options{})
+	s.pause = func(context.Context, time.Duration) error { return nil }
+
+	return s
 }
 
 func TestService_StoreRejectsInvalidWebhookURL(t *testing.T) {
@@ -101,8 +101,9 @@ func TestService_registerSendersIncludesWebhook(t *testing.T) {
 
 func TestService_TestSendsTwoStructuredSamples(t *testing.T) {
 	var (
-		mu     sync.Mutex
-		bodies = map[string]string{}
+		mu       sync.Mutex
+		requests int
+		bodies   = map[string]string{}
 	)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, err := io.ReadAll(r.Body)
@@ -116,6 +117,7 @@ func TestService_TestSendsTwoStructuredSamples(t *testing.T) {
 			t.Errorf("decode: %v", err)
 		}
 		mu.Lock()
+		requests++
 		bodies[body.Event] = string(raw)
 		mu.Unlock()
 	}))
@@ -128,8 +130,8 @@ func TestService_TestSendsTwoStructuredSamples(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Test: %v", err)
 	}
-	if len(bodies) != 2 {
-		t.Fatalf("messages: got %d, want a completed and a failed sync", len(bodies))
+	if requests != 2 || len(bodies) != 2 {
+		t.Fatalf("messages: got %d requests for %d events, want one completed and one failed sync", requests, len(bodies))
 	}
 	for _, body := range bodies {
 		assertSampleBody(t, body)
@@ -237,4 +239,158 @@ func TestService_SendDeliversThePreparedMessage(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no notification was delivered")
 	}
+}
+
+func TestService_TestPausesOnlyBetweenTheSamples(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(srv.Close)
+	s := newTestService(&fakeNotificationRepo{})
+	var pauses []time.Duration
+	s.pause = func(_ context.Context, wait time.Duration) error {
+		pauses = append(pauses, wait)
+		return nil
+	}
+
+	err := s.Test(t.Context(), domain.Notification{Name: "hook", Type: domain.NotificationTypeWebhook, Webhook: srv.URL})
+
+	if err != nil {
+		t.Fatalf("Test: %v", err)
+	}
+	if len(pauses) != 1 || pauses[0] != time.Second {
+		t.Errorf("pauses: got %v, want one second between the two samples and none after the last", pauses)
+	}
+}
+
+func TestService_TestStopsWhenTheRequestIsCancelled(t *testing.T) {
+	limited := make(chan struct{}, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "30")
+		w.WriteHeader(http.StatusTooManyRequests)
+		limited <- struct{}{}
+	}))
+	t.Cleanup(srv.Close)
+	s := newTestService(&fakeNotificationRepo{})
+	ctx, cancel := context.WithCancel(t.Context())
+	result := make(chan error, 1)
+
+	go func() {
+		result <- s.Test(ctx, domain.Notification{Name: "hook", Type: domain.NotificationTypeWebhook, Webhook: srv.URL})
+	}()
+	<-limited
+	cancel()
+
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("Test: got %v, want the cancellation", err)
+		}
+	case <-time.After(promptly):
+		t.Fatal("Test kept waiting for the rate limit after the request was cancelled")
+	}
+}
+
+func rateLimitedService(t *testing.T) (*service, chan struct{}) {
+	t.Helper()
+
+	limited := make(chan struct{}, 64)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "30")
+		w.WriteHeader(http.StatusTooManyRequests)
+		limited <- struct{}{}
+	}))
+	t.Cleanup(srv.Close)
+	s := newTestService(&fakeNotificationRepo{listed: []domain.Notification{{
+		Name:    "hook",
+		Type:    domain.NotificationTypeWebhook,
+		Enabled: true,
+		Events:  []string{string(domain.NotificationEventSyncSuccess)},
+		Webhook: srv.URL,
+	}}})
+	s.registerSenders()
+
+	return s, limited
+}
+
+func closeWithin(t *testing.T, s *service) {
+	t.Helper()
+
+	closed := make(chan struct{})
+	go func() {
+		s.Close()
+		close(closed)
+	}()
+
+	select {
+	case <-closed:
+	case <-time.After(promptly):
+		t.Fatal("Close did not return: a send is still running")
+	}
+}
+
+func TestService_CloseEndsEverySendInProgress(t *testing.T) {
+	s, limited := rateLimitedService(t)
+	s.Send(domain.NotificationEventSyncSuccess, successPayload())
+	<-limited
+
+	closeWithin(t, s)
+
+	select {
+	case <-limited:
+		t.Error("a send retried after the service was closed")
+	default:
+	}
+}
+
+func TestService_SendsNothingAfterClose(t *testing.T) {
+	s, limited := rateLimitedService(t)
+	s.Close()
+
+	s.Send(domain.NotificationEventSyncSuccess, successPayload())
+	s.Close()
+
+	select {
+	case <-limited:
+		t.Error("a notification was sent after the service was closed")
+	default:
+	}
+}
+
+func TestService_SendIsSafeWhileTargetsChange(t *testing.T) {
+	const sends = 40
+	delivered := make(chan struct{}, sends)
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { delivered <- struct{}{} }))
+	t.Cleanup(srv.Close)
+	target := domain.Notification{
+		Name:    "hook",
+		Type:    domain.NotificationTypeWebhook,
+		Enabled: true,
+		Events:  []string{string(domain.NotificationEventSyncSuccess)},
+		Webhook: srv.URL,
+	}
+	s := newTestService(&fakeNotificationRepo{listed: []domain.Notification{target}})
+	s.registerSenders()
+	var callers sync.WaitGroup
+
+	for range 8 {
+		callers.Go(func() {
+			for range 5 {
+				s.Send(domain.NotificationEventSyncSuccess, successPayload())
+			}
+		})
+		callers.Go(func() {
+			if _, err := s.Update(context.Background(), target); err != nil {
+				t.Errorf("Update: %v", err)
+			}
+		})
+	}
+	callers.Wait()
+
+	for got := range sends {
+		select {
+		case <-delivered:
+		case <-time.After(promptly):
+			t.Fatalf("delivered: got %d, want all %d notifications", got, sends)
+		}
+	}
+	closeWithin(t, s)
 }

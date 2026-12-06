@@ -1,8 +1,8 @@
 package notification
 
 import (
+	"context"
 	"encoding/json"
-	"slices"
 	"time"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
@@ -38,15 +38,15 @@ func NewNotifiarrSender(log zerolog.Logger, settings domain.Notification) domain
 	}
 }
 
-func (s *notifiarrSender) Send(event domain.NotificationEvent, payload domain.NotificationPayload) error {
-	d := newDelivery(s.log, event, s.Settings.APIKey)
+func (s *notifiarrSender) Send(ctx context.Context, payload domain.NotificationPayload) error {
+	d := newDelivery(s.log, payload.Event, s.Settings.APIKey)
 
 	body, err := json.Marshal(notifiarrMessage{
-		Event: string(event),
+		Event: string(payload.Event),
 		Data: notifiarrMessageData{
 			Subject:         payload.Title,
 			Message:         summaryWithCause(payload),
-			Event:           event,
+			Event:           payload.Event,
 			Timestamp:       payload.Timestamp.UTC(),
 			structuredParts: structured(payload),
 		},
@@ -61,11 +61,11 @@ func (s *notifiarrSender) Send(event domain.NotificationEvent, payload domain.No
 		"X-API-Key":    s.Settings.APIKey,
 	}
 
-	return s.post(d, outgoing{url: s.baseURL, headers: headers, body: body, delivered: onlyOK})
+	return s.post(ctx, d, outgoing{url: s.baseURL, headers: headers, body: body, delivered: onlyOK})
 }
 
 func (s *notifiarrSender) CanSend(event domain.NotificationEvent) bool {
-	if !s.Settings.Enabled || !slices.Contains(s.Settings.Events, string(event)) {
+	if !subscribed(s.Settings, event) {
 		return false
 	}
 	if s.Settings.APIKey == "" {

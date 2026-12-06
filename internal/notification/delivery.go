@@ -3,8 +3,10 @@ package notification
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -12,7 +14,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/SyncYomi/SyncYomi/pkg/errors"
@@ -20,15 +21,14 @@ import (
 )
 
 const (
-	maxResponseRead    = 4096
-	maxResponseDrain   = 65536
-	longSegmentLength  = 16
-	maxResponseSummary = 200
-	minSecretLength    = 4
-	redactedMarker     = "[redacted]"
-	sendTimeout        = 30 * time.Second
-	maxRetryWait       = 30 * time.Second
-	defaultRetryWait   = time.Second
+	maxResponseRead   = 4096
+	maxResponseDrain  = 65536
+	longSegmentLength = 16
+	minSecretLength   = 4
+	redactedMarker    = "[redacted]"
+	sendTimeout       = 30 * time.Second
+	maxRetryWait      = 30 * time.Second
+	minRetryWait      = time.Second
 )
 
 type delivery struct {
@@ -169,47 +169,35 @@ func readResponse(body io.Reader) []byte {
 	return raw
 }
 
-func (d delivery) summarize(raw []byte) string {
-	text := strings.ToValidUTF8(string(raw), "")
-	text = strings.Map(dropControl, d.scrub.Replace(text))
-	text = strings.Join(strings.Fields(text), " ")
-
-	if utf8.RuneCountInString(text) > maxResponseSummary {
-		text = string([]rune(text)[:maxResponseSummary]) + "..."
-	}
-
-	return text
-}
-
-func dropControl(r rune) rune {
-	if unicode.IsControl(r) && !unicode.IsSpace(r) {
-		return -1
-	}
-
-	return r
-}
-
-func (d delivery) badStatus(status int, summary string) error {
+func (d delivery) badStatus(status int) error {
 	message := "bad status"
 	if status == http.StatusTooManyRequests {
 		message = "rate limited again, giving up"
 	}
-	d.log.Warn().Int("status", status).Str("response", summary).Msg(message)
+	d.log.Warn().Int("status", status).Msg(message)
 
-	if summary == "" {
-		return errors.New("bad status: %d", status)
-	}
-
-	return errors.New("bad status: %d response: %s", status, summary)
+	return errors.New("bad status: %d", status)
 }
 
 type poster struct {
 	client *http.Client
-	pause  func(time.Duration)
+	sleep  func(ctx context.Context, wait time.Duration) error
 }
 
 func newPoster() poster {
-	return poster{client: &http.Client{Timeout: sendTimeout}, pause: time.Sleep}
+	return poster{client: &http.Client{Timeout: sendTimeout}, sleep: sleepFor}
+}
+
+func sleepFor(ctx context.Context, wait time.Duration) error {
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 type outgoing struct {
@@ -227,8 +215,8 @@ func onlyOK(status int) bool {
 	return status == http.StatusOK
 }
 
-func (p poster) post(d delivery, out outgoing) error {
-	status, header, raw, err := p.attempt(d, out)
+func (p poster) post(ctx context.Context, d delivery, out outgoing) error {
+	status, header, raw, err := p.attempt(ctx, d, out)
 	if err != nil {
 		return err
 	}
@@ -236,16 +224,18 @@ func (p poster) post(d delivery, out outgoing) error {
 	if status == http.StatusTooManyRequests {
 		wait := retryWait(header, raw)
 		d.log.Warn().Int("status", status).Dur("wait", wait).Msg("rate limited, trying once more")
-		p.pause(wait)
+		if err := p.sleep(ctx, wait); err != nil {
+			return d.fail("stopped waiting for the rate limit", err, "")
+		}
 
-		status, _, raw, err = p.attempt(d, out)
+		status, _, _, err = p.attempt(ctx, d, out)
 		if err != nil {
 			return err
 		}
 	}
 
 	if !out.delivered(status) {
-		return d.badStatus(status, d.summarize(raw))
+		return d.badStatus(status)
 	}
 
 	d.log.Debug().Msg("notification sent")
@@ -253,8 +243,8 @@ func (p poster) post(d delivery, out outgoing) error {
 	return nil
 }
 
-func (p poster) attempt(d delivery, out outgoing) (int, http.Header, []byte, error) {
-	req, err := http.NewRequest(http.MethodPost, out.url, bytes.NewReader(out.body))
+func (p poster) attempt(ctx context.Context, d delivery, out outgoing) (int, http.Header, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, out.url, bytes.NewReader(out.body))
 	if err != nil {
 		return 0, nil, nil, d.invalidAddress()
 	}
@@ -269,7 +259,7 @@ func (p poster) attempt(d delivery, out outgoing) (int, http.Header, []byte, err
 	defer res.Body.Close()
 
 	raw := readResponse(res.Body)
-	d.log.Trace().Int("status", res.StatusCode).Str("response", d.summarize(raw)).Msg("response received")
+	d.log.Trace().Int("status", res.StatusCode).Msg("response received")
 
 	return res.StatusCode, res.Header, raw, nil
 }
@@ -281,8 +271,8 @@ func retryWait(header http.Header, body []byte) time.Duration {
 	}
 
 	switch {
-	case !found || seconds <= 0:
-		return defaultRetryWait
+	case !found || seconds <= minRetryWait.Seconds():
+		return minRetryWait
 	case seconds >= maxRetryWait.Seconds():
 		return maxRetryWait
 	}
@@ -296,7 +286,7 @@ func headerRetrySeconds(value string) (float64, bool) {
 		return 0, false
 	}
 	if seconds, err := strconv.ParseFloat(value, 64); err == nil {
-		return seconds, true
+		return seconds, !math.IsNaN(seconds) && !math.IsInf(seconds, 0)
 	}
 	if at, err := http.ParseTime(value); err == nil {
 		return time.Until(at).Seconds(), true

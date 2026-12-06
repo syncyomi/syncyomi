@@ -95,7 +95,7 @@ func sendTo(t *testing.T, name string, payload domain.NotificationPayload) sentR
 	srv, log := acceptingServer(t)
 	sender := fixtureNamed(t, name).build(zerolog.Nop(), srv.URL)
 
-	if err := sender.Send(payload.Event, payload); err != nil {
+	if err := sender.Send(t.Context(), payload); err != nil {
 		t.Fatalf("Send: unexpected error %v", err)
 	}
 
@@ -260,6 +260,42 @@ func TestDiscordSender_ShowsNamesWithoutFormattingThem(t *testing.T) {
 	}
 }
 
+func TestDiscordSender_LeavesOutFieldsWithoutAValue(t *testing.T) {
+	payload := composed(domain.NotificationEventSyncSuccess, domain.NotificationPayload{
+		Device: &domain.NotificationDevice{ID: "dev-1", Name: " \t ", AppName: "  ", AppVersion: " "},
+		Key:    &domain.NotificationKey{Name: "   "},
+	})
+
+	body := decodeDiscord(t, sendTo(t, "discord", payload))
+
+	if len(body.Embeds[0].Fields) != 0 {
+		t.Errorf("fields: got %+v, want none for names made of spaces", body.Embeds[0].Fields)
+	}
+	if got, want := body.Embeds[0].Description, "A device finished syncing."; got != want {
+		t.Errorf("description: got %q, want %q", got, want)
+	}
+}
+
+func TestDiscordSender_NamesCannotBecomeLinksOrMentions(t *testing.T) {
+	payload := composed(domain.NotificationEventSyncSuccess, domain.NotificationPayload{
+		Device: &domain.NotificationDevice{Name: "https://example.com/x_y"},
+		Key:    &domain.NotificationKey{Name: "<@123> `tick`"},
+	})
+
+	body := decodeDiscord(t, sendTo(t, "discord", payload))
+
+	const device, key = "`https://example.com/x_y`", "`<@123> 'tick'`"
+	if got, want := body.Embeds[0].Description, device+" finished syncing to "+key+"."; got != want {
+		t.Errorf("description: got %q, want %q", got, want)
+	}
+	if got := body.Embeds[0].Fields[0].Value; got != device {
+		t.Errorf("device field: got %q, want %q", got, device)
+	}
+	if got := body.Embeds[0].Fields[1].Value; got != key {
+		t.Errorf("key field: got %q, want %q", got, key)
+	}
+}
+
 func TestDiscordSender_KeepsTheCodeBlockClosedAroundBackticks(t *testing.T) {
 	payload := failurePayload()
 	payload.Failure.Detail = "before ``` after"
@@ -294,11 +330,12 @@ func TestDiscordSender_CutsEachPartToDiscordsLimit(t *testing.T) {
 	if len(embed.Fields) != 4 {
 		t.Fatalf("fields: got %d, want 4", len(embed.Fields))
 	}
+	limits := map[string]int{"Device": 100, "Key": 100, "App": 1024, "Details": 1024}
 	for _, field := range embed.Fields {
 		length := utf8.RuneCountInString(field.Value)
 		total += length + utf8.RuneCountInString(field.Name)
-		if length != 1024 {
-			t.Errorf("field %s: got %d characters, want 1024", field.Name, length)
+		if length != limits[field.Name] {
+			t.Errorf("field %s: got %d characters, want %d", field.Name, length, limits[field.Name])
 		}
 	}
 	details := embed.Fields[3].Value
@@ -337,6 +374,7 @@ func TestTelegramSender_LaysOutACompletedSync(t *testing.T) {
 	assertJSON(t, request.body, `{
 		"chat_id": "4242",
 		"parse_mode": "HTML",
+		"link_preview_options": {"is_disabled": true},
 		"text": "<b>Sync completed</b>\nPixel 9 finished syncing to phone.\nDevice: Pixel 9 · Key: phone"
 	}`)
 }
@@ -347,6 +385,7 @@ func TestTelegramSender_LaysOutAFailedSync(t *testing.T) {
 	assertJSON(t, request.body, `{
 		"chat_id": "4242",
 		"parse_mode": "HTML",
+		"link_preview_options": {"is_disabled": true},
 		"text": "<b>Sync failed</b>\nPixel 9 could not sync to phone.\nThe reverse proxy could not reach SyncYomi.\nDevice: Pixel 9 · Key: phone\n<code>Failed to sync: 502 Bad Gateway</code>\n<a href=\"https://sync.example.com/keys\">Open SyncYomi</a>"
 	}`)
 }
@@ -363,13 +402,85 @@ func TestTelegramSender_EscapesEveryPart(t *testing.T) {
 	text := decodeTelegram(t, sendTo(t, "telegram", payload)).Text
 
 	want := "<b>Sync failed for &lt;b&gt;&amp;</b>\n" +
-		"&lt;b&gt;&amp; could not sync to &lt;i&gt;.\n" +
+		"<code>&lt;b&gt;&amp;</code> could not sync to <code>&lt;i&gt;</code>.\n" +
 		"a &lt; b &amp; c\n" +
-		"Device: &lt;b&gt;&amp; · Key: &lt;i&gt;\n" +
+		"Device: <code>&lt;b&gt;&amp;</code> · Key: <code>&lt;i&gt;</code>\n" +
 		"<code>&lt;/code&gt;&lt;b&gt;x</code>\n" +
 		`<a href="https://sync.example.com/keys?a=1&amp;b=2">Open SyncYomi</a>`
 	if text != want {
 		t.Errorf("text:\n got %q\nwant %q", text, want)
+	}
+}
+
+func composed(event domain.NotificationEvent, payload domain.NotificationPayload) domain.NotificationPayload {
+	payload.Timestamp = sampleTime()
+
+	return Options{}.prepare(event, payload)
+}
+
+func TestTelegramSender_NamesCannotBecomeMentionsOrLinks(t *testing.T) {
+	payload := composed(domain.NotificationEventSyncSuccess, domain.NotificationPayload{
+		Device: &domain.NotificationDevice{Name: "@someone"},
+		Key:    &domain.NotificationKey{Name: "https://example.com/a?b=1&c=2"},
+	})
+
+	text := decodeTelegram(t, sendTo(t, "telegram", payload)).Text
+
+	const device, key = "<code>@someone</code>", "<code>https://example.com/a?b=1&amp;c=2</code>"
+	want := "<b>Sync completed</b>\n" +
+		device + " finished syncing to " + key + ".\n" +
+		"Device: " + device + " · Key: " + key
+	if text != want {
+		t.Errorf("text:\n got %q\nwant %q", text, want)
+	}
+}
+
+func TestTelegramSender_OtherNamesCannotBecomeLinks(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload domain.NotificationPayload
+		want    string
+	}{
+		{
+			name:    "passkey",
+			payload: composed(domain.NotificationEventPasskeyAdded, domain.NotificationPayload{Passkey: &domain.NotificationPasskey{Name: "t.me/joinchat"}}),
+			want:    "<b>Passkey added</b>\nA passkey named <code>t.me/joinchat</code> was added for the web UI.",
+		},
+		{
+			name: "blocked address",
+			payload: composed(domain.NotificationEventLoginBlocked, domain.NotificationPayload{
+				LoginBlock: &domain.NotificationLoginBlock{Address: "2001:db8::/64", Duration: 15 * time.Minute},
+			}),
+			want: "<b>Login blocked</b>\n<code>2001:db8::/64</code> is blocked for 15 minutes after too many failed logins.",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			text := decodeTelegram(t, sendTo(t, "telegram", tc.payload)).Text
+
+			if text != tc.want {
+				t.Errorf("text:\n got %q\nwant %q", text, tc.want)
+			}
+		})
+	}
+}
+
+func TestTelegramSender_LongNamesKeepTheMarkupWhole(t *testing.T) {
+	long := strings.Repeat("@<&", 2000)
+	payload := composed(domain.NotificationEventSyncFailed, domain.NotificationPayload{
+		Device:  &domain.NotificationDevice{Name: long},
+		Key:     &domain.NotificationKey{Name: long},
+		Failure: &domain.NotificationFailure{Detail: long},
+	})
+
+	text := decodeTelegram(t, sendTo(t, "telegram", payload)).Text
+
+	if got := len(utf16.Encode([]rune(text))); got > 4096 {
+		t.Errorf("text: got %d UTF-16 units, want at most 4096", got)
+	}
+	if opened, closed := strings.Count(text, "<code>"), strings.Count(text, "</code>"); opened != closed || opened != 5 {
+		t.Errorf("text: got %d opening and %d closing code tags, want 5 of each", opened, closed)
 	}
 }
 
@@ -467,6 +578,28 @@ func TestNtfySender_EncodesANonASCIITitle(t *testing.T) {
 }
 
 const unicode7BitMax = 0x7f
+
+func TestNtfySender_ANameCannotAddHeaders(t *testing.T) {
+	const injected = "Pixel\r\nX-Priority: 5\r\nX-Injected: yes"
+	payload := composed(domain.NotificationEventSyncSuccess, domain.NotificationPayload{
+		Device: &domain.NotificationDevice{Name: injected},
+		Key:    &domain.NotificationKey{Name: injected},
+	})
+	payload.Title = "Sync completed for " + injected
+	payload.Link = "https://sync.example.com/keys\r\nX-Injected: yes"
+
+	request := sendTo(t, "ntfy", payload)
+
+	assertHeader(t, request, "X-Priority", "2")
+	assertHeader(t, request, "X-Injected", "")
+	for _, name := range []string{"X-Title", "X-Click"} {
+		decoded, err := new(mime.WordDecoder).DecodeHeader(request.header.Get(name))
+		if err != nil || strings.ContainsAny(decoded, "\r\n") {
+			t.Errorf("%s decodes to %q (%v), want a single line", name, decoded, err)
+		}
+	}
+	assertHeader(t, request, "X-Title", "Sync completed for Pixel  X-Priority: 5  X-Injected: yes")
+}
 
 func TestNtfySender_CutsTheBodyOnACharacterBoundary(t *testing.T) {
 	payload := failurePayload()
@@ -668,7 +801,7 @@ func TestSenders_VerifyTheServerCertificate(t *testing.T) {
 			t.Cleanup(srv.Close)
 			sender := fx.build(zerolog.Nop(), srv.URL)
 
-			err := sender.Send(domain.NotificationEventSyncSuccess, successPayload())
+			err := sender.Send(t.Context(), successPayload())
 
 			if err == nil || !strings.Contains(err.Error(), "certificate") {
 				t.Errorf("Send: got %v, want a certificate error for a self-signed server", err)

@@ -1,9 +1,11 @@
 package notification
 
 import (
+	"context"
 	"mime"
-	"slices"
 	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/rs/zerolog"
@@ -32,14 +34,14 @@ func NewNtfySender(log zerolog.Logger, settings domain.Notification) domain.Noti
 	}
 }
 
-func (s *ntfySender) Send(event domain.NotificationEvent, payload domain.NotificationPayload) error {
-	d := newDelivery(s.log, event, urlSecrets(s.Settings.Webhook)...)
+func (s *ntfySender) Send(ctx context.Context, payload domain.NotificationPayload) error {
+	d := newDelivery(s.log, payload.Event, urlSecrets(s.Settings.Webhook)...)
 
 	headers := map[string]string{
 		"Content-Type": "text/plain; charset=utf-8",
 		"X-Title":      ntfyHeader(cutRunes(payload.Title, ntfyTitleLimit)),
-		"X-Priority":   strconv.Itoa(ntfyPriority(event)),
-		"X-Tags":       ntfyTag(event),
+		"X-Priority":   strconv.Itoa(ntfyPriority(payload.Event)),
+		"X-Tags":       ntfyTag(payload.Event),
 	}
 	if payload.Link != "" {
 		headers["X-Click"] = ntfyHeader(payload.Link)
@@ -47,12 +49,20 @@ func (s *ntfySender) Send(event domain.NotificationEvent, payload domain.Notific
 
 	body := cutBytes(joinLines(payload.Summary, cause(payload), detail(payload)), ntfyBodyLimit)
 
-	return s.post(d, outgoing{url: s.Settings.Webhook, headers: headers, body: []byte(body), delivered: onlyOK})
+	return s.post(ctx, d, outgoing{url: s.Settings.Webhook, headers: headers, body: []byte(body), delivered: onlyOK})
 }
 
-// ntfyHeader encodes a value per RFC 2047, which ntfy decodes, because HTTP headers only carry ASCII reliably.
+// ntfyHeader keeps a value on one line and encodes it per RFC 2047, which ntfy decodes, because HTTP headers only carry ASCII reliably.
 func ntfyHeader(value string) string {
-	return mime.QEncoding.Encode("utf-8", value)
+	return mime.QEncoding.Encode("utf-8", strings.Map(controlToSpace, value))
+}
+
+func controlToSpace(r rune) rune {
+	if unicode.IsControl(r) {
+		return ' '
+	}
+
+	return r
 }
 
 func ntfyPriority(event domain.NotificationEvent) int {
@@ -86,5 +96,5 @@ func ntfyTag(event domain.NotificationEvent) string {
 }
 
 func (s *ntfySender) CanSend(event domain.NotificationEvent) bool {
-	return s.Settings.Enabled && s.Settings.Webhook != "" && slices.Contains(s.Settings.Events, string(event))
+	return subscribed(s.Settings, event) && s.Settings.Webhook != ""
 }

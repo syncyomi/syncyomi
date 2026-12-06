@@ -1,8 +1,8 @@
 package notification
 
 import (
+	"context"
 	"encoding/json"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,6 +16,7 @@ const (
 	discordTitleLimit       = 256
 	discordDescriptionLimit = 4096
 	discordFieldLimit       = 1024
+	discordNameLimit        = 100
 	discordEmbedLimit       = 6000
 	discordCodeOpen         = "```\n"
 	discordCodeClose        = "\n```"
@@ -73,19 +74,19 @@ func NewDiscordSender(log zerolog.Logger, settings domain.Notification, version 
 	}
 }
 
-func (a *discordSender) Send(event domain.NotificationEvent, payload domain.NotificationPayload) error {
-	d := newDelivery(a.log, event, urlSecrets(a.Settings.Webhook)...)
+func (a *discordSender) Send(ctx context.Context, payload domain.NotificationPayload) error {
+	d := newDelivery(a.log, payload.Event, urlSecrets(a.Settings.Webhook)...)
 
 	body, err := json.Marshal(discordMessage{
 		Username:        discordUsername,
-		Embeds:          []discordEmbed{a.buildEmbed(event, payload)},
+		Embeds:          []discordEmbed{a.buildEmbed(payload)},
 		AllowedMentions: discordAllowedMentions{Parse: []string{}},
 	})
 	if err != nil {
 		return d.fail("could not marshal data", err, "")
 	}
 
-	return a.post(d, outgoing{
+	return a.post(ctx, d, outgoing{
 		url:       a.Settings.Webhook,
 		headers:   map[string]string{"Content-Type": "application/json"},
 		body:      body,
@@ -94,14 +95,14 @@ func (a *discordSender) Send(event domain.NotificationEvent, payload domain.Noti
 }
 
 func (a *discordSender) CanSend(event domain.NotificationEvent) bool {
-	return a.Settings.Enabled && a.Settings.Webhook != "" && slices.Contains(a.Settings.Events, string(event))
+	return subscribed(a.Settings, event) && a.Settings.Webhook != ""
 }
 
-func (a *discordSender) buildEmbed(event domain.NotificationEvent, payload domain.NotificationPayload) discordEmbed {
+func (a *discordSender) buildEmbed(payload domain.NotificationPayload) discordEmbed {
 	embed := discordEmbed{
 		Title:     discordText(payload.Title, discordTitleLimit),
 		URL:       payload.Link,
-		Color:     discordColor(event),
+		Color:     discordColor(payload.Event),
 		Fields:    discordFields(payload),
 		Timestamp: payload.Timestamp.UTC().Format(time.RFC3339),
 		Footer:    discordFooter{Text: strings.TrimSpace(discordUsername + " " + a.version)},
@@ -111,7 +112,14 @@ func (a *discordSender) buildEmbed(event domain.NotificationEvent, payload domai
 	for _, field := range embed.Fields {
 		used += utf8.RuneCountInString(field.Name) + utf8.RuneCountInString(field.Value)
 	}
-	embed.Description = discordText(joinLines(payload.Summary, cause(payload)), min(discordDescriptionLimit, discordEmbedLimit-used))
+	room := min(discordDescriptionLimit, discordEmbedLimit-used)
+
+	style := wording{name: discordName, text: func(text string) string { return discordText(text, room) }}
+	summary := styledSummary(payload, style)
+	embed.Description = summary
+	if left := room - utf8.RuneCountInString(summary) - 1; left > 0 {
+		embed.Description = joinLines(summary, discordText(cause(payload), left))
+	}
 
 	return embed
 }
@@ -120,17 +128,17 @@ func discordFields(payload domain.NotificationPayload) []discordField {
 	var fields []discordField
 	inline := func(name, value string) {
 		if value != "" {
-			fields = append(fields, discordField{Name: name, Value: discordText(value, discordFieldLimit), Inline: true})
+			fields = append(fields, discordField{Name: name, Value: value, Inline: true})
 		}
 	}
 
-	if payload.Device != nil {
-		inline("Device", payload.Device.Name)
+	if device := deviceName(payload); device != "" {
+		inline("Device", discordName(device))
 	}
-	if payload.Key != nil {
-		inline("Key", payload.Key.Name)
+	if key := keyName(payload); key != "" {
+		inline("Key", discordName(key))
 	}
-	inline("App", appLabel(payload.Device))
+	inline("App", discordText(appLabel(payload.Device), discordFieldLimit))
 
 	if raw := detail(payload); raw != "" {
 		room := discordFieldLimit - utf8.RuneCountInString(discordCodeOpen+discordCodeClose)
@@ -139,6 +147,15 @@ func discordFields(payload domain.NotificationPayload) []discordField {
 	}
 
 	return fields
+}
+
+// discordName shows a name as inline code when Discord would otherwise turn it into a link or a mention.
+func discordName(name string) string {
+	if !canBecomeMentionOrLink(name) {
+		return discordText(name, discordNameLimit)
+	}
+
+	return "`" + strings.ReplaceAll(cutRunes(name, discordNameLimit), "`", "'") + "`"
 }
 
 func discordColor(event domain.NotificationEvent) int {
