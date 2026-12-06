@@ -2,15 +2,11 @@
   <section :aria-labelledby="headingId" class="min-w-0">
     <Card class="gap-0 py-0">
       <CardHeader class="px-4 pt-4">
-        <h2 :id="headingId" class="text-[15px] font-semibold">
-          How much to record
-        </h2>
+        <h2 :id="headingId" class="text-[15px] font-semibold">How much to record</h2>
       </CardHeader>
       <CardContent class="px-4 pt-2 pb-4">
         <Field class="gap-2">
-          <FieldLabel class="font-normal text-muted-foreground" :for="selectId"
-            >Detail level</FieldLabel
-          >
+          <FieldLabel class="font-normal text-muted-foreground" :for="selectId">Detail level</FieldLabel>
           <Skeleton v-if="configResult.isLoading.value" class="h-11 w-full" />
           <LoadError
             v-else-if="configResult.isError.value"
@@ -33,18 +29,13 @@
               <SelectValue />
             </SelectTrigger>
             <SelectContent class="motion-reduce:animate-none">
-              <SelectItem
-                v-for="option in LEVELS"
-                :key="option.value"
-                :value="option.value"
-              >
+              <SelectItem v-for="option in LEVELS" :key="option.value" :value="option.value">
                 {{ option.label }}
               </SelectItem>
             </SelectContent>
           </Select>
           <FieldDescription :id="hintId">
-            Use Debug while chasing a problem, Info otherwise. The choice is
-            saved to config.toml.
+            Use Debug while chasing a problem, Info otherwise. The choice is saved to config.toml.
           </FieldDescription>
         </Field>
       </CardContent>
@@ -60,13 +51,7 @@ import { APIClient } from "@/api/APIClient";
 import { CONFIG_KEY, configQuery } from "@/api/configQueries";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import LoadError from "@/components/common/LoadError.vue";
 
@@ -80,8 +65,7 @@ const LEVELS = [
 
 type Level = (typeof LEVELS)[number]["value"];
 
-const isLevel = (value: string): value is Level =>
-  LEVELS.some((level) => level.value === value);
+const isLevel = (value: string): value is Level => LEVELS.some((level) => level.value === value);
 
 const headingId = useId();
 const selectId = useId();
@@ -101,9 +85,7 @@ const setLevel = useMutation({
   mutationFn: (level: Level) => APIClient.config.update({ log_level: level }),
   onSuccess: (_result, level) => {
     void queryClient.invalidateQueries({ queryKey: CONFIG_KEY });
-    toast.success(
-      `Log level set to ${LEVELS.find((option) => option.value === level)?.name}`,
-    );
+    toast.success(`Log level set to ${LEVELS.find((option) => option.value === level)?.name}`);
   },
   onError: () => {
     selected.value = savedLevel.value;
