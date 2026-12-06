@@ -47,6 +47,11 @@ const routes: RouteRecordRaw[] = [
         name: "Settings",
         component: () => import("@/views/SettingsView.vue"),
       },
+      {
+        path: "whats-new",
+        name: "WhatsNew",
+        component: () => import("@/views/WhatsNewView.vue"),
+      },
     ],
   },
   {

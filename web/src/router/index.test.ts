@@ -9,7 +9,7 @@ vi.hoisted(() => {
 
 import { createAppRouter } from "./index";
 
-const PROTECTED_PATHS = ["/keys", "/logs", "/notifications", "/settings"];
+const PROTECTED_PATHS = ["/keys", "/logs", "/notifications", "/settings", "/whats-new"];
 
 const landingPath = async (path: string) => {
   const router = createAppRouter(createMemoryHistory());
