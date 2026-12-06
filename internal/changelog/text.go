@@ -20,6 +20,8 @@ var forbiddenText = []struct{ fragment, description string }{
 	{"@", `"@"`},
 	{"![", `"!["`},
 	{"](", `"]("`},
+	{"]:", `"]:"`},
+	{"://", `"://"`},
 }
 
 func validateLineStart(line string) error {

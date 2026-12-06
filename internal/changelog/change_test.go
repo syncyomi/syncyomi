@@ -68,6 +68,8 @@ func TestParseChange_RejectsInvalidFilesNamingFileAndProblem(t *testing.T) {
 		{"mention", "---\ntype: fix\n---\nThanks @someone.\n", `contains "@"`},
 		{"link", "---\ntype: fix\n---\nSee [the docs](https://example.com).\n", `contains "]("`},
 		{"image", "---\ntype: fix\n---\n![alt](x.png)\n", `contains "!["`},
+		{"bare url", "---\ntype: fix\n---\nSee https://example.com for more.\n", `contains "://"`},
+		{"link definition", "---\ntype: fix\n---\n[a]: example.com\n", `contains "]:"`},
 		{"code fence", "---\ntype: fix\n---\nRun ```this``` now.\n", "code fence"},
 		{"control character", "---\ntype: fix\n---\nBell\x07here.\n", "control character U+0007"},
 		{"tab", "---\ntype: fix\n---\nTab\there.\n", "control character U+0009"},
