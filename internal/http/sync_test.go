@@ -68,6 +68,24 @@ type mockSyncService struct {
 	logKey           string
 	logQuery         domain.SyncLogQuery
 	logPage          *domain.SyncLogPage
+
+	progress      []domain.SyncProgress
+	progressKey   string
+	tracked       *sync.UploadInfo
+	trackedDevice domain.DeviceInfo
+}
+
+func (m *mockSyncService) TrackSyncRequest(apiKey string, dev domain.DeviceInfo, upload sync.UploadInfo) *sync.RequestProgress {
+	m.tracked, m.trackedDevice = &upload, dev
+	return nil
+}
+
+func (m *mockSyncService) SyncProgress(ctx context.Context, apiKey string) ([]domain.SyncProgress, error) {
+	m.progressKey = apiKey
+	if m.adminErr != nil {
+		return nil, m.adminErr
+	}
+	return m.progress, nil
 }
 
 func (m *mockSyncService) Merge(ctx context.Context, req sync.MergeRequest) (*sync.MergeResponse, error) {

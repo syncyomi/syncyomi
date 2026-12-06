@@ -35,6 +35,8 @@ type Service interface {
 	SuggestedParts(ctx context.Context, apiKey string) (int, error)
 	ObserveSyncRequest(apiKey string, dev domain.DeviceInfo) (finished func())
 	ListSyncLog(ctx context.Context, apiKey string, query domain.SyncLogQuery) (*domain.SyncLogPage, error)
+	TrackSyncRequest(apiKey string, dev domain.DeviceInfo, upload UploadInfo) *RequestProgress
+	SyncProgress(ctx context.Context, apiKey string) ([]domain.SyncProgress, error)
 	Flush()
 	Close()
 }
@@ -265,6 +267,7 @@ func (s *service) GetStatus(ctx context.Context, apiKey string) (*domain.SyncSta
 		return st, err
 	}
 	st.PayloadIntervalSeconds = int64(snapshotInterval / time.Second)
+	st.Syncing = s.sessions.syncing(apiKey)
 	due, scheduled := s.snapshots.dueAt(apiKey)
 	if !scheduled {
 		return st, nil

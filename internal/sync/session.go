@@ -56,6 +56,7 @@ type syncSession struct {
 	sentItems     int
 	bytesReceived int64
 	changes       domain.SyncChanges
+	progress      sessionProgress
 }
 
 func (s *syncSession) kind() domain.SyncLogKind {
