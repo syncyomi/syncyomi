@@ -21,7 +21,6 @@
         <span class="text-sm text-muted-foreground">{{ notification.enabled ? "On" : "Off" }}</span>
         <Switch
           :aria-label="`Send to ${notification.name}`"
-          class="h-6 w-11 [&_[data-slot=switch-thumb]]:size-5"
           :model-value="notification.enabled"
           @update:model-value="toggle.mutate(Boolean($event))"
         />

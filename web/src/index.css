@@ -130,6 +130,17 @@
   }
 }
 
+[data-slot="switch"] {
+  width: 3.125rem;
+  height: 1.75rem;
+}
+
+[data-slot="switch-thumb"] {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-inline-start: 1px;
+}
+
 [data-variant="outline"] {
   border-color: var(--input);
 }
