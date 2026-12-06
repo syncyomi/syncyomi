@@ -115,3 +115,43 @@ func TestPostgresMigrationAddsQuietRoutineKeepingTargets(t *testing.T) {
 
 	assertExistingTargetStaysLoud(t, db)
 }
+
+func sqliteColumns(t *testing.T, db *DB, table string) []string {
+	t.Helper()
+	rows, err := db.handler.Query(`SELECT cid, name, type, "notnull", COALESCE(dflt_value, ''), pk FROM pragma_table_info($1) ORDER BY cid`, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var (
+			cid, notNull, pk       int
+			name, kind, defaultSQL string
+		)
+		if err := rows.Scan(&cid, &name, &kind, &notNull, &defaultSQL, &pk); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, fmt.Sprintf("%d %s %s notnull=%d default=%s pk=%d", cid, name, kind, notNull, defaultSQL, pk))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestSQLiteMigratedNotificationTableMatchesTheFreshSchema(t *testing.T) {
+	fresh := sqliteColumns(t, newTestDB(t), "notification")
+	migrated := newTestDB(t)
+	dropQuietRoutineColumn(t, migrated)
+	mustExec(t, migrated, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-1))
+
+	if err := migrated.migrateSQLite(); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	got := sqliteColumns(t, migrated, "notification")
+	if len(fresh) == 0 || fmt.Sprint(got) != fmt.Sprint(fresh) {
+		t.Errorf("migrated columns:\n got %v\nwant %v", got, fresh)
+	}
+}

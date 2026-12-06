@@ -51,9 +51,9 @@ CREATE TABLE notification
     rooms      TEXT,
     targets    TEXT,
     devices    TEXT,
-    quiet_routine BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    quiet_routine BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE TABLE sync_data
