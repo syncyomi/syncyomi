@@ -95,5 +95,6 @@ Report sync progress; drives notifications and the status shown in the web UI.
 | `GET /notification`, `POST /notification`, `POST /notification/test`, `PUT /notification/{id}`, `DELETE /notification/{id}` | notification targets; type `WEBHOOK` posts JSON to `webhook` and sends `token` as a bearer token when set, and a rejected URL answers `500 {"message": …}` |
 | `GET /logs/files`, `GET /logs/files/{file}` | log files |
 | `GET /updates/latest`, `GET /updates/check` | release check |
+| `GET /changelog` | release notes for every released version, newest first, with the running version (`{"current_version":…,"releases":[…]}`); session only |
 | `GET /events?stream=logs` | server-sent log stream |
 | `GET /healthz/liveness`, `GET /healthz/readiness` | health (unauthenticated) |

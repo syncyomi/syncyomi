@@ -336,6 +336,26 @@ paths:
           description: Internal server error
         '503':
           description: Too many password checks in progress; try again shortly
+  /changelog:
+    get:
+      summary: Get the release notes
+      description: Release notes for every released version, newest first, written for the people running the server, together with the version this server runs. Entries of type internal are included; clients decide whether to show them.
+      operationId: getChangelog
+      tags:
+        - Changelog
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changelog'
+        '401':
+          description: Unauthorized
+        '500':
+          description: Internal server error
   /config:
     get:
       summary: Get server configuration
@@ -1207,6 +1227,8 @@ tags:
     description: Notification endpoints
   - name: Updates
     description: Update endpoints
+  - name: Changelog
+    description: Release notes shown in the web UI
   - name: Sync
     description: Protocol v1 sync endpoints (deprecated, still supported)
   - name: Sync v2
@@ -1468,6 +1490,67 @@ components:
         updated_at:
           type: string
           format: date-time
+    Changelog:
+      type: object
+      required:
+        - current_version
+        - releases
+      properties:
+        current_version:
+          type: string
+          description: The version this server runs
+          example: 1.8.1
+        releases:
+          type: array
+          description: Released versions, newest first
+          items:
+            $ref: '#/components/schemas/ChangelogRelease'
+    ChangelogRelease:
+      type: object
+      required:
+        - version
+        - date
+        - entries
+      properties:
+        version:
+          type: string
+          example: 1.8.1
+        date:
+          type: string
+          format: date
+          example: '2026-12-03'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChangelogEntry'
+    ChangelogEntry:
+      type: object
+      required:
+        - type
+        - text
+        - author
+        - pr
+        - first_contribution
+      properties:
+        type:
+          type: string
+          enum:
+            - feature
+            - fix
+            - docs
+            - internal
+        text:
+          type: string
+          description: One paragraph of plain text, at most 300 characters, written for the person running the server
+        author:
+          type: string
+          description: GitHub login of the author, empty when unknown
+        pr:
+          type: integer
+          description: Pull request number, 0 when unknown
+        first_contribution:
+          type: boolean
+          description: True when the author has no entry in an earlier release
     Release:
       type: object
       properties:

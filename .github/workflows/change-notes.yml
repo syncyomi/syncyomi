@@ -1,0 +1,69 @@
+name: change notes
+
+on:
+  push:
+    branches:
+      - "release-please--**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: change-notes-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  compile:
+    name: Compile change notes
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Read next version
+        id: manifest
+        run: |
+          version=$(jq -er '.["."]' .release-please-manifest.json)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::invalid manifest version: $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+
+      - name: Compile change files
+        env:
+          VERSION: ${{ steps.manifest.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: go run ./tools/changes release --version "$VERSION"
+
+      - name: Commit
+        id: commit
+        env:
+          VERSION: ${{ steps.manifest.outputs.version }}
+        run: |
+          if [[ -z $(git status --porcelain) ]]; then
+            echo "No change files to compile."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all -- .changes internal/changelog/releases.json
+          git commit -m "chore: compile change notes for $VERSION"
+          echo "committed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Push
+        if: steps.commit.outputs.committed == 'true'
+        env:
+          BRANCH: ${{ github.ref_name }}
+          TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$BRANCH"

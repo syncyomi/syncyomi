@@ -1,0 +1,89 @@
+name: change file
+
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - synchronize
+      - reopened
+      - labeled
+      - unlabeled
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: change-file-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  change-file:
+    name: Change file
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+
+      - name: Validate change files
+        run: go run ./tools/changes check
+
+      - name: Require a change file
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ $HEAD_REPO == "$BASE_REPO" && $HEAD_REF == release-please--* ]]; then
+            pending=$(git ls-tree --name-only "$HEAD_SHA" -- .changes/ | grep -E '\.md$' | grep -v '^\.changes/README\.md$' || true)
+            if [[ -n $pending ]]; then
+              echo "::error::The change notes for this release are still being compiled. Wait for the change-notes workflow to push its commit."
+              echo "$pending"
+              exit 1
+            fi
+            echo "All change files are compiled."
+            exit 0
+          fi
+
+          if jq -e --arg label no-changelog 'index($label) != null' <<<"$LABELS" >/dev/null; then
+            echo "The no-changelog label is set, no change file needed."
+            exit 0
+          fi
+
+          if [[ $HEAD_REPO == "$BASE_REPO" && $HEAD_REF == dependabot/* ]]; then
+            echo "Dependabot branch, no change file needed."
+            exit 0
+          fi
+
+          title_pattern='^([A-Za-z]+)(\([^)]*\))?!?:'
+          if [[ $PR_TITLE =~ $title_pattern ]]; then
+            case "${BASH_REMATCH[1],,}" in
+              chore | ci | build | style | test | deps | refactor | revert)
+                echo "This kind of PR needs no change file."
+                exit 0
+                ;;
+            esac
+          fi
+
+          added=$(git diff --name-only --diff-filter=AM "$BASE_SHA...$HEAD_SHA" | grep -E '^\.changes/[^/]+\.md$' | grep -v '^\.changes/README\.md$' || true)
+          if [[ -z $added ]]; then
+            echo "::error::This PR needs a change file: add .changes/<name>.md, or ask a maintainer for the no-changelog label. See .changes/README.md."
+            exit 1
+          fi
+          echo "Change file(s) added or changed:"
+          echo "$added"
