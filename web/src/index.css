@@ -176,7 +176,7 @@
   margin-inline-start: 1px;
 }
 
-[data-variant="outline"]:not([data-slot="item"]) {
+[data-variant="outline"]:not([data-slot="item"], [data-slot="toggle-group"]) {
   border-color: var(--input);
 }
 
@@ -185,16 +185,21 @@
   min-height: 2.75rem;
 }
 
-[data-variant="outline"]:not([data-slot="item"]):not(:hover):not([data-state="on"]),
+[data-variant="outline"]:not([data-slot="item"], [data-slot="toggle-group"]):not(:hover):not([data-state="on"]),
 .dark [data-slot="input"],
 .dark [data-slot="input-group"]:has(> [data-slot="input-group-control"]),
 .dark [data-slot="select-trigger"] {
   background-color: transparent;
 }
 
-.dark [data-variant="outline"]:not([data-slot="item"]):hover,
+.dark [data-variant="outline"]:not([data-slot="item"], [data-slot="toggle-group"]):hover,
 .dark [data-slot="select-trigger"]:not([aria-disabled="true"]):hover {
   background-color: var(--accent);
+}
+
+[data-slot="toggle-group-item"][data-variant]:not([data-state="on"]):hover,
+.dark [data-slot="toggle-group-item"][data-variant]:not([data-state="on"]):hover {
+  background-color: color-mix(in oklab, var(--accent) 50%, transparent);
 }
 
 [data-slot="select-trigger"][aria-disabled="true"] {
