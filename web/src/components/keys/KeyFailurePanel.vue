@@ -47,8 +47,8 @@ import { Separator } from "@/components/ui/separator";
 import CopyField from "@/components/common/CopyField.vue";
 import { explainFailure } from "./syncFailure";
 
-const props = defineProps<{ status: SyncStatus }>();
+const props = defineProps<{ status: SyncStatus; device: string }>();
 
 const titleId = useId();
-const explanation = computed(() => explainFailure(props.status.last_message, props.status.last_device));
+const explanation = computed(() => explainFailure(props.status.last_message, props.device));
 </script>

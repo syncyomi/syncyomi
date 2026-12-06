@@ -1,7 +1,7 @@
 <template>
   <div class="flex flex-col">
     <div v-if="health === 'failed' && status" class="px-4 pb-4 sm:px-5 sm:pb-5">
-      <KeyFailurePanel :status="status" />
+      <KeyFailurePanel :device="shownDeviceName(status.last_device, allDevices)" :status="status" />
     </div>
 
     <dl class="grid grid-cols-2 gap-3 px-4 pb-4 sm:px-5 sm:pb-5 md:grid-cols-3">
@@ -76,6 +76,7 @@ import {
   deviceSummary,
   libraryCounts,
   olderMethodNotice,
+  shownDeviceName,
   visibleDevices,
 } from "./syncKeyModel";
 

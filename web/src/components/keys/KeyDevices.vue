@@ -29,13 +29,15 @@
           <ItemDescription v-if="deviceDetail(device)" class="line-clamp-none break-words">
             {{ deviceDetail(device) }}
           </ItemDescription>
-          <ItemDescription class="line-clamp-none">
-            Last seen <RelativeTime :value="device.last_seen" /><template v-if="device.last_status === 'error'">
+          <ItemDescription class="line-clamp-none break-words">
+            <template v-if="appLine(device)">{{ appLine(device) }} · last seen </template>
+            <template v-else>Last seen </template>
+            <RelativeTime :value="device.last_seen" /><template v-if="device.last_status === 'error'">
               · last sync failed<template v-if="device.last_message">: {{ device.last_message }}</template>
             </template>
           </ItemDescription>
-          <div v-if="deviceStates(device, seq).length" class="-ml-1.5 flex flex-wrap items-center gap-x-1">
-            <template v-for="state in deviceStates(device, seq)" :key="state.label">
+          <div v-if="deviceStates(device, devices, seq).length" class="-ml-1.5 flex flex-wrap items-center gap-x-1">
+            <template v-for="state in deviceStates(device, devices, seq)" :key="state.label">
               <Popover v-if="state.title">
                 <PopoverTrigger as-child>
                   <Button class="min-h-11 gap-1 px-1.5" variant="ghost">
@@ -51,6 +53,15 @@
           </div>
         </ItemContent>
         <ItemActions>
+          <Button
+            :ref="(button) => rememberRenameButton(device.id, button)"
+            :aria-label="`Rename ${deviceName(device)}`"
+            class="px-3"
+            variant="ghost"
+            @click="askToRename(device)"
+          >
+            Rename
+          </Button>
           <Button
             :ref="(button) => rememberButton(device.id, button)"
             :aria-label="`Forget ${deviceName(device)}`"
@@ -74,6 +85,13 @@
       @close-auto-focus="restoreFocus"
       @confirm="target && forget.mutate(target)"
     />
+
+    <RenameDeviceDialog
+      v-model:open="renameOpen"
+      :device="renameTarget"
+      :key-value="keyValue"
+      @close-auto-focus="returnToRenameButton"
+    />
   </div>
 </template>
 
@@ -92,7 +110,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import RelativeTime from "@/components/common/RelativeTime.vue";
-import { deviceDetail, deviceName, deviceStates } from "./syncKeyModel";
+import RenameDeviceDialog from "./RenameDeviceDialog.vue";
+import { appLine, deviceDetail, deviceName, deviceStates } from "./syncKeyModel";
 
 const props = defineProps<{
   keyValue: string;
@@ -104,15 +123,31 @@ const props = defineProps<{
 const queryClient = useQueryClient();
 const heading = useTemplateRef<HTMLElement>("heading");
 const forgetButtons = new Map<number, Element>();
+const renameButtons = new Map<number, Element>();
+const renameOpen = ref(false);
+const renameTarget = ref<SyncDevice | null>(null);
 const confirmOpen = ref(false);
 const target = ref<SyncDevice | null>(null);
 let returnTo: Element | null = null;
 let removedAt: number | null = null;
 
-const rememberButton = (id: number, button: Element | ComponentPublicInstance | null) => {
-  const element = button && "$el" in button ? button.$el : button;
-  if (element instanceof Element) forgetButtons.set(id, element);
-  else forgetButtons.delete(id);
+const remember =
+  (buttons: Map<number, Element>) => (id: number, button: Element | ComponentPublicInstance | null) => {
+    const element = button && "$el" in button ? button.$el : button;
+    if (element instanceof Element) buttons.set(id, element);
+    else buttons.delete(id);
+  };
+const rememberButton = remember(forgetButtons);
+const rememberRenameButton = remember(renameButtons);
+
+const askToRename = (device: SyncDevice) => {
+  renameTarget.value = device;
+  renameOpen.value = true;
+};
+
+const returnToRenameButton = (event: Event) => {
+  event.preventDefault();
+  if (renameTarget.value) focusElement(renameButtons.get(renameTarget.value.id));
 };
 
 const askToForget = (device: SyncDevice, event: MouseEvent) => {

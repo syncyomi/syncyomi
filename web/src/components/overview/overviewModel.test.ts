@@ -48,6 +48,9 @@ const device = (extra: Partial<SyncDevice> = {}): SyncDevice => ({
   id: 1,
   device_id: "pixel-9",
   device_name: "Pixel 9",
+  display_name: "",
+  app_name: "",
+  app_version: "",
   last_seen: minutesAgo(2),
   last_event: "SYNC_SUCCESS",
   last_status: "success",
@@ -153,6 +156,14 @@ describe("summary tiles", () => {
 
     expect(latestSync(snapshots)).toEqual({ at: minutesAgo(2), device: "Pixel 9", keyName: "family" });
     expect(latestSync([snapshot("unused", { status: null })])).toBeNull();
+  });
+
+  it("names the last uploader by the name it was given once the key's devices have loaded", () => {
+    const renamed = snapshot("phone", { devices: [device({ display_name: "Kitchen tablet" })] });
+    const unloaded = snapshot("phone", { devices: undefined });
+
+    expect(latestSync([renamed])?.device).toBe("Kitchen tablet");
+    expect(latestSync([unloaded])?.device).toBe("Pixel 9");
   });
 
   it("shows the last successful upload, not a later failed attempt, and names no device it cannot vouch for", () => {

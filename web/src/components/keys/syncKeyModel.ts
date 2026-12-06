@@ -1,6 +1,7 @@
 import { format, formatDistanceStrict } from "date-fns";
 import { countOf, formatCount } from "@/utils/count";
 import type { BadgeVariants } from "@/components/ui/badge";
+import { updateHint } from "./deviceUpdateHint";
 
 export type KeyHealth =
   | "not-used"
@@ -154,12 +155,22 @@ export const libraryCounts = (
 };
 
 export const deviceName = (device: SyncDevice): string => {
+  if (device.display_name) return device.display_name;
   if (device.device_name) return device.device_name;
   if (device.device_id === LEGACY_DEVICE_ID) return "Legacy device";
   return device.device_id;
 };
 
-export const deviceDetail = (device: SyncDevice): string | undefined => {
+export const shownDeviceName = (reported: string, devices: readonly SyncDevice[]): string => {
+  const shown = new Set(devices.filter((device) => device.device_name === reported).map(deviceName));
+  const [only] = shown;
+  return reported && shown.size === 1 && only ? only : reported;
+};
+
+export const appLine = (device: SyncDevice): string =>
+  device.app_name ? `${device.app_name} ${device.app_version}`.trim() : "";
+
+export const deviceDetail =(device: SyncDevice): string | undefined => {
   if (device.device_id === LEGACY_DEVICE_ID) {
     return "One or more older apps that do not name themselves share this row.";
   }
@@ -185,15 +196,14 @@ export const visibleDevices = (devices: readonly SyncDevice[]): SyncDevice[] =>
     ? devices.filter((device) => device.device_id !== LEGACY_DEVICE_ID)
     : [...devices];
 
-export const deviceStates = (device: SyncDevice, seq: number | undefined): DeviceState[] => {
+export const deviceStates = (
+  device: SyncDevice,
+  devices: readonly SyncDevice[],
+  seq: number | undefined,
+): DeviceState[] => {
   const states: DeviceState[] = [];
-  if (device.protocol === "v1") {
-    states.push({
-      label: "Older sync method",
-      tone: "attention",
-      title: "Updating the app on this device makes syncing faster.",
-    });
-  }
+  const hint = updateHint(device, devices);
+  if (hint) states.push({ label: "Update the app", tone: "attention", title: hint });
   const lag = deviceLag(device, seq);
   if (lag === 0) {
     states.push({ label: "Up to date", tone: "good" });

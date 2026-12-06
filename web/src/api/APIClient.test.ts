@@ -136,3 +136,39 @@ describe("APIClient.auth.changePassword", () => {
     ).rejects.toThrow("Current password is incorrect");
   });
 });
+
+describe("APIClient.sync.renameDevice", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.stubGlobal("window", {
+      APP: { baseUrl: "/" },
+      fetch: vi.fn(),
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("patches the device's name and returns the renamed device", async () => {
+    const renamed = { id: 7, display_name: "Kitchen tablet" };
+    window.fetch = vi.fn().mockResolvedValue(mockResponse({ ok: true, status: 200, json: renamed }));
+
+    await expect(APIClient.sync.renameDevice("abc", 7, "Kitchen tablet")).resolves.toEqual(renamed);
+    expect(window.fetch).toHaveBeenCalledWith(
+      "/api/sync/admin/abc/devices/7",
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ name: "Kitchen tablet" }) }),
+    );
+  });
+
+  it("sends an empty name to clear it", async () => {
+    window.fetch = vi.fn().mockResolvedValue(mockResponse({ ok: true, status: 200, json: {} }));
+
+    await APIClient.sync.renameDevice("abc", 7, "");
+
+    expect(window.fetch).toHaveBeenCalledWith(
+      "/api/sync/admin/abc/devices/7",
+      expect.objectContaining({ body: JSON.stringify({ name: "" }) }),
+    );
+  });
+});

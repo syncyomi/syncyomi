@@ -56,6 +56,9 @@ const device = (overrides: Partial<SyncDevice>): SyncDevice => ({
   id: 1,
   device_id: "dev-a",
   device_name: "",
+  display_name: "",
+  app_name: "",
+  app_version: "",
   last_seen: "2026-08-30T15:04:27Z",
   last_event: "",
   last_status: "",
@@ -122,7 +125,7 @@ describe("KeyDetails", () => {
     expect(deviceRows[0]?.textContent).toContain("Phone");
     expect(deviceRows[0]?.textContent).not.toContain("Up to date");
     expect(deviceRows[1]?.textContent).toContain("dev-b");
-    expect(deviceRows[1]?.textContent).toContain("Older sync method");
+    expect(deviceRows[1]?.textContent).toContain("Update the app");
 
     const backupRows = rows("Backups");
     expect(backupRows).toHaveLength(2);
