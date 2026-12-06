@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayVersion, isDevelopmentVersion, releasePageUrl } from "./version";
+import { displayVersion, isDevelopmentVersion, normalizeVersion, releasePageUrl, sameVersion } from "./version";
 
 describe("isDevelopmentVersion", () => {
   it.each(["dev", "develop", "master", "latest", ""])(
@@ -42,5 +42,25 @@ describe("releasePageUrl", () => {
     ["an empty string", ""],
   ])("gives no link for %s", (_case, url) => {
     expect(releasePageUrl(url)).toBeNull();
+  });
+});
+
+describe("normalizeVersion", () => {
+  it.each([
+    ["1.8.1", "1.8.1"],
+    ["v1.8.1", "1.8.1"],
+    [" V1.8.1 ", "1.8.1"],
+  ])("reads %j as %j", (version, expected) => {
+    expect(normalizeVersion(version)).toBe(expected);
+  });
+});
+
+describe("sameVersion", () => {
+  it("matches a version with or without a leading v", () => {
+    expect(sameVersion("v1.8.1", "1.8.1")).toBe(true);
+  });
+
+  it("tells different versions apart", () => {
+    expect(sameVersion("1.8.0", "1.8.1")).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import { baseUrl, sseBaseUrl } from "@/utils";
 import { GithubRelease } from "@/types/Update";
+import type { Changelog } from "@/types/Changelog";
 import { useAuthStore } from "@/store/auth/authStore";
 import router from "@/router";
 import { Notification } from "@/types/Notification";
@@ -163,6 +164,9 @@ export const APIClient = {
       appClient.Put(`api/notification/${notification.id}`, notification),
     delete: (id: number) => appClient.Delete(`api/notification/${id}`),
     test: (n: Notification) => appClient.Post("api/notification/test", n),
+  },
+  changelog: {
+    get: () => appClient.Get<Changelog>("api/changelog"),
   },
   updates: {
     check: () => appClient.Get("api/updates/check"),

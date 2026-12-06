@@ -19,3 +19,11 @@ export const releasePageUrl = (url: string): string | null => {
   const parsed = parseUrl(url);
   return parsed?.protocol === "https:" && parsed.hostname === RELEASE_HOST ? parsed.href : null;
 };
+
+const VERSION_PREFIX = /^v/i;
+
+export const normalizeVersion = (version: string): string =>
+  version.trim().replace(VERSION_PREFIX, "");
+
+export const sameVersion = (left: string, right: string): boolean =>
+  normalizeVersion(left) === normalizeVersion(right);
