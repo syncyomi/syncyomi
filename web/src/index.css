@@ -77,6 +77,44 @@
   --v-theme-primary: 96, 165, 250;
 }
 
+:is([data-slot="button"], [data-slot="input"], [data-slot="switch"], [data-slot="dialog-close"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+[data-slot="button"][data-variant="outline"] {
+  border-color: var(--input);
+}
+
+[data-slot="button"][data-variant="outline"]:not(:hover),
+.dark [data-slot="input"] {
+  background-color: transparent;
+}
+
+.dark [data-slot="button"][data-variant="outline"]:hover {
+  background-color: var(--accent);
+}
+
+[data-slot="dialog-close"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  top: 0.75rem;
+  right: 0.75rem;
+}
+
+@media (pointer: coarse) {
+  [data-slot="dialog-close"] {
+    min-width: 44px;
+    min-height: 44px;
+    top: 0.25rem;
+    right: 0.25rem;
+  }
+}
+
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
