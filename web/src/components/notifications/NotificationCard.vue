@@ -11,7 +11,8 @@
           {{ notification.name }}
         </h2>
         <CardDescription>
-          {{ typeLabel(notification.type) }}<template v-if="!notification.enabled"> · off</template>
+          {{ typeLabel(notification.type) }}<template v-if="notification.quiet_routine"> · quiet</template
+          ><template v-if="!notification.enabled"> · off</template>
         </CardDescription>
         <CardAction class="self-center">
           <Field class="gap-3" orientation="horizontal">
