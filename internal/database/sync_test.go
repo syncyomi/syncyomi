@@ -67,7 +67,7 @@ func TestSQLiteSchemaVersion(t *testing.T) {
 		t.Errorf("user_version = %d, want %d", version, len(sqliteMigrations))
 	}
 
-	for _, table := range []string{"users", "api_key", "notification", "sync_data", "sync_data_history", "sync_device", "sync_status"} {
+	for _, table := range []string{"users", "api_key", "notification", "sync_data", "sync_data_history", "sync_device", "sync_status", "sync_log"} {
 		var name string
 		err := db.handler.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = $1`, table).Scan(&name)
 		if err != nil {
@@ -507,7 +507,7 @@ func TestSQLiteMigrationFromPreviousVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	previous := len(sqliteMigrations) - 1
-	dropDeviceNamingColumns(t, db)
+	mustExec(t, db, `DROP TABLE sync_log`)
 	if _, err := db.handler.Exec(fmt.Sprintf("PRAGMA user_version = %d", previous)); err != nil {
 		t.Fatalf("rewind user_version: %v", err)
 	}
@@ -540,6 +540,7 @@ func TestSQLiteMigrationFromPreviousVersion(t *testing.T) {
 	if _, err := repo.SetSyncData(ctx, "key1", []byte{2}); err != nil {
 		t.Errorf("history write after migration: %v", err)
 	}
+	assertSyncLogUsableAfterMigration(t, db)
 }
 
 func TestSQLiteMigrationNormalizesModifiedAtToSeconds(t *testing.T) {
@@ -582,7 +583,7 @@ func TestSQLiteMigrationNormalizesModifiedAtToSeconds(t *testing.T) {
 		t.Fatal(err)
 	}
 	dropDeviceNamingColumns(t, db)
-	if _, err := db.handler.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-4)); err != nil {
+	if _, err := db.handler.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-5)); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.migrateSQLite(); err != nil {
@@ -661,7 +662,7 @@ func TestSQLiteMigrationAddsThePasswordStampToExistingUsers(t *testing.T) {
 	if _, err := db.handler.Exec(`INSERT INTO users (username, password) VALUES ('admin', 'hash')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.handler.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-3)); err != nil {
+	if _, err := db.handler.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-4)); err != nil {
 		t.Fatal(err)
 	}
 

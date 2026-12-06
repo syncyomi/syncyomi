@@ -129,6 +129,9 @@ type SyncRepo interface {
 
 	UpsertStatus(ctx context.Context, apiKey string, st SyncStatus) error
 	GetStatus(ctx context.Context, apiKey string) (*SyncStatus, error)
+
+	InsertSyncLog(ctx context.Context, apiKey string, entry SyncLogEntry) error
+	ListSyncLog(ctx context.Context, apiKey string, query SyncLogQuery) (*SyncLogPage, error)
 }
 
 type RenderCache struct {

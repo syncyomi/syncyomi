@@ -167,7 +167,7 @@ func TestSQLiteMigrationCreatesThePasskeysTable(t *testing.T) {
 	db := newTestDB(t)
 	mustExec(t, db, `DROP TABLE passkeys`)
 	dropDeviceNamingColumns(t, db)
-	if _, err := db.handler.Exec(`PRAGMA user_version = ` + strconv.Itoa(len(sqliteMigrations)-2)); err != nil {
+	if _, err := db.handler.Exec(`PRAGMA user_version = ` + strconv.Itoa(len(sqliteMigrations)-3)); err != nil {
 		t.Fatal(err)
 	}
 

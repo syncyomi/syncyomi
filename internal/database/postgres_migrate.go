@@ -149,6 +149,27 @@ CREATE TABLE sync_item
 );
 CREATE INDEX idx_sync_item_seq ON sync_item (user_api_key, seq);
 CREATE INDEX idx_sync_item_parent ON sync_item (user_api_key, kind, parent_key);
+
+CREATE TABLE sync_log
+(
+    id             BIGSERIAL PRIMARY KEY,
+    user_api_key   TEXT NOT NULL,
+    device_id      TEXT NOT NULL DEFAULT '',
+    device_name    TEXT NOT NULL DEFAULT '',
+    protocol       TEXT NOT NULL DEFAULT '',
+    kind           TEXT NOT NULL,
+    status         TEXT NOT NULL,
+    message        TEXT NOT NULL DEFAULT '',
+    started_at     TIMESTAMP NOT NULL,
+    finished_at    TIMESTAMP NOT NULL,
+    duration_ms    BIGINT NOT NULL DEFAULT 0,
+    uploaded_items BIGINT NOT NULL DEFAULT 0,
+    sent_items     BIGINT NOT NULL DEFAULT 0,
+    bytes_received BIGINT NOT NULL DEFAULT 0,
+    changes        TEXT NOT NULL DEFAULT '{}',
+    FOREIGN KEY (user_api_key) REFERENCES api_key (key) ON DELETE CASCADE
+);
+CREATE INDEX idx_sync_log_key ON sync_log (user_api_key, id DESC);
 `
 
 var postgresMigrations = []string{
@@ -343,5 +364,27 @@ CREATE TABLE passkeys
 ALTER TABLE sync_device ADD COLUMN display_name TEXT NOT NULL DEFAULT '';
 ALTER TABLE sync_device ADD COLUMN app_name TEXT NOT NULL DEFAULT '';
 ALTER TABLE sync_device ADD COLUMN app_version TEXT NOT NULL DEFAULT '';
+`,
+	`
+CREATE TABLE sync_log
+(
+    id             BIGSERIAL PRIMARY KEY,
+    user_api_key   TEXT NOT NULL,
+    device_id      TEXT NOT NULL DEFAULT '',
+    device_name    TEXT NOT NULL DEFAULT '',
+    protocol       TEXT NOT NULL DEFAULT '',
+    kind           TEXT NOT NULL,
+    status         TEXT NOT NULL,
+    message        TEXT NOT NULL DEFAULT '',
+    started_at     TIMESTAMP NOT NULL,
+    finished_at    TIMESTAMP NOT NULL,
+    duration_ms    BIGINT NOT NULL DEFAULT 0,
+    uploaded_items BIGINT NOT NULL DEFAULT 0,
+    sent_items     BIGINT NOT NULL DEFAULT 0,
+    bytes_received BIGINT NOT NULL DEFAULT 0,
+    changes        TEXT NOT NULL DEFAULT '{}',
+    FOREIGN KEY (user_api_key) REFERENCES api_key (key) ON DELETE CASCADE
+);
+CREATE INDEX idx_sync_log_key ON sync_log (user_api_key, id DESC);
 `,
 }
