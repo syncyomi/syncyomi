@@ -1,14 +1,14 @@
 name: dependabot-automerge
 
-on: pull_request_target
+on: pull_request
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+  pull-requests: read
 
 jobs:
   automerge:
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-26.04
     steps:
       - uses: dependabot/fetch-metadata@v3
@@ -18,8 +18,14 @@ jobs:
 
       # the merge must come from a user token: pushes made with GITHUB_TOKEN do not
       # trigger the release-please and build workflows on develop
-      - if: steps.metadata.outputs.update-type == 'version-update:semver-minor' || steps.metadata.outputs.update-type == 'version-update:semver-patch'
-        run: gh pr merge --auto --squash "$PR_URL"
+      - name: Enable auto-merge
+        if: steps.metadata.outputs.update-type == 'version-update:semver-minor' || steps.metadata.outputs.update-type == 'version-update:semver-patch'
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          if [[ -z $GH_TOKEN ]]; then
+            echo "::warning::RELEASE_PLEASE_TOKEN is not set as a Dependabot secret, so this update was not set to auto-merge."
+            exit 0
+          fi
+          gh pr merge --auto --squash "$PR_URL"
