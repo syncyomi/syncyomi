@@ -62,6 +62,7 @@ const serverConfig = (networkAddresses: string[]): Config => ({
   commit: "",
   date: "",
   network_addresses: networkAddresses,
+  database_type: "sqlite",
 });
 
 const mountDialog = async (queryClient = new QueryClient()) => {

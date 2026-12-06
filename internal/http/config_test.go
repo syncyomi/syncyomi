@@ -116,3 +116,19 @@ func TestServer_NetworkAddressesStayBehindTheSession(t *testing.T) {
 		})
 	}
 }
+
+func TestServer_ConfigNamesTheDatabase(t *testing.T) {
+	for configured, want := range map[string]string{"postgres": "postgres", "sqlite": "sqlite", "": "sqlite"} {
+		s := newRoutingTestServer()
+		s.config.Config.DatabaseType = configured
+
+		var body map[string]any
+		if err := json.Unmarshal(getConfigAsSession(t, s).Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := body["database_type"]; got != want {
+			t.Errorf("databaseType %q: got database_type %v, want %q", configured, got, want)
+		}
+	}
+}

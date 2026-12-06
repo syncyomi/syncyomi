@@ -26,6 +26,7 @@ const config = (extra: Partial<Config> = {}): Config => ({
   commit: "",
   date: "",
   network_addresses: [],
+  database_type: "sqlite",
   ...extra,
 });
 

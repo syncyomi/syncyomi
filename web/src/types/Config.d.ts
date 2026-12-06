@@ -13,6 +13,7 @@ interface Config {
   commit: string;
   date: string;
   network_addresses: string[];
+  database_type: "sqlite" | "postgres";
 }
 
 interface ConfigUpdate {

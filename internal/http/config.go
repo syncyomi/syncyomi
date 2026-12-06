@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
 	"net/http"
+	"strings"
 )
 
 type configJson struct {
@@ -22,6 +23,7 @@ type configJson struct {
 	Commit           string   `json:"commit"`
 	Date             string   `json:"date"`
 	NetworkAddresses []string `json:"network_addresses"`
+	DatabaseType     string   `json:"database_type"`
 }
 
 type configHandler struct {
@@ -44,6 +46,15 @@ func (h configHandler) Routes(r chi.Router) {
 	r.Patch("/", h.updateConfig)
 }
 
+func databaseKind(configured string) string {
+	switch strings.ToLower(strings.TrimSpace(configured)) {
+	case "postgres", "postgresql":
+		return "postgres"
+	default:
+		return "sqlite"
+	}
+}
+
 func (h configHandler) getConfig(w http.ResponseWriter, r *http.Request) {
 	conf := configJson{
 		Host:             h.cfg.Config.Host,
@@ -58,6 +69,7 @@ func (h configHandler) getConfig(w http.ResponseWriter, r *http.Request) {
 		Commit:           h.server.commit,
 		Date:             h.server.date,
 		NetworkAddresses: h.networkAddresses(),
+		DatabaseType:     databaseKind(h.cfg.Config.DatabaseType),
 	}
 
 	render.JSON(w, r, conf)

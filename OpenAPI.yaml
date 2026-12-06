@@ -1495,6 +1495,10 @@ components:
           description: >-
             Private IPv4 addresses of this computer that a phone on the same network could use, most likely
             first. Empty inside a container or when none are found.
+        database_type:
+          type: string
+          enum: [sqlite, postgres]
+          description: The database the server stores its data in.
     ConfigUpdate:
       type: object
       properties:

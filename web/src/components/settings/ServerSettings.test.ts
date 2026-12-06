@@ -31,6 +31,7 @@ const config = (extra: Partial<Config> = {}): Config => ({
   commit: "987f981c0ffee",
   date: "2026-12-03T10:00:00Z",
   network_addresses: [],
+  database_type: "sqlite",
   ...extra,
 });
 
@@ -73,8 +74,16 @@ describe("ServerSettings", () => {
     expect(row("Built")).toContain("987f981");
     expect(row("Address")).toContain("0.0.0.0:8282");
     expect(row("Address")).toContain("/");
-    expect(row("Database")).toBe("");
+    expect(row("Database")).toContain("SQLite");
     expect(bodyText()).toContain("Change the address in config.toml, then restart the server.");
+  });
+
+  it("names PostgreSQL when the server uses it", async () => {
+    api.getConfig.mockResolvedValue(config({ database_type: "postgres" }));
+
+    await mountServer();
+
+    expect(row("Database")).toContain("PostgreSQL");
   });
 
   it("makes no claim next to the version when no newer release is known", async () => {
