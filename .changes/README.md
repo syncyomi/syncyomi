@@ -38,7 +38,7 @@ Entries of type `internal` stay in the history but are left out of the Markdown 
 
 ## Author and PR number
 
-Leave them out. When the release PR is prepared, the `change-notes` workflow looks up the commit that added each file, takes the PR number from the squash commit title, and credits the GitHub account that opened the PR. Co-author lines and bot or agent accounts are never credited. Then it moves the entries into `internal/changelog/releases.json` and deletes the files. Do not edit `releases.json` by hand, and do not rename a change file after it is merged: the credit follows the commit that added it.
+Leave them out. When the release PR is prepared, the `change-notes` workflow looks up the commit that added each file, takes the PR number from the squash commit title, and credits the GitHub account of the commit that added it, normally whoever opened the PR. Co-author lines and accounts GitHub marks as bots are never credited. Then it moves the entries into `internal/changelog/releases.json` and deletes the files. Do not edit `releases.json` by hand, and do not rename a change file after it is merged: the credit follows the commit that added it.
 
 When a bot or agent account opened the PR, or it was opened on someone's behalf, name the person responsible with an `author` line (a leading `@` is fine):
 
@@ -49,4 +49,4 @@ author: your-github-username
 ---
 ```
 
-It must be a plain GitHub username, and it wins over the account that opened the PR.
+It must be a plain GitHub username of a person, not a bot, and it wins over the account of the commit. `go run ./tools/changes check` lists every file that carries an author line, and `release` refuses a line that names a bot.
