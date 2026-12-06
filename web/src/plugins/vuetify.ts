@@ -38,7 +38,7 @@ export default createVuetify({
           "on-background": "#FAFAFA",
           surface: "#171717",
           "on-surface": "#FAFAFA",
-          primary: "#60A5FA",
+          primary: "#2563EB",
         },
       },
     },

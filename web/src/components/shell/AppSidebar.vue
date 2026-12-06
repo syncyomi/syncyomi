@@ -12,7 +12,8 @@
         <li v-for="link in NAV_LINKS" :key="link.name">
           <RouterLink
             :to="{ name: link.name }"
-            class="flex min-h-11 items-center rounded-md px-3 font-medium text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground"
+            class="flex min-h-11 items-center rounded-md px-3 font-medium text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-semibold aria-[current=page]:text-sidebar-accent-foreground"
+            @click="emit('navigate')"
           >
             {{ link.label }}
           </RouterLink>
@@ -58,6 +59,8 @@ const NAV_LINKS = [
 ] as const;
 
 const RELEASE_VERSION = /^\d/;
+
+const emit = defineEmits<{ navigate: [] }>();
 
 const router = useRouter();
 const authStore = useAuthStore();

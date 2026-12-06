@@ -71,6 +71,12 @@
   --sidebar-ring: #60a5fa;
 }
 
+/* Tailwind and Vuetify both colour .text-primary with the fill colour, and #2563EB text is too dark to read on dark surfaces. */
+.dark .text-primary {
+  --primary: #60a5fa;
+  --v-theme-primary: 96, 165, 250;
+}
+
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
