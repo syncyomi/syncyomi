@@ -30,6 +30,7 @@ type Service interface {
 	GetHistoryData(ctx context.Context, apiKey string, id int) ([]byte, error)
 	ListDevices(ctx context.Context, apiKey string) ([]domain.SyncDevice, error)
 	DeleteDevice(ctx context.Context, apiKey string, id int) error
+	RenameDevice(ctx context.Context, apiKey string, id int, name string) (*domain.SyncDevice, error)
 	GetStatus(ctx context.Context, apiKey string) (*domain.SyncStatus, error)
 	DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error)
 	SuggestedParts(ctx context.Context, apiKey string) (int, error)
@@ -236,6 +237,10 @@ func (s *service) ListDevices(ctx context.Context, apiKey string) ([]domain.Sync
 
 func (s *service) DeleteDevice(ctx context.Context, apiKey string, id int) error {
 	return s.repo.DeleteDevice(ctx, apiKey, id)
+}
+
+func (s *service) RenameDevice(ctx context.Context, apiKey string, id int, name string) (*domain.SyncDevice, error) {
+	return s.repo.RenameDevice(ctx, apiKey, id, name)
 }
 
 func (s *service) GetHistoryData(ctx context.Context, apiKey string, id int) ([]byte, error) {

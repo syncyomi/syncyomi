@@ -17,6 +17,8 @@ import (
 
 const (
 	headerDeviceID          = "X-Device-ID"
+	headerAppName           = "X-App-Name"
+	headerAppVersion        = "X-App-Version"
 	headerCursor            = "X-Sync-Cursor"
 	headerFull              = "X-Sync-Full"
 	headerFullRequested     = "X-Sync-Full-Requested"

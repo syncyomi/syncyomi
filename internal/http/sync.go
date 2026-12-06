@@ -62,6 +62,7 @@ func (h syncHandler) AdminRoutes(r chi.Router) {
 	r.Get("/{apikey}/status", h.getStatus)
 	r.Get("/{apikey}/devices", h.listDevices)
 	r.Delete("/{apikey}/devices/{id}", h.deleteDevice)
+	r.Patch("/{apikey}/devices/{id}", h.renameDevice)
 	r.Get("/{apikey}/history", h.listHistory)
 	r.Get("/{apikey}/history/{id}/download", h.downloadHistory)
 	r.Post("/{apikey}/history/{id}/restore", h.restoreHistory)
@@ -69,8 +70,10 @@ func (h syncHandler) AdminRoutes(r chi.Router) {
 
 func deviceFromRequest(r *http.Request) domain.DeviceInfo {
 	return domain.DeviceInfo{
-		ID:   r.Header.Get("X-Device-ID"),
-		Name: r.Header.Get("X-Device-Name"),
+		ID:         r.Header.Get(headerDeviceID),
+		Name:       r.Header.Get("X-Device-Name"),
+		AppName:    domain.CleanDeviceLabel(r.Header.Get(headerAppName)),
+		AppVersion: domain.CleanDeviceLabel(r.Header.Get(headerAppVersion)),
 	}
 }
 
@@ -278,6 +281,45 @@ func (h syncHandler) deleteDevice(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.encoder.NoContent(w)
+}
+
+type renameDeviceRequest struct {
+	Name *string `json:"name"`
+}
+
+func (h syncHandler) renameDevice(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "invalid device id"}, http.StatusBadRequest)
+		return
+	}
+
+	var body renameDeviceRequest
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	if body.Name == nil {
+		h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "name is required"}, http.StatusBadRequest)
+		return
+	}
+	name, err := domain.NormalizeDisplayName(*body.Name)
+	if err != nil {
+		h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "name must be at most 64 characters without control characters"}, http.StatusBadRequest)
+		return
+	}
+
+	device, err := h.syncService.RenameDevice(r.Context(), chi.URLParam(r, "apikey"), id, name)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			h.encoder.StatusNotFound(r.Context(), w)
+			return
+		}
+		h.log.Error().Err(err).Msg("failed to rename device")
+		h.encoder.StatusInternalError(w)
+		return
+	}
+
+	render.JSON(w, r, device)
 }
 
 func (h syncHandler) downloadHistory(w http.ResponseWriter, r *http.Request) {
