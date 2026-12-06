@@ -60,7 +60,9 @@ export const syncSentence = (entry: SyncLogEntry): string => {
     case "success":
       break;
   }
-  if (entry.kind === "full") return "uploaded its whole library";
+  if (entry.kind === "full") {
+    return entry.status === "unreported" ? "uploaded part of its library" : "uploaded its whole library";
+  }
   const sent = changeTotal(entry);
   if (sent > 0) return `sent ${countOf(sent, "change", "changes")}`;
   if (entry.sent_items > 0) return `received ${countOf(entry.sent_items, "change", "changes")}`;
