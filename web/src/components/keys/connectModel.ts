@@ -1,31 +1,46 @@
 import { explainFailure, type FailureExplanation } from "./syncFailure";
 import { deviceName } from "./syncKeyModel";
 
-export interface ConnectBaseline {
-  readonly deviceIds: ReadonlySet<number>;
-  readonly hadStatus: boolean;
+interface ConnectBaseline {
+  readonly deviceIds: ReadonlySet<number> | null;
+  readonly hadStatus: boolean | null;
 }
+
+type ConnectAddress =
+  | { readonly kind: "reachable"; readonly address: string }
+  | { readonly kind: "this-computer"; readonly example: string };
+
+const EXAMPLE_HOST = "192.168.1.20";
+const LOOPBACK_HOSTS = [/^localhost$/, /\.localhost$/, /^127\.\d+\.\d+\.\d+$/, /^0\.0\.0\.0$/, /^::1?$/, /^::ffff:7f[0-9a-f]{2}:/, /^::ffff:127\./];
 
 export type Connection =
   | { readonly kind: "waiting" }
   | { readonly kind: "connected"; readonly device: string | null; readonly mangaCount: number | null }
   | { readonly kind: "failed"; readonly device: string | null; readonly explanation: FailureExplanation };
 
-export const connectBaseline = (
-  devices: readonly SyncDevice[],
-  status: SyncStatus | null | undefined,
-): ConnectBaseline => ({
-  deviceIds: new Set(devices.map((device) => device.id)),
-  hadStatus: Boolean(status),
-});
-
 const mangaCountOf = (status: SyncStatus | null | undefined): number | null =>
   status?.manga_count ? status.manga_count : null;
 
-const newestNewDevice = (baseline: ConnectBaseline, devices: readonly SyncDevice[]): SyncDevice | undefined =>
-  devices
-    .filter((device) => !baseline.deviceIds.has(device.id))
+const isThisComputer = (hostname: string): boolean => {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return LOOPBACK_HOSTS.some((pattern) => pattern.test(host));
+};
+
+export const connectAddress = (origin: string, basePath: string): ConnectAddress => {
+  const url = new URL(basePath, origin);
+  const path = url.pathname.replace(/\/$/, "");
+  if (!isThisComputer(url.hostname)) return { kind: "reachable", address: `${url.origin}${path}` };
+  const port = url.port ? `:${url.port}` : "";
+  return { kind: "this-computer", example: `${url.protocol}//${EXAMPLE_HOST}${port}${path}` };
+};
+
+const newestNewDevice = (baseline: ConnectBaseline, devices: readonly SyncDevice[]): SyncDevice | undefined => {
+  const known = baseline.deviceIds;
+  if (!known) return undefined;
+  return devices
+    .filter((device) => !known.has(device.id))
     .toSorted((a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen))[0];
+};
 
 export const detectConnection = (
   baseline: ConnectBaseline,
@@ -39,7 +54,7 @@ export const detectConnection = (
       ? { kind: "failed", device: name, explanation: explainFailure(device.last_message, name) }
       : { kind: "connected", device: name, mangaCount: mangaCountOf(status) };
   }
-  if (baseline.hadStatus || !status) return { kind: "waiting" };
+  if (baseline.hadStatus !== false || !status) return { kind: "waiting" };
   const name = status.last_device || null;
   if (status.last_status === "error") {
     return { kind: "failed", device: name, explanation: explainFailure(status.last_message, status.last_device) };

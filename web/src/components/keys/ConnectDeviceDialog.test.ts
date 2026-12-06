@@ -45,7 +45,7 @@ const status = (extra: Partial<SyncStatus> = {}): SyncStatus => ({
   ...extra,
 });
 
-const mountDialog = async () => {
+const mountDialog = async (queryClient = new QueryClient()) => {
   const router = await createTestRouter("/keys");
   const props = reactive({
     apiKey: { name: "phone", key: KEY, scopes: [], created_at: new Date() },
@@ -54,7 +54,7 @@ const mountDialog = async () => {
       props.open = next;
     }),
   });
-  const mounted = mountWithProviders(ConnectDeviceDialog, props, new QueryClient(), createPinia(), [router]);
+  const mounted = mountWithProviders(ConnectDeviceDialog, props, queryClient, createPinia(), [router]);
   await flushPromises();
   return { ...mounted, props };
 };
@@ -62,7 +62,15 @@ const mountDialog = async () => {
 const liveText = (): string =>
   [...dialog().querySelectorAll("[role='status']")].map((region) => region.textContent?.trim() ?? "").join("|");
 
-const box = (): string => dialog().querySelector("[data-connection]")?.getAttribute("data-connection") ?? "";
+const WAITING = "Waiting for the device…";
+const TIMED_OUT = "Still waiting. Check the address and key in the app, then tap Sync now.";
+const TOO_LARGE = "The upload is larger than the server's limit. Raise syncMaxBodySizeMB on the server.";
+
+const text = (): string => (dialog().textContent ?? "").replace(/\s+/g, " ");
+
+const visitAt = (url: string) => {
+  Reflect.get(window, "happyDOM").setURL(url);
+};
 
 const poll = async (ms = 3_000) => {
   await vi.advanceTimersByTimeAsync(ms);
@@ -71,6 +79,7 @@ const poll = async (ms = 3_000) => {
 
 describe("ConnectDeviceDialog", () => {
   beforeEach(() => {
+    visitAt("http://192.168.1.20:8282/keys");
     vi.useFakeTimers();
     document.body.replaceChildren();
     sync.status.mockReset();
@@ -80,6 +89,7 @@ describe("ConnectDeviceDialog", () => {
   });
 
   afterEach(() => {
+    visitAt("http://localhost:3000/");
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -102,14 +112,14 @@ describe("ConnectDeviceDialog", () => {
 
   it("waits until a device that was not there before syncs, then says so once", async () => {
     await mountDialog();
-    expect(box()).toBe("waiting");
+    expect(text()).toContain(WAITING);
     expect(liveText()).not.toContain("connected");
 
     sync.devices.mockResolvedValue([device({ id: 9, device_id: "pixel", device_name: "Pixel 9", last_seen: "2026-12-06T12:00:00Z" }), device()]);
     sync.status.mockResolvedValue(status({ last_device: "Pixel 9", manga_count: 8827 }));
     await poll();
 
-    expect(box()).toBe("connected");
+    expect(text()).not.toContain(WAITING);
     expect(dialog().textContent).toContain("Pixel 9 is connected");
     expect(dialog().textContent).toContain('The library on "phone" has 8,827 manga.');
     expect(liveText()).toContain("Pixel 9 is connected");
@@ -123,8 +133,7 @@ describe("ConnectDeviceDialog", () => {
     sync.status.mockResolvedValue(status({ last_device: "Kindle" }));
     await poll();
 
-    expect(box()).toBe("connected");
-    expect(dialog().textContent).toContain("Kindle is connected");
+    expect(liveText()).toContain("Kindle is connected");
     expect(dialog().textContent).toContain('It reached the server with the key "phone".');
   });
 
@@ -132,14 +141,13 @@ describe("ConnectDeviceDialog", () => {
     await mountDialog();
 
     sync.devices.mockResolvedValue([
-      device({ id: 4, device_name: "Kindle", last_status: "error", last_message: "request body too large" }),
+      device({ id: 4, device_name: "Kindle", last_status: "error", last_message: TOO_LARGE }),
       device(),
     ]);
     await poll();
 
-    expect(box()).toBe("failed");
     expect(liveText()).toContain("Kindle reached the server, but its sync failed");
-    expect(dialog().textContent).toContain("Kindle's library is too big for this server's upload limit");
+    expect(dialog().textContent).toContain("Kindle's library is too big for the upload size limit");
   });
 
   it("asks every three seconds while open and stops when closed", async () => {
@@ -164,13 +172,15 @@ describe("ConnectDeviceDialog", () => {
     await poll(30_000);
 
     expect(sync.devices.mock.calls.length).toBe(calls);
-    expect(box()).toBe("timed-out");
+    expect(text()).toContain(TIMED_OUT);
     expect(liveText()).toContain("Still waiting. Check the address and key in the app, then tap Sync now.");
 
     findButton("Keep waiting", dialog()).click();
     await poll();
 
-    expect(box()).toBe("waiting");
+    expect(text()).toContain(WAITING);
+    expect(text()).not.toContain(TIMED_OUT);
+    expect(document.activeElement?.textContent).toContain(WAITING);
     expect(sync.devices.mock.calls.length).toBe(calls + 1);
   });
 
@@ -186,6 +196,61 @@ describe("ConnectDeviceDialog", () => {
     const help = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
     expect(help?.textContent).toContain("https://");
     expect(help?.querySelector("a")?.getAttribute("href")).toBe("/logs");
+  });
+
+  it("labels the server address and the key for screen readers and offers both to copy", async () => {
+    await mountDialog();
+
+    const terms = [...dialog().querySelectorAll("dt")];
+    expect(terms.map((term) => term.textContent?.trim())).toEqual(["Server address", "API key"]);
+    expect(terms[0]?.nextElementSibling?.textContent).toContain("http://192.168.1.20:8282");
+    expect(findButton(/^Copy\sserver address/, dialog())).toBeTruthy();
+    expect(findButton(/^Copy\sAPI key/, dialog())).toBeTruthy();
+  });
+
+  it("does not offer this computer's own address to a phone", async () => {
+    visitAt("http://localhost:8282/keys");
+
+    await mountDialog();
+
+    expect(text()).toContain(
+      "You opened SyncYomi on this computer's own address, which a phone cannot reach. In the app, use this computer's network address or your domain, for example http://192.168.1.20:8282.",
+    );
+    expect(() => findButton(/^Copy\sserver address/, dialog())).toThrow();
+  });
+
+  it("keeps lists announced as lists once their markers are gone", async () => {
+    await mountDialog();
+
+    expect(dialog().querySelector("ol")?.getAttribute("role")).toBe("list");
+  });
+
+  it("does not take a device that connects while the first check fails as one that was already there", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["syncDevices", KEY], [device()]);
+    queryClient.setQueryData(["syncStatus", KEY], status());
+    sync.devices.mockRejectedValueOnce(new Error("offline"));
+    await mountDialog(queryClient);
+    expect(text()).toContain(WAITING);
+
+    sync.devices.mockResolvedValue([device({ id: 9, device_id: "pixel", device_name: "Pixel 9" }), device()]);
+    await poll();
+
+    expect(liveText()).toContain("Pixel 9 is connected");
+  });
+
+  it("takes the first device list it loads as the starting point when nothing was loaded before", async () => {
+    sync.devices.mockRejectedValueOnce(new Error("offline"));
+    await mountDialog();
+
+    sync.devices.mockResolvedValue([device()]);
+    await poll();
+    expect(text()).toContain(WAITING);
+
+    sync.devices.mockResolvedValue([device({ id: 12, device_id: "kindle", device_name: "Kindle" }), device()]);
+    await poll();
+
+    expect(liveText()).toContain("Kindle is connected");
   });
 
   it("closes with Done", async () => {

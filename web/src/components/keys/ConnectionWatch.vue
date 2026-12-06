@@ -2,29 +2,26 @@
   <div>
     <div
       v-if="connection.kind === 'connected'"
-      class="flex items-center gap-3 rounded-lg border border-green-300 bg-green-50 px-3.5 py-3 dark:border-green-900 dark:bg-[#0F2A1A]"
-      data-connection="connected"
+      :class="cn(CALLOUT_TONES.good.box, 'flex items-center gap-3 rounded-lg px-3.5 py-3')"
     >
-      <CheckIcon aria-hidden="true" class="size-4.5 shrink-0 text-green-700 dark:text-green-300" />
+      <CheckIcon aria-hidden="true" class="size-4.5 shrink-0" />
       <div class="flex min-w-0 flex-1 flex-col">
-        <span class="font-medium break-words text-green-900 dark:text-green-100">{{ connectedTitle }}</span>
-        <span class="text-[13px] text-green-800 dark:text-green-300">{{ connectedDetail }}</span>
+        <span :class="cn(CALLOUT_TONES.good.heading, 'font-medium break-words')">{{ connectedTitle }}</span>
+        <span class="text-[13px]">{{ connectedDetail }}</span>
       </div>
     </div>
 
     <div
       v-else-if="connection.kind === 'failed'"
-      class="flex flex-col gap-0.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-3 text-amber-900 dark:border-[#5B4A1A] dark:bg-[#1C1708] dark:text-amber-200"
-      data-connection="failed"
+      :class="cn(CALLOUT_TONES.attention.box, 'flex flex-col gap-0.5 rounded-lg px-3.5 py-3')"
     >
-      <span class="font-medium break-words text-amber-950 dark:text-amber-100">{{ failedTitle }}</span>
+      <span :class="cn(CALLOUT_TONES.attention.heading, 'font-medium break-words')">{{ failedTitle }}</span>
       <span class="text-[13px] break-words">{{ connection.explanation.title }}</span>
     </div>
 
     <div
       v-else-if="timedOut"
       class="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-input px-3.5 py-3"
-      data-connection="timed-out"
     >
       <span class="min-w-0 flex-[1_1_240px]">{{ TIMED_OUT_TEXT }}</span>
       <Button class="min-h-11 px-3.5" type="button" variant="outline" @click="keepWaiting">
@@ -34,8 +31,9 @@
 
     <div
       v-else
-      class="flex items-center gap-3 rounded-lg border border-dashed border-input px-3.5 py-3"
-      data-connection="waiting"
+      ref="waitingBox"
+      class="flex items-center gap-3 rounded-lg border border-dashed border-input px-3.5 py-3 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      tabindex="-1"
     >
       <span
         aria-hidden="true"
@@ -52,43 +50,60 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { CheckIcon } from "@lucide/vue";
-import { devicesQuery, statusQuery } from "@/api/syncQueries";
-import { Button } from "@/components/ui/button";
-import { connectBaseline, detectConnection, type ConnectBaseline, type Connection } from "./connectModel";
+import { cn } from "@/lib/utils";
+import { focusElement } from "@/lib/focus";
 import { countOf } from "@/utils/count";
+import { devicesQuery, statusQuery } from "@/api/syncQueries";
+import { CALLOUT_TONES } from "@/components/common/calloutTones";
+import { Button } from "@/components/ui/button";
+import { detectConnection, type Connection } from "./connectModel";
 
 const POLL_MS = 3_000;
 const GIVE_UP_MS = 10 * 60_000;
 const TIMED_OUT_TEXT = "Still waiting. Check the address and key in the app, then tap Sync now.";
-const WAITING: Connection = { kind: "waiting" };
 
 const props = defineProps<{ apiKey: APIKey }>();
 
+const waitingBox = useTemplateRef<HTMLElement>("waitingBox");
 const polling = ref(true);
 const timedOut = ref(false);
-const baseline = ref<ConnectBaseline | null>(null);
 let giveUpTimer: ReturnType<typeof setTimeout> | undefined;
 
 const pollInterval = computed(() => (polling.value ? POLL_MS : false));
 const devices = useQuery({ ...devicesQuery(props.apiKey.key), refetchInterval: pollInterval });
 const status = useQuery({ ...statusQuery(props.apiKey.key), refetchInterval: pollInterval });
 
+const idsOf = (list: readonly SyncDevice[] | undefined): ReadonlySet<number> | null =>
+  list ? new Set(list.map((device) => device.id)) : null;
+
+const knownDeviceIds = shallowRef<ReadonlySet<number> | null>(idsOf(devices.data.value));
+const hadStatus = ref<boolean | null>(status.data.value === undefined ? null : Boolean(status.data.value));
+
 watch(
-  () => [devices.isFetchedAfterMount.value && devices.isSuccess.value, status.isFetchedAfterMount.value && status.isSuccess.value],
-  ([devicesFresh, statusFresh]) => {
-    if (baseline.value || !devicesFresh || !statusFresh) return;
-    baseline.value = connectBaseline(devices.data.value ?? [], status.data.value);
+  () => devices.isFetchedAfterMount.value && devices.isSuccess.value,
+  (fresh) => {
+    if (fresh && !knownDeviceIds.value) knownDeviceIds.value = idsOf(devices.data.value);
+  },
+  { immediate: true },
+);
+
+watch(
+  () => status.isFetchedAfterMount.value && status.isSuccess.value,
+  (fresh) => {
+    if (fresh && hadStatus.value === null) hadStatus.value = Boolean(status.data.value);
   },
   { immediate: true },
 );
 
 const connection = computed<Connection>(() =>
-  baseline.value
-    ? detectConnection(baseline.value, devices.data.value ?? [], status.data.value)
-    : WAITING,
+  detectConnection(
+    { deviceIds: knownDeviceIds.value, hadStatus: hadStatus.value },
+    devices.data.value ?? [],
+    status.data.value,
+  ),
 );
 
 const deviceLabel = computed(() =>
@@ -126,10 +141,12 @@ const giveUpLater = () => {
   }, GIVE_UP_MS);
 };
 
-const keepWaiting = () => {
+const keepWaiting = async () => {
   timedOut.value = false;
   polling.value = true;
   giveUpLater();
+  await nextTick();
+  focusElement(waitingBox.value);
 };
 
 giveUpLater();

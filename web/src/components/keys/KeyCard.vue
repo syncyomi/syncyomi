@@ -40,7 +40,7 @@
         </code>
         <div class="flex w-full gap-2 sm:w-auto">
           <CopyButton class="flex-1 sm:flex-none" subject="API key" :value="apiKey.key" />
-          <Button class="min-h-11 flex-1 px-3.5 sm:flex-none" variant="outline" @click="qrOpen = true">
+          <Button class="min-h-11 flex-1 px-3.5 sm:flex-none" variant="outline" @click="connectOpen = true">
             QR code<span class="sr-only"> for {{ apiKey.name }}</span>
           </Button>
           <DropdownMenu :modal="false">
@@ -97,7 +97,7 @@
       <KeyDetails v-if="expanded" :key-value="apiKey.key" />
     </div>
 
-    <ConnectDeviceDialog v-model:open="qrOpen" :api-key="apiKey" />
+    <ConnectDeviceDialog v-model:open="connectOpen" :api-key="apiKey" />
 
     <ConfirmDialog
       v-model:open="deleteOpen"
@@ -149,7 +149,7 @@ const heading = useTemplateRef<HTMLElement>("heading");
 const menuTrigger = useTemplateRef<InstanceType<typeof Button>>("menuTrigger");
 const queryClient = useQueryClient();
 const revealed = ref(false);
-const qrOpen = ref(false);
+const connectOpen = ref(false);
 const deleteOpen = ref(false);
 
 const { status, health, isLoading } = useKeyStatus(props.apiKey.key);

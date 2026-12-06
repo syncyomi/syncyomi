@@ -230,7 +230,7 @@ describe("KeyCard", () => {
     const code = wrapper.findComponent(Qrcode);
     expect(code.props("value")).toBe(KEY);
     expect(code.props("margin")).toBeGreaterThanOrEqual(4);
-    expect(dialog().textContent).toContain(window.location.origin);
+    expect(dialog().textContent).toContain("for example http://192.168.1.20:3000");
     expect(dialog().textContent).not.toContain(KEY);
     expect(dialog().textContent).toContain("Hidden key ending in 3f9a");
 
