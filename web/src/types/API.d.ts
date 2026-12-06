@@ -47,3 +47,43 @@ interface SyncHistoryEntry {
   size: number;
   created_at: string;
 }
+
+interface SyncChanges {
+  manga_added: number;
+  manga_changed: number;
+  manga_removed: number;
+  chapters_added: number;
+  chapters_changed: number;
+  chapters_removed: number;
+  chapters_read: number;
+  categories_added: number;
+  categories_changed: number;
+  categories_removed: number;
+  categories_renamed: number;
+  history_changed: number;
+  other_changed: number;
+}
+
+interface SyncLogEntry {
+  id: number;
+  device_id: string;
+  device_name: string;
+  protocol: "" | "v1" | "v2";
+  kind: "full" | "delta";
+  status: "success" | "failed" | "error" | "cancelled" | "unreported";
+  message: string;
+  started_at: string;
+  finished_at: string;
+  duration_ms: number;
+  uploaded_items: number;
+  sent_items: number;
+  bytes_received: number;
+  changes: SyncChanges;
+}
+
+interface SyncLogPage {
+  entries: SyncLogEntry[];
+  next_before: number | null;
+}
+
+type SyncLogFilter = "all" | "changes" | "failed";
