@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import { defineComponent, h, type Component } from "vue";
+import { createPinia } from "pinia";
 import { Toaster } from "@/components/ui/sonner";
 
 export const mountWithToaster = (
@@ -13,7 +14,7 @@ export const mountWithToaster = (
   });
   const wrapper = mount(Root, {
     attachTo: document.body,
-    global: { plugins: [[VueQueryPlugin, { queryClient }]] },
+    global: { plugins: [[VueQueryPlugin, { queryClient }], createPinia()] },
   });
   return { wrapper, queryClient };
 };

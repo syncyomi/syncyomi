@@ -103,7 +103,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import ConfirmDialog from "./ConfirmDialog.vue";
-import RelativeTime from "./RelativeTime.vue";
+import RelativeTime from "@/components/common/RelativeTime.vue";
 import {
   backupAnnouncement,
   backupEmptyText,

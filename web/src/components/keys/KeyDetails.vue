@@ -61,7 +61,7 @@ import { devicesQuery } from "@/api/syncQueries";
 import { Skeleton } from "@/components/ui/skeleton";
 import KeyBackups from "./KeyBackups.vue";
 import KeyDevices from "./KeyDevices.vue";
-import RelativeTime from "./RelativeTime.vue";
+import RelativeTime from "@/components/common/RelativeTime.vue";
 import { useKeyStatus } from "./useKeyStatus";
 import {
   backupSchedule,

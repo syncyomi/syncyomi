@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { QueryClient } from "@tanstack/vue-query";
-import { bodyText, dialog, findButton, isDialogOpen, mountWithToaster } from "./testHarness";
+import { bodyText, dialog, findButton, isDialogOpen, mountWithToaster } from "@/components/common/testHarness";
 
 const { apikeys } = vi.hoisted(() => ({ apikeys: { create: vi.fn() } }));
 

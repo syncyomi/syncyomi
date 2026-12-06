@@ -131,11 +131,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import ConfirmDialog from "./ConfirmDialog.vue";
-import CopyButton from "./CopyButton.vue";
+import CopyButton from "@/components/common/CopyButton.vue";
 import KeyDetails from "./KeyDetails.vue";
 import KeyHealthBadge from "./KeyHealthBadge.vue";
 import KeyQrDialog from "./KeyQrDialog.vue";
-import RelativeTime from "./RelativeTime.vue";
+import RelativeTime from "@/components/common/RelativeTime.vue";
 import { useKeyStatus } from "./useKeyStatus";
 import { failureMessage, keyEnding, maskKey, statusSummary } from "./syncKeyModel";
 

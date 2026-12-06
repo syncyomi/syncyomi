@@ -52,7 +52,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import CopyButton from "./CopyButton.vue";
+import CopyButton from "@/components/common/CopyButton.vue";
 
 const props = defineProps<{ apiKey: APIKey }>();
 const open = defineModel<boolean>("open", { required: true });

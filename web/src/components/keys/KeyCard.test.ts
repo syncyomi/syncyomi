@@ -3,7 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { reactive } from "vue";
 import Qrcode from "qrcode.vue";
 import { ApiError } from "@/api/ApiError";
-import { bodyText, dialog, findButton, isDialogOpen, mountWithToaster } from "./testHarness";
+import { bodyText, dialog, findButton, isDialogOpen, mountWithToaster } from "@/components/common/testHarness";
 
 const { apikeys, sync } = vi.hoisted(() => {
   window.APP = { baseUrl: "/" };
