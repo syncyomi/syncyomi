@@ -1,12 +1,16 @@
 package http
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/SyncYomi/SyncYomi/internal/changelog"
+	"github.com/rs/zerolog"
 )
 
 func TestChangelog_ServesTheEmbeddedHistoryToASession(t *testing.T) {
@@ -56,8 +60,9 @@ func TestChangelog_RejectsRequestsWithoutASession(t *testing.T) {
 }
 
 func TestChangelog_ReportsAnUnreadableHistoryAsAServerError(t *testing.T) {
-	h := newChangelogHandler(encoder{}, "1.9.0", func() ([]changelog.Release, error) {
-		return nil, http.ErrAbortHandler
+	var logged bytes.Buffer
+	h := newChangelogHandler(encoder{}, zerolog.New(&logged), "1.9.0", func() ([]changelog.Release, error) {
+		return nil, errors.New("corrupt history")
 	})
 	rec := httptest.NewRecorder()
 
@@ -65,5 +70,11 @@ func TestChangelog_ReportsAnUnreadableHistoryAsAServerError(t *testing.T) {
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("status: got %d, want %d", rec.Code, http.StatusInternalServerError)
+	}
+	if !strings.Contains(logged.String(), "corrupt history") {
+		t.Errorf("the failure was not logged: %q", logged.String())
+	}
+	if strings.Contains(rec.Body.String(), "corrupt history") {
+		t.Errorf("the failure leaked to the client: %q", rec.Body.String())
 	}
 }

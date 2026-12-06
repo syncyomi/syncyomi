@@ -1541,7 +1541,7 @@ components:
             - internal
         text:
           type: string
-          description: One sentence, at most 300 characters, written for the person running the server
+          description: One paragraph of plain text, at most 300 characters, written for the person running the server
         author:
           type: string
           description: GitHub login of the author, empty when unknown
