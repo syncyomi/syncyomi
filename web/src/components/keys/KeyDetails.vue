@@ -57,6 +57,7 @@
 import { computed } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { cn } from "@/lib/utils";
+import { countOf } from "@/utils/count";
 import { devicesQuery } from "@/api/syncQueries";
 import { Skeleton } from "@/components/ui/skeleton";
 import KeyBackups from "./KeyBackups.vue";
@@ -66,7 +67,6 @@ import { useKeyStatus } from "./useKeyStatus";
 import {
   backupSchedule,
   backupTile,
-  countOf,
   deviceSummary,
   libraryCounts,
   olderMethodNotice,

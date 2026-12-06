@@ -94,6 +94,19 @@ test.describe.serial("auth", () => {
     await expect(page).toHaveURL(/login/);
   });
 
+  test("what's new opens from the version and survives a reload", async ({ page }) => {
+    await login(page);
+
+    await page.getByRole("link", { name: /what's new/ }).click();
+    await expect(page).toHaveURL(/\/whats-new$/);
+    await expect(page.getByRole("heading", { level: 1, name: "What's new" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "v1.8.1" })).toBeVisible();
+
+    await page.reload();
+    await expect(page).toHaveURL(/\/whats-new$/);
+    await expect(page.getByRole("heading", { level: 2, name: "v1.8.1" })).toBeVisible();
+  });
+
   test("a wrong current password is rejected and keeps the session", async ({
     page,
   }) => {

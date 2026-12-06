@@ -97,6 +97,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { cn } from "@/lib/utils";
 import { focusElement } from "@/lib/focus";
+import { countOf } from "@/utils/count";
 import { APIClient } from "@/api/APIClient";
 import { historyQuery, syncKeys } from "@/api/syncQueries";
 import { Badge } from "@/components/ui/badge";
@@ -111,7 +112,6 @@ import {
   backupOrigin,
   backupPendingNote,
   backupSchedule,
-  countOf,
   formatBackupTime,
   formatBytes,
 } from "./syncKeyModel";

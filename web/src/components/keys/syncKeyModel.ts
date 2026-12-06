@@ -1,4 +1,6 @@
 import { format, formatDistanceStrict } from "date-fns";
+import { countOf } from "@/utils/count";
+import type { PillTone } from "@/components/common/pillTones";
 
 export type KeyHealth =
   | "not-used"
@@ -9,7 +11,6 @@ export type KeyHealth =
   | "in-sync"
   | "unavailable";
 
-export type PillTone = "good" | "active" | "attention" | "neutral";
 export type StateTone = "good" | "attention";
 
 export interface DeviceState {
@@ -37,8 +38,6 @@ export const STALE_SYNC_MS = 30 * 60_000;
 const MINUTE_MS = 60_000;
 const FAST_POLL_MS = 5_000;
 const RETRY_POLL_MS = 30_000;
-const PLURAL_RULES = new Intl.PluralRules("en-US");
-const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 const NAME_LIST = new Intl.ListFormat("en-US", { style: "long", type: "conjunction" });
 const BYTE_UNITS = ["B", "KB", "MB", "GB"] as const;
 const MASK = "•••• •••• ••••";
@@ -52,9 +51,6 @@ export const HEALTH_PILLS = {
   "not-used": { label: "Not used yet", tone: "neutral" },
   unavailable: { label: "Status unavailable", tone: "neutral" },
 } as const satisfies Record<KeyHealth, { label: string; tone: PillTone }>;
-
-export const countOf = (count: number, one: string, other: string): string =>
-  `${NUMBER_FORMAT.format(count)} ${PLURAL_RULES.select(count) === "one" ? one : other}`;
 
 export const formatBytes = (bytes: number): string => {
   if (!bytes) return "0 B";

@@ -12,8 +12,8 @@ export interface GithubRelease {
   target_commitish: string;
   name:             string;
   body:             string;
-  created_at:       Date;
-  published_at:     Date;
+  created_at:       string;
+  published_at:     string;
   author:           GithubAuthor;
   assets:           GitHubReleaseAsset[];
 }
@@ -29,8 +29,8 @@ export interface GitHubReleaseAsset {
   state:                string;
   size:                 number;
   download_count:       number;
-  created_at:           Date;
-  updated_at:           Date;
+  created_at:           string;
+  updated_at:           string;
   browser_download_url: string;
 }
 

@@ -1,6 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
-import { defineComponent, h, type Component } from "vue";
+import { defineComponent, h, type Component, type Plugin } from "vue";
 import { createPinia, type Pinia } from "pinia";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -9,13 +9,14 @@ export const mountWithProviders = (
   props: Record<string, unknown> = {},
   queryClient = new QueryClient(),
   pinia: Pinia = createPinia(),
+  plugins: Plugin[] = [],
 ) => {
   const Root = defineComponent({
     render: () => [h(component, props), h(Toaster)],
   });
   const wrapper = mount(Root, {
     attachTo: document.body,
-    global: { plugins: [[VueQueryPlugin, { queryClient }], pinia] },
+    global: { plugins: [[VueQueryPlugin, { queryClient }], pinia, ...plugins] },
   });
   return { wrapper, queryClient };
 };

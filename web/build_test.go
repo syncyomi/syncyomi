@@ -13,7 +13,7 @@ import (
 const testIndexMarker = "syncyomi-index"
 
 func TestValidRouteServesEveryAppPage(t *testing.T) {
-	for _, route := range []string{"keys", "logs", "notifications", "settings", "login", "onboard"} {
+	for _, route := range []string{"keys", "logs", "notifications", "settings", "whats-new", "login", "onboard"} {
 		if !validRoute(route) {
 			t.Errorf("validRoute(%q) = false, want true so a reload serves the app", route)
 		}
@@ -26,7 +26,7 @@ func TestHandlerServesTheIndexForEveryAppPage(t *testing.T) {
 		"index.html": {Data: []byte(`<base href="{{.BaseUrl}}">` + testIndexMarker)},
 	})
 
-	for _, path := range []string{"/keys", "/logs", "/notifications", "/settings", "/login", "/onboard"} {
+	for _, path := range []string{"/keys", "/logs", "/notifications", "/settings", "/whats-new", "/login", "/onboard"} {
 		recorder := httptest.NewRecorder()
 		mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
 

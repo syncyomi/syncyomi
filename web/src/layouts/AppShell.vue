@@ -55,6 +55,8 @@
         </div>
       </main>
     </div>
+
+    <UpdatedDialog />
   </div>
 </template>
 
@@ -66,6 +68,7 @@ import { MenuIcon } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import AppSidebar from "@/components/shell/AppSidebar.vue";
+import UpdatedDialog from "@/components/whatsnew/UpdatedDialog.vue";
 
 const SIDEBAR_LAYOUT_QUERY = "(min-width: 48rem)";
 
