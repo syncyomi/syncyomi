@@ -60,7 +60,7 @@ const describedText = (input: HTMLElement): string =>
     .join(" ");
 
 const openAdd = async () => {
-  findButton("Add a passkey").click();
+  findButton("Add passkey").click();
   await flushPromises();
 };
 
@@ -77,8 +77,8 @@ const submitAdd = async () => {
 
 const fillAndPressAdd = async (name: string, password: string) => {
   await openAdd();
-  await type("Passkey name", name);
-  await type("Password to confirm", password);
+  await type("Name", name);
+  await type("Password", password);
   const add = findButton("Add passkey", dialog());
   add.focus();
   add.click();
@@ -87,8 +87,8 @@ const fillAndPressAdd = async (name: string, password: string) => {
 
 const fillAndAdd = async (name: string, password: string) => {
   await openAdd();
-  await type("Passkey name", name);
-  await type("Password to confirm", password);
+  await type("Name", name);
+  await type("Password", password);
   await submitAdd();
 };
 
@@ -146,9 +146,9 @@ describe("PasskeySettings", () => {
     await mountSettings();
 
     expect(bodyText()).toContain("webauthnOrigin");
-    expect(bodyText()).toContain("https domain name");
+    expect(bodyText()).toContain("https domain");
     expect(bodyText()).toContain("IP address");
-    expect(() => findButton("Add a passkey")).toThrow();
+    expect(() => findButton("Add passkey")).toThrow();
     expect(mocks.list).not.toHaveBeenCalled();
   });
 
@@ -159,7 +159,7 @@ describe("PasskeySettings", () => {
 
     expect(bodyText()).toContain("https");
     expect(bodyText()).toContain("Laptop");
-    expect(() => findButton("Add a passkey")).toThrow();
+    expect(() => findButton("Add passkey")).toThrow();
   });
 
   it("asks for a name and the password and focuses the first field that needs one", async () => {
@@ -168,25 +168,25 @@ describe("PasskeySettings", () => {
 
     await submitAdd();
     expect(mocks.addPasskey).not.toHaveBeenCalled();
-    expect(describedText(field("Passkey name"))).toContain("Enter a name for the passkey.");
-    expect(document.activeElement).toBe(field("Passkey name"));
+    expect(describedText(field("Name"))).toContain("Enter a name.");
+    expect(document.activeElement).toBe(field("Name"));
 
-    await type("Passkey name", "Phone");
+    await type("Name", "Phone");
     await submitAdd();
-    expect(describedText(field("Password to confirm"))).toContain("Enter your password.");
-    expect(document.activeElement).toBe(field("Password to confirm"));
+    expect(describedText(field("Password"))).toContain("Enter your password.");
+    expect(document.activeElement).toBe(field("Password"));
   });
 
   it("rejects a name longer than 64 characters", async () => {
     await mountSettings();
     await openAdd();
 
-    await type("Passkey name", "x".repeat(65));
-    await type("Password to confirm", "right-password-1");
+    await type("Name", "x".repeat(65));
+    await type("Password", "right-password-1");
     await submitAdd();
 
     expect(mocks.addPasskey).not.toHaveBeenCalled();
-    expect(describedText(field("Passkey name"))).toContain("Use at most 64 characters.");
+    expect(describedText(field("Name"))).toContain("Use at most 64 characters.");
   });
 
   it("keeps the signed in username in the form so password managers can pair the password", async () => {
@@ -196,7 +196,7 @@ describe("PasskeySettings", () => {
     const username = dialog().querySelector<HTMLInputElement>('input[autocomplete="username"]');
     expect(username?.value).toBe("admin");
     expect(username?.readOnly).toBe(true);
-    expect(field("Password to confirm").autocomplete).toBe("current-password");
+    expect(field("Password").autocomplete).toBe("current-password");
   });
 
   it("accepts a long name made of multi-unit characters", async () => {
@@ -222,8 +222,8 @@ describe("PasskeySettings", () => {
     expect(notice()?.classList.contains("sr-only")).toBe(false);
 
     await openAdd();
-    expect(field("Passkey name").value).toBe("");
-    expect(field("Password to confirm").value).toBe("");
+    expect(field("Name").value).toBe("");
+    expect(field("Password").value).toBe("");
   });
 
   it("forgets the name and password once the passkey is added", async () => {
@@ -264,19 +264,19 @@ describe("PasskeySettings", () => {
     await fillAndAdd("Key 10", "right-password-1");
 
     await vi.waitFor(() => expect(isDialogOpen()).toBe(false));
-    expect(() => findButton("Add a passkey")).toThrow();
+    expect(() => findButton("Add passkey")).toThrow();
     await vi.waitFor(() => expect(document.activeElement).toBe(heading()));
   });
 
   it("returns focus to the add button after adding below the limit", async () => {
     mocks.addPasskey.mockResolvedValue({ ...laptop, id: 2, name: "Phone" });
     await mountSettings();
-    findButton("Add a passkey").focus();
+    findButton("Add passkey").focus();
 
     await fillAndAdd("Phone", "right-password-1");
 
     await vi.waitFor(() => expect(isDialogOpen()).toBe(false));
-    await vi.waitFor(() => expect(document.activeElement).toBe(findButton("Add a passkey")));
+    await vi.waitFor(() => expect(document.activeElement).toBe(findButton("Add passkey")));
   });
 
   it("puts focus on the password after a wrong password", async () => {
@@ -286,7 +286,7 @@ describe("PasskeySettings", () => {
     await fillAndPressAdd("Phone", "wrong-password");
 
     expect(dialog().querySelector("[role='alert']")?.textContent).toContain("Current password is incorrect");
-    expect(document.activeElement).toBe(field("Password to confirm"));
+    expect(document.activeElement).toBe(field("Password"));
   });
 
   it.each([
@@ -298,7 +298,7 @@ describe("PasskeySettings", () => {
 
     await fillAndPressAdd("Phone", "right-password-1");
 
-    expect(document.activeElement).toBe(field("Passkey name"));
+    expect(document.activeElement).toBe(field("Name"));
   });
 
   it("refreshes the list after a failed add, for example at the limit", async () => {
@@ -333,30 +333,30 @@ describe("PasskeySettings", () => {
     await fillAndAdd("Phone", "right-password-1");
 
     expect(dialog().textContent).toContain("The passkey prompt was cancelled or timed out.");
-    expect(field("Passkey name").value).toBe("Phone");
-    expect(field("Password to confirm").value).toBe("");
-    expect(field("Password to confirm").getAttribute("aria-invalid")).toBeNull();
+    expect(field("Name").value).toBe("Phone");
+    expect(field("Password").value).toBe("");
+    expect(field("Password").getAttribute("aria-invalid")).toBeNull();
   });
 
   it("says when the sign-in methods cannot be loaded and offers to try again", async () => {
     mocks.capabilities.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await mountSettings();
-    expect(bodyText()).toContain("Could not load your passkeys.");
+    expect(bodyText()).toContain("Could not load passkeys.");
     expect(bodyText()).not.toContain("Reload the page");
-    expect(() => findButton("Add a passkey")).toThrow();
+    expect(() => findButton("Add passkey")).toThrow();
 
     findButton("Try again").click();
     await flushPromises();
 
     expect(bodyText()).toContain("Laptop");
-    expect(findButton("Add a passkey")).toBeDefined();
+    expect(findButton("Add passkey")).toBeDefined();
   });
 
   it("says when the passkey list cannot be loaded and offers to try again", async () => {
     mocks.list.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await mountSettings();
-    expect(bodyText()).toContain("Could not load your passkeys.");
-    expect(() => findButton("Add a passkey")).toThrow();
+    expect(bodyText()).toContain("Could not load passkeys.");
+    expect(() => findButton("Add passkey")).toThrow();
 
     findButton("Try again").click();
     await flushPromises();
@@ -398,7 +398,7 @@ describe("PasskeySettings", () => {
     findButton("Remove passkey", dialog()).click();
     await flushPromises();
 
-    await vi.waitFor(() => expect(document.activeElement).toBe(findButton("Add a passkey")));
+    await vi.waitFor(() => expect(document.activeElement).toBe(findButton("Add passkey")));
   });
 
   it("refreshes the list and explains a removal that failed", async () => {
@@ -421,6 +421,6 @@ describe("PasskeySettings", () => {
     await mountSettings();
 
     expect(bodyText()).toContain("limit");
-    expect(() => findButton("Add a passkey")).toThrow();
+    expect(() => findButton("Add passkey")).toThrow();
   });
 });

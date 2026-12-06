@@ -21,21 +21,21 @@ describe("explainFailure", () => {
     it("explains it in plain words and names the setting only in the fix", () => {
       const explanation = explainFailure(TOO_LARGE, "Kindle");
 
-      expect(explanation.title).toBe("Kindle's library is too big for the upload size limit");
-      expect(explanation.summary).toBe("the upload was bigger than the upload size limit");
-      expect(explanation.detail).toBe("The server turned the upload away because it is larger than the upload size limit.");
+      expect(explanation.title).toBe("Kindle's library is over the upload size limit");
+      expect(explanation.summary).toBe("the upload was over the size limit");
+      expect(explanation.detail).toBe("The server rejected an upload over its size limit.");
       expect(explanation.detail).not.toContain("syncMaxBodySizeMB");
       expect(explanation.fix).toEqual({
-        text: "Raise this setting in config.toml above its current value (64 unless you changed it), restart the server, then sync again on Kindle.",
+        text: "Raise this setting in config.toml (default 64), restart the server, then sync again on Kindle.",
         code: "syncMaxBodySizeMB",
       });
-      expect(explanation.note).toBe("Behind a reverse proxy? It has its own upload limit that needs raising too.");
+      expect(explanation.note).toBe("Behind a reverse proxy? Raise its upload limit too.");
       expect(explanation.nothingLost).toBe(true);
     });
 
     it("says that splitting the library into parts was not enough", () => {
       expect(explainFailure(PARTS_TOO_LARGE, "Kindle").detail).toBe(
-        "Even split into 1,024 parts, a part of the library is larger than the upload size limit.",
+        "Even split into 1,024 parts, one part is over the limit.",
       );
     });
 
@@ -46,7 +46,7 @@ describe("explainFailure", () => {
     it("names the device generically when the server does not know it", () => {
       const explanation = explainFailure(TOO_LARGE, "");
 
-      expect(explanation.title).toBe("The device's library is too big for the upload size limit");
+      expect(explanation.title).toBe("The device's library is over the upload size limit");
       expect(explanation.fix?.text).toContain("then sync again on the device.");
     });
   });
@@ -95,7 +95,7 @@ describe("explainFailure", () => {
       const explanation = explainFailure(message, "Pixel 9");
 
       expect(explanation.kind).toBe("blocked");
-      expect(explanation.title).toBe("Something in front of SyncYomi turned away the sync from Pixel 9");
+      expect(explanation.title).toBe("Something in front of SyncYomi blocked the sync from Pixel 9");
       expect(explanation.detail).toContain(LOGIN_HINT);
       expect(explanation.fix?.text).not.toContain("Update the app");
       expect(explanation.nothingLost).toBe(true);
@@ -135,7 +135,7 @@ describe("explainFailure", () => {
     const explanation = explainFailure("Failed to sync: 500 ", "Pixel 9");
 
     expect(explanation.kind).toBe("server-error");
-    expect(explanation.title).toBe("The server ran into an error during the sync from Pixel 9");
+    expect(explanation.title).toBe("The server hit an error during the sync from Pixel 9");
     expect(explanation.nothingLost).toBe(false);
   });
 
@@ -147,7 +147,7 @@ describe("explainFailure", () => {
       expect(explanation).toMatchObject({
         kind: "out-of-memory",
         title: "Kindle ran out of memory preparing the library",
-        detail: "The device did not have enough free memory to prepare the library for the upload.",
+        detail: "There was not enough free memory to prepare the upload.",
         fix: {
           text: "Close other apps on Kindle and sync again, or sync first from a device with more memory.",
         },
@@ -162,7 +162,7 @@ describe("explainFailure", () => {
     const missing = explainFailure("Failed to probe server capabilities: 404", "Pixel 9");
 
     expect(forbidden.kind).toBe("capabilities");
-    expect(forbidden.title).toBe("Pixel 9 could not ask the server what it supports");
+    expect(forbidden.title).toBe("Pixel 9 could not check what the server supports");
     expect(forbidden.detail).toBe(`The server address answered with status 403. ${LOGIN_HINT}`);
     expect(forbidden.nothingLost).toBe(true);
     expect(missing.detail).toBe(`The server address answered with status 404. ${LOGIN_HINT}`);
@@ -181,7 +181,7 @@ describe("explainFailure", () => {
     expect(explanation).toMatchObject({
       kind: "older-push",
       title: "Old tablet could not upload with the older sync method",
-      detail: "This can be a conflict with another device's upload, which sorts itself out on the next sync.",
+      detail: "This can be a clash with another device's upload, which clears on the next sync.",
       fix: { text: "Update the app on Old tablet to use the newer sync method." },
       nothingLost: false,
     });
@@ -200,7 +200,7 @@ describe("explainFailure", () => {
     expect(explainFailure(REDIRECT, "Pixel 9")).toMatchObject({
       kind: "redirect",
       title: "The server address in the app on Pixel 9 redirects elsewhere",
-      fix: { text: "Enter the final address of the server, often the https:// one, in the app's sync settings." },
+      fix: { text: "Enter the final server address, often the https:// one, in the app's sync settings." },
       nothingLost: true,
     });
   });

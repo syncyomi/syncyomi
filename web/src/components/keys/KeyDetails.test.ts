@@ -119,7 +119,7 @@ describe("KeyDetails", () => {
 
     await mountDetails();
 
-    expect(bodyText()).toContain("still uses the older sync method");
+    expect(bodyText()).toContain("uses the older sync method");
     expect(tile("Library")).not.toContain("manga");
 
     const deviceRows = rows("Devices");
@@ -132,7 +132,7 @@ describe("KeyDetails", () => {
     const backupRows = rows("Backups");
     expect(backupRows).toHaveLength(2);
     expect(backupRows[0]?.textContent).toContain("Current");
-    expect(backupRows[0]?.textContent).toContain("built by the server");
+    expect(backupRows[0]?.textContent).toContain("from the server");
     expect(backupRows[0]?.textContent).not.toContain("Restore");
     expect(backupRows[1]?.textContent).toContain("4.8 MB");
     expect(backupRows[1]?.textContent).toContain("Restore");
@@ -164,14 +164,14 @@ describe("KeyDetails", () => {
 
     await mountDetails();
 
-    expect(bodyText()).toContain("still uses the older sync method");
+    expect(bodyText()).toContain("uses the older sync method");
     expect(tile("Library")).toContain("42 manga");
     expect(tile("Library")).toContain("800 chapters");
     expect(tile("Library")).toContain("3 categories");
     expect(tile("Devices")).toContain("2 devices");
     expect(tile("Devices")).toContain("1 up to date");
     expect(tile("Devices")).toContain("1 behind");
-    expect(section("Backups").textContent).toContain("The last 10 are kept.");
+    expect(section("Backups").textContent).toContain("keeping the last 10.");
 
     const deviceRows = rows("Devices");
     expect(deviceRows[0]?.textContent).toContain("Legacy device");
@@ -179,7 +179,7 @@ describe("KeyDetails", () => {
     expect(deviceRows[1]?.textContent).toContain("3 changes behind");
 
     const backupRows = rows("Backups");
-    expect(backupRows[0]?.textContent).toContain("uploaded by a device");
+    expect(backupRows[0]?.textContent).toContain("from a device");
     expect(backupRows[0]?.querySelector("a[href]")?.getAttribute("href")).toContain(
       "/history/11/download",
     );
@@ -203,7 +203,7 @@ describe("KeyDetails", () => {
     expect(deviceRows[0]?.textContent).not.toContain("Legacy device");
     expect(deviceRows[0]?.textContent).not.toContain("Up to date");
     expect(deviceRows[0]?.textContent).not.toContain("behind");
-    expect(bodyText()).toContain("My Phone still uses the older sync method");
+    expect(bodyText()).toContain("My Phone uses the older sync method");
   });
 
   it("shows empty states", async () => {
@@ -214,7 +214,7 @@ describe("KeyDetails", () => {
     await mountDetails();
 
     expect(tile("Server backup")).toContain("Not saved yet");
-    expect(section("Devices").textContent).toContain("No devices yet.");
+    expect(section("Devices").textContent).toContain("Devices appear here after their first sync.");
     expect(section("Backups").textContent).toContain("No backups yet.");
     expect(bodyText()).not.toContain("older sync method");
   });
@@ -229,15 +229,16 @@ describe("KeyDetails", () => {
 
     expect(section("Backups").textContent).toContain("Next backup in 13 minutes");
     expect(section("Backups").textContent).toContain(
-      "A full copy of this library, saved at most every 15 minutes after something changes. The last 10 are kept.",
+      "Saved at most every 15 minutes after a change, keeping the last 10.",
     );
     expect(section("Backups").textContent).toContain(
-      "Your last syncs are already saved and on your other devices. The backup catches up on its own.",
+      "Your recent syncs are already saved and on your devices.",
     );
-    expect(section("Backups").textContent).toContain("The first backup is saved in 13 minutes.");
+    expect(section("Backups").textContent).toContain("No backups yet.");
+    expect(section("Backups").textContent).not.toContain("First backup in 13 minutes.");
     expect(tile("Server backup")).toContain("next in 13 minutes");
     expect(document.querySelector("[role='status']")?.textContent).toBe(
-      "A backup update is pending",
+      "Backup pending",
     );
     wrapper.unmount();
   });
@@ -265,8 +266,8 @@ describe("KeyDetails", () => {
 
     const { wrapper } = await mountDetails();
 
-    expect(section("Backups").textContent).toContain("Updating the backup now…");
-    expect(document.querySelector("[role='status']")?.textContent).toBe("Updating the backup");
+    expect(section("Backups").textContent).toContain("Saving a backup…");
+    expect(document.querySelector("[role='status']")?.textContent).toBe("Saving a backup");
     wrapper.unmount();
   });
 
@@ -416,7 +417,7 @@ describe("KeyDetails", () => {
     const deviceRows = rows("Devices");
     expect(deviceRows[0]?.querySelector("code")?.textContent).toBe("pixel-9-id");
     expect(deviceRows[1]?.textContent).toContain(
-      "One or more older apps that do not name themselves share this row.",
+      "Older apps without a device name share this row.",
     );
   });
 
@@ -539,13 +540,13 @@ describe("KeyDetails", () => {
       await mountRoutedDetails();
 
       const panel = failurePanel();
-      expect(panel?.querySelector("h3")?.textContent?.trim()).toBe("Kindle's library is too big for the upload size limit");
+      expect(panel?.querySelector("h3")?.textContent?.trim()).toBe("Kindle's library is over the upload size limit");
       expect(panel?.querySelector("code")?.textContent).toBe("syncMaxBodySizeMB");
       expect(findButton(/^Copy\ssetting name/, panel ?? document.body)).toBeTruthy();
       expect(panel?.textContent).toContain("Behind a reverse proxy?");
       expect(panel?.textContent).toContain("Nothing was lost.");
       expect(panel?.textContent).not.toContain("unchanged");
-      const logs = [...(panel?.querySelectorAll("a") ?? [])].find((a) => a.textContent?.trim() === "Open the logs");
+      const logs = [...(panel?.querySelectorAll("a") ?? [])].find((a) => a.textContent?.trim() === "View logs");
       expect(logs?.getAttribute("href")).toBe("/logs");
       expect(document.querySelector("[role='alert']")).toBeNull();
     });

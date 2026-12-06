@@ -30,7 +30,7 @@
         </template>
 
         <Button as-child class="min-h-11 self-start px-0" variant="link">
-          <RouterLink :to="{ name: 'Logs' }">Open the logs</RouterLink>
+          <RouterLink :to="{ name: 'Logs' }">View logs</RouterLink>
         </Button>
       </AlertDescription>
     </Alert>

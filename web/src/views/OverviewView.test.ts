@@ -177,26 +177,26 @@ describe("OverviewView", () => {
       const share = Number(bar.getAttribute("aria-valuenow")) / Number(bar.getAttribute("aria-valuemax"));
       expect(share).toBeCloseTo(1 / 3);
       expect(bar.getAttribute("aria-valuetext")).toBe("1 of 3 done");
-      expect(bodyText()).toContain("Two more steps and your library is the same on every device.");
+      expect(bodyText()).toContain("Two steps left to sync your library.");
       expect([...setup.querySelectorAll("li")].map((step) => step.querySelector(".sr-only")?.textContent)).toEqual([
         ", done",
         ", next",
         ", not yet",
       ]);
       expect(setup.textContent).toContain("Signed in as kaiser.");
-      expect(findButton("Create a key", setup)).toBeTruthy();
-      expect(() => findButton("Connect a device", setup)).toThrow();
-      expect(setup.textContent).toContain("Available once you have a key.");
+      expect(findButton("Create key", setup)).toBeTruthy();
+      expect(() => findButton("Connect device", setup)).toThrow();
+      expect(setup.textContent).toContain("Available after you create a key.");
     });
 
     it("opens the new key dialog from the checklist", async () => {
       api.keys.mockResolvedValue([]);
       await mountPage();
 
-      findButton("Create a key").click();
+      findButton("Create key").click();
       await flushPromises();
 
-      expect(dialog().textContent).toContain("New API key");
+      expect(dialog().textContent).toContain("Create key");
     });
 
     it("keeps the checklist up while a new key loads and moves focus to the next step", async () => {
@@ -208,7 +208,7 @@ describe("OverviewView", () => {
       api.createKey.mockResolvedValue(undefined);
       await mountPage();
 
-      findButton("Create a key").click();
+      findButton("Create key").click();
       await flushPromises();
       const name = dialog().querySelector("input");
       if (!name) throw new Error("No name field");
@@ -227,7 +227,7 @@ describe("OverviewView", () => {
       await flushPromises();
 
       expect(section("Get set up").textContent).toContain("2 of 3 done");
-      await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe("Connect a device"));
+      await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe("Connect device"));
     });
 
     it("suggests a passkey, notifications and the reverse proxy guide when none are set up", async () => {
@@ -235,9 +235,9 @@ describe("OverviewView", () => {
 
       await mountPage();
 
-      expect(link(/^Add a passkey/).getAttribute("href")).toBe("/settings");
-      expect(link(/^Get told when a sync fails/).getAttribute("href")).toBe("/notifications");
-      const guide = link(/^Reach it from outside home/);
+      expect(link(/^Add passkey/).getAttribute("href")).toBe("/settings");
+      expect(link(/^Set up notifications/).getAttribute("href")).toBe("/notifications");
+      const guide = link(/^Use a reverse proxy/);
       expect(guide.getAttribute("href")).toBe(
         "https://github.com/SyncYomi/SyncYomi#configuration-for-reverse-proxy-users",
       );
@@ -251,7 +251,7 @@ describe("OverviewView", () => {
       await mountPage();
       Reflect.get(window, "happyDOM").setURL("http://localhost:3000/");
 
-      expect(bodyText()).not.toContain("Reach it from outside home");
+      expect(bodyText()).not.toContain("Use a reverse proxy");
     });
 
     it("leaves out suggestions that are done or not possible", async () => {
@@ -261,9 +261,9 @@ describe("OverviewView", () => {
 
       await mountPage();
 
-      expect(hasLink("Add a passkey Sign in with a fingerprint instead of the password.")).toBe(false);
-      expect(bodyText()).not.toContain("Get told when a sync fails");
-      expect(bodyText()).toContain("Reach it from outside home");
+      expect(hasLink("Add passkey Sign in without your password.")).toBe(false);
+      expect(bodyText()).not.toContain("Set up notifications");
+      expect(bodyText()).toContain("Use a reverse proxy");
     });
 
     it("does not suggest a passkey to a user who has one", async () => {
@@ -272,7 +272,7 @@ describe("OverviewView", () => {
 
       await mountPage();
 
-      expect(bodyText()).not.toContain("Add a passkey");
+      expect(bodyText()).not.toContain("Add passkey");
     });
 
     it("moves on to connecting a device once a key exists that nothing has used", async () => {
@@ -287,11 +287,11 @@ describe("OverviewView", () => {
       expect(h1()).toBe("Welcome to SyncYomi");
       const setup = section("Get set up");
       expect(setup.textContent).toContain("2 of 3 done");
-      expect(setup.textContent).toContain('You have the key "tablet".');
-      expect(bodyText()).toContain("One more step and your library is the same on every device.");
-      expect(() => findButton("Create a key", setup)).toThrow();
+      expect(setup.textContent).toContain('Created "tablet".');
+      expect(bodyText()).toContain("One step left to sync your library.");
+      expect(() => findButton("Create key", setup)).toThrow();
 
-      findButton("Connect a device", setup).click();
+      findButton("Connect device", setup).click();
       await flushPromises();
 
       expect(dialog().textContent).toContain('Connect a device to "tablet"');
@@ -348,7 +348,7 @@ describe("OverviewView", () => {
       await mountPage();
 
       expect(h1()).toBe("Overview");
-      expect(bodyText()).toContain("How your libraries and devices are doing right now.");
+      expect(bodyText()).toContain("Your libraries and devices at a glance.");
       expect(document.querySelectorAll("h1")).toHaveLength(1);
     });
 
@@ -357,7 +357,7 @@ describe("OverviewView", () => {
 
       const banner = section("1 key needs attention");
       expect(banner.textContent?.replace(/\s+/g, " ")).toContain(
-        'The key "family" failed its last sync about 5 hours ago: the upload was bigger than the upload size limit.',
+        '"family" failed to sync about 5 hours ago: the upload was over the size limit.',
       );
       expect(link("Open family", banner).getAttribute("href")).toBe("/keys?key=family");
     });
@@ -380,7 +380,7 @@ describe("OverviewView", () => {
       expect(rows).toEqual([
         "phone, 2 devices · 8,827 manga, In sync",
         "family, 1 device · 313 manga, Last sync failed",
-        "e-reader, No device has used it, Not used yet",
+        "e-reader, No devices, Not used yet",
       ]);
       expect(link(/^family/, section("API keys")).getAttribute("href")).toBe("/keys?key=family");
       expect(link(/^Manage/, section("API keys")).getAttribute("href")).toBe("/keys");
@@ -395,9 +395,9 @@ describe("OverviewView", () => {
       expect(lines).toEqual([
         "Pixel 9 synced to phone 2 minutes ago",
         "Galaxy Tab S9 synced to phone about 3 hours ago",
-        "Kindle failed to sync to family about 5 hours ago · the upload was bigger than the upload size limit",
+        "Kindle failed to sync to family about 5 hours ago · the upload was over the size limit",
       ]);
-      expect(link("Open logs").getAttribute("href")).toBe("/logs");
+      expect(link("View logs").getAttribute("href")).toBe("/logs");
     });
 
     it("names the server version and links to its settings without claiming it is current", async () => {
@@ -434,7 +434,7 @@ describe("OverviewView", () => {
       await mountPage();
 
       const banner = section("1 key needs attention");
-      expect(banner.textContent).toContain('Could not load the status of the key "e-reader". It will retry.');
+      expect(banner.textContent).toContain('Could not load the status of "e-reader". Retrying.');
       expect(link("Open e-reader", banner).getAttribute("href")).toBe("/keys?key=e-reader");
     });
   });
@@ -474,7 +474,7 @@ describe("OverviewView", () => {
       await mountPage();
 
       expect(section("Recent activity").textContent).toContain("Could not load device activity.");
-      expect(section("Recent activity").textContent).not.toContain("No device has synced yet.");
+      expect(section("Recent activity").textContent).not.toContain("No activity yet.");
       expect(tile("Devices")).toBe("Devices 0 2 keys not counted");
     });
   });
@@ -483,7 +483,7 @@ describe("OverviewView", () => {
     api.keys.mockRejectedValueOnce(new Error("offline"));
     api.keys.mockResolvedValueOnce([]);
     await mountPage();
-    expect(bodyText()).toContain("Could not load your API keys.");
+    expect(bodyText()).toContain("Could not load the API keys.");
 
     findButton("Try again").click();
     await flushPromises();

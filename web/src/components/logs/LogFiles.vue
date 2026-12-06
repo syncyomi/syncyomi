@@ -4,8 +4,8 @@
       <CardHeader class="gap-0.5 px-4 pt-4 pb-3">
         <h2 :id="headingId" class="text-[15px] font-semibold">Log files</h2>
         <CardDescription class="text-[13px]">
-          Downloads hide API keys, tokens, passwords and notification addresses. Still check a file
-          before you share it: the live view above and files read straight from disk are not filtered.
+          Downloads hide API keys, tokens, passwords and notification addresses. The live view and files
+          on disk do not, so check before sharing.
         </CardDescription>
         <CardDescription v-if="logPath" class="text-[13px]">
           Written to <span class="font-mono break-all">{{ logPath }}</span>
@@ -87,13 +87,13 @@ const rotation = computed(() => {
   const current = configResult.data.value;
   if (!current?.log_path || !current.log_max_size) return "";
   const kept =
-    current.log_max_backups > 0 ? `the last ${current.log_max_backups} are kept` : "older files are not kept";
-  return `Files rotate at ${current.log_max_size} MB and ${kept}.`;
+    current.log_max_backups > 0 ? `keeping the last ${current.log_max_backups}` : "keeping no old files";
+  return `Rotates at ${current.log_max_size} MB, ${kept}.`;
 });
 
 const emptyText = computed(() =>
   configResult.data.value && !configResult.data.value.log_path
-    ? "The server is not writing log files. Set logPath in config.toml and restart to keep them."
+    ? "Log files are off. Set logPath in config.toml and restart."
     : "No log files yet.",
 );
 

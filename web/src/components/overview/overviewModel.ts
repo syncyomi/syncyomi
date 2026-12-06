@@ -104,7 +104,7 @@ export const attentionItems = (snapshots: readonly KeySnapshot[], now: number): 
     const { apiKey } = snapshot;
     const health = keyHealth(snapshot.status, now);
     if (health === "unavailable") {
-      const before = `Could not load the status of the key "${apiKey.name}". It will retry.`;
+      const before = `Could not load the status of "${apiKey.name}". Retrying.`;
       return [{ kind: "unavailable", apiKey, sentence: { before, time: null, after: "" } }];
     }
     if (health !== "failed" || !snapshot.status) return [];
@@ -115,8 +115,8 @@ export const attentionItems = (snapshots: readonly KeySnapshot[], now: number): 
         kind: "failed",
         apiKey,
         sentence: last_event_at
-          ? { before: `The key "${apiKey.name}" failed its last sync `, time: last_event_at, after: `: ${summary}.` }
-          : { before: `The key "${apiKey.name}" failed its last sync: ${summary}.`, time: null, after: "" },
+          ? { before: `"${apiKey.name}" failed to sync `, time: last_event_at, after: `: ${summary}.` }
+          : { before: `"${apiKey.name}" failed to sync: ${summary}.`, time: null, after: "" },
       },
     ];
   });
@@ -169,14 +169,14 @@ const soonestSchedule = (snapshots: readonly KeySnapshot[], now: number): Backup
 
 const nextBackup = (snapshots: readonly KeySnapshot[], now: number): string => {
   const schedule = soonestSchedule(snapshots, now);
-  if (schedule?.isUpdating) return "updating now";
+  if (schedule?.isUpdating) return "saving now";
   return schedule?.dueIn ? `next ${schedule.dueIn}` : "";
 };
 
 export const firstBackupNote = (snapshots: readonly KeySnapshot[], now: number): string => {
   const schedule = soonestSchedule(snapshots, now);
-  if (schedule?.isUpdating) return "The first is being saved now.";
-  return schedule?.dueIn ? `The first is saved ${schedule.dueIn}.` : "The first is saved a few minutes after a sync.";
+  if (schedule?.isUpdating) return "Saving the first one now.";
+  return schedule?.dueIn ? `First one ${schedule.dueIn}.` : "Saved a few minutes after a sync.";
 };
 
 export const backupTotals = (snapshots: readonly KeySnapshot[], now: number): BackupTotals | null => {
@@ -191,7 +191,7 @@ export const backupTotals = (snapshots: readonly KeySnapshot[], now: number): Ba
 
 export const keyRowDetail = (snapshot: KeySnapshot, health: KeyHealth): string => {
   const devices = snapshot.devices ? visibleDevices(snapshot.devices) : [];
-  if (health === "not-used" && devices.length === 0) return "No device has used it";
+  if (health === "not-used" && devices.length === 0) return "No devices";
   const manga = snapshot.status?.manga_count ?? 0;
   return [
     snapshot.devices ? countOf(devices.length, "device", "devices") : "",
@@ -212,7 +212,7 @@ const activityText = (device: SyncDevice, keyName: string, now: number): string 
       return `${name} cancelled a sync to ${keyName}`;
     case "running":
       return now - timeOf(device.last_seen) > STALE_SYNC_MS
-        ? `${name} started a sync to ${keyName} that did not finish`
+        ? `${name}'s sync to ${keyName} did not finish`
         : `${name} is syncing to ${keyName}`;
     default:
       return `${name} connected to ${keyName}`;
@@ -263,7 +263,7 @@ export const summaryTiles = (snapshots: readonly KeySnapshot[], now: number): Ov
         ? { time: last.at, value: "", detail: last.device ? `${last.device} on "${last.keyName}"` : `On "${last.keyName}"` }
         : statusesMissing
           ? { time: null, value: "Unknown", detail: "" }
-          : { time: null, value: "Not yet", detail: "No device has uploaded a library." },
+          : { time: null, value: "Not yet", detail: "No library uploaded." },
     ),
     tile("Devices", devicesLoading || statusesLoading, devicesMissing, {
       time: null,
@@ -276,7 +276,7 @@ export const summaryTiles = (snapshots: readonly KeySnapshot[], now: number): Ov
       statusesMissing,
       library
         ? { time: null, value: countOf(library.manga, "manga", "manga"), detail: `across ${countOf(library.keysInUse, "key", "keys")} in use` }
-        : { time: null, value: "Not counted yet", detail: "Counts show after a sync from an up-to-date app." },
+        : { time: null, value: "Not counted yet", detail: "Needs a sync from the latest app." },
     ),
     tile(
       "Server backups",
@@ -298,21 +298,21 @@ export const activityNote = (snapshots: readonly KeySnapshot[], lineCount: numbe
   if (failed) {
     return lineCount ? `Could not load device activity for ${countOf(failed, "key", "keys")}.` : "Could not load device activity.";
   }
-  return lineCount ? "" : "No device has synced yet.";
+  return lineCount ? "" : "No activity yet.";
 };
 
 export const SETUP_STEPS = 3;
 
-const STEPS_LEFT = ["No more steps", "One more step", "Two more steps"] as const;
+const STEPS_LEFT = ["No steps", "One step", "Two steps"] as const;
 
 export type FirstRunStage = Extract<OverviewStage, { kind: "create-key" | "connect-device" }>;
 
 export const setupProgress = (stage: FirstRunStage): { done: number; text: string; description: string } => {
   const done = stage.kind === "create-key" ? 1 : 2;
-  const left = STEPS_LEFT[SETUP_STEPS - done] ?? `${SETUP_STEPS - done} more steps`;
+  const left = STEPS_LEFT[SETUP_STEPS - done] ?? `${SETUP_STEPS - done} steps`;
   return {
     done,
     text: `${done} of ${SETUP_STEPS} done`,
-    description: `${left} and your library is the same on every device.`,
+    description: `${left} left to sync your library.`,
   };
 };

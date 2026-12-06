@@ -47,7 +47,7 @@ async function fillPasswordForm(page: Page, current: string, next: string) {
     .getByRole("textbox", { name: "New password", exact: true })
     .fill(next);
   await page
-    .getByRole("textbox", { name: "Repeat new password", exact: true })
+    .getByRole("textbox", { name: "Confirm new password", exact: true })
     .fill(next);
   await page.getByRole("button", { name: /change password/i }).click();
 }
@@ -64,7 +64,7 @@ test.describe.serial("auth", () => {
 
     await page.getByLabel("Username").fill(USER);
     await page.getByLabel("Password", { exact: true }).fill(PASS);
-    await page.getByLabel("Repeat password", { exact: true }).fill(PASS);
+    await page.getByLabel("Confirm password", { exact: true }).fill(PASS);
     await page.getByRole("button", { name: /create account/i }).click();
 
     // Onboard awaits its login before navigating, so the session cookie is set
@@ -99,7 +99,7 @@ test.describe.serial("auth", () => {
     await page.getByLabel("Password", { exact: true }).fill("wrong-password");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
-    await expect(page.getByText(/sign in failed/i)).toBeVisible();
+    await expect(page.getByText(/incorrect username or password/i)).toBeVisible();
     await expect(page).toHaveURL(/login/);
   });
 
@@ -189,7 +189,7 @@ test.describe.serial("auth", () => {
     await page.getByLabel("Username").fill(USER);
     await page.getByLabel("Password", { exact: true }).fill(PASS);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page.getByText(/sign in failed/i)).toBeVisible();
+    await expect(page.getByText(/incorrect username or password/i)).toBeVisible();
 
     await page.getByLabel("Password", { exact: true }).fill(NEW_PASS);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -221,10 +221,10 @@ test.describe.serial("auth", () => {
     }
 
     async function addPasskey(page: Page, name: string, password: string) {
-      await page.getByRole("button", { name: "Add a passkey" }).click();
-      await page.getByRole("textbox", { name: "Passkey name" }).fill(name);
+      await page.getByRole("button", { name: "Add passkey" }).click();
+      await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
       await page
-        .getByRole("textbox", { name: "Password to confirm", exact: true })
+        .getByRole("textbox", { name: "Password", exact: true })
         .fill(password);
       await page.getByRole("button", { name: "Add passkey" }).click();
     }
@@ -285,12 +285,12 @@ test.describe.serial("auth", () => {
     await expect(page).toHaveURL(/\/overview$/);
     await expect(page.getByRole("heading", { level: 1, name: "Welcome to SyncYomi" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Create a key" }).click();
+    await page.getByRole("button", { name: "Create key" }).click();
     await page.getByLabel("Name").fill("phone");
     await page.getByRole("button", { name: "Create key" }).click();
-    await expect(page.getByText('You have the key "phone".')).toBeVisible();
+    await expect(page.getByText('Created "phone".')).toBeVisible();
 
-    await page.getByRole("button", { name: "Connect a device" }).click();
+    await page.getByRole("button", { name: "Connect device" }).click();
     const connect = page.getByRole("dialog", { name: 'Connect a device to "phone"' });
     await expect(connect.getByText("Waiting for the device…")).toBeVisible();
     await connect.getByRole("button", { name: "Show API key" }).click();
@@ -310,7 +310,7 @@ test.describe.serial("auth", () => {
       expect(reported.status()).toBe(204);
     }
 
-    await expect(connect.getByRole("status").filter({ hasText: "Pixel 9 is connected" })).toHaveCount(1, {
+    await expect(connect.getByRole("status").filter({ hasText: "Pixel 9 connected" })).toHaveCount(1, {
       timeout: 15_000,
     });
     await expect(connect.getByText("Waiting for the device…")).toHaveCount(0);

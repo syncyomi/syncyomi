@@ -156,7 +156,7 @@ describe("LiveLogViewer", () => {
     expect(filterInput().getAttribute("aria-invalid")).toBe("true");
     const errorId = filterInput().getAttribute("aria-describedby") ?? "";
     const message = document.getElementById(errorId);
-    expect(message?.textContent).toContain("not a valid regular expression");
+    expect(message?.textContent).toContain("Invalid regular expression");
     expect(message?.closest("[role='status']")).not.toBeNull();
     expect(renderedMessages()).toEqual(["Pixel 9 synced"]);
   });
@@ -239,7 +239,7 @@ describe("LiveLogViewer", () => {
     expect(copied).toMatch(/^\d{2}:\d{2}:\d{2} info keep me$/);
     expect(copied).not.toContain("drop me");
     await vi.waitFor(() =>
-      expect(bodyText()).toContain("Copied. Lines are copied as shown, nothing is hidden."),
+      expect(bodyText()).toContain("Copied. Secrets are not hidden."),
     );
   });
 
@@ -251,7 +251,7 @@ describe("LiveLogViewer", () => {
     await flushPromises();
 
     expect(renderedMessages()).toEqual([]);
-    expect(bodyText()).toContain("Waiting for new log lines");
+    expect(bodyText()).toContain("Waiting for logs");
   });
 
   it("keeps a status region ready for the pattern error before there is one", async () => {
@@ -297,7 +297,7 @@ describe("LiveLogViewer", () => {
 
   it("scrolls to the newest line when following and the log is full", async () => {
     await mountViewer();
-    labelledControl("Wrap long lines").click();
+    labelledControl("Wrap lines").click();
     await flushPromises();
     await send(...Array.from({ length: 10_000 }, (_, i) => line("INF", `line ${i}`)));
     const region = logRegion();
@@ -349,7 +349,7 @@ describe("LiveLogViewer", () => {
   it("wraps long lines unless asked not to, and lets rows grow", async () => {
     await mountViewer();
     await send(line("INF", "x".repeat(400)));
-    const wrap = labelledControl("Wrap long lines");
+    const wrap = labelledControl("Wrap lines");
     expect(wrap.getAttribute("role")).toBe("checkbox");
     expect(wrap.getAttribute("aria-checked")).toBe("true");
     const row = logRegion().querySelector<HTMLElement>("[data-log-line]");

@@ -11,7 +11,7 @@ import LogLevelSetting from "./LogLevelSetting.vue";
 
 const levelTrigger = (): HTMLButtonElement => {
   const label = [...document.querySelectorAll("label")].find(
-    (l) => l.textContent?.trim() === "Detail level",
+    (l) => l.textContent?.trim() === "Level",
   );
   const trigger = document.getElementById(label?.htmlFor ?? "");
   if (!(trigger instanceof HTMLButtonElement) || trigger.getAttribute("role") !== "combobox") {
@@ -78,7 +78,7 @@ describe("LogLevelSetting", () => {
 
     const hint = document.getElementById(levelTrigger().getAttribute("aria-describedby") ?? "");
 
-    expect(hint?.textContent).toContain("The choice is saved to config.toml.");
+    expect(hint?.textContent).toContain("Saved to config.toml.");
   });
 
   it("saves a new level and says so", async () => {
@@ -124,7 +124,7 @@ describe("LogLevelSetting", () => {
     config.get.mockRejectedValueOnce(new Error("offline"));
     config.get.mockResolvedValueOnce({ log_level: "WARN" });
     await mountSetting();
-    expect(bodyText()).toContain("Could not load the current level.");
+    expect(bodyText()).toContain("Could not load the log level.");
 
     [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Try again")?.click();
     await flushPromises();

@@ -14,7 +14,7 @@
         </template>
         <template v-else>
           <dd class="text-xl font-semibold">Not counted yet</dd>
-          <dd class="text-[13px] text-muted-foreground">Counts show after a sync from an up-to-date app.</dd>
+          <dd class="text-[13px] text-muted-foreground">Needs a sync from the latest app.</dd>
         </template>
       </Card>
 

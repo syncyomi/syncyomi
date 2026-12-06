@@ -7,13 +7,12 @@
             Passkeys
           </h2>
           <CardDescription class="mt-0.5 text-[13px]">
-            Sign in with your fingerprint, face or security key instead of the password. The password
-            keeps working.
+            Sign in with a fingerprint, face or security key.
           </CardDescription>
         </div>
         <CardAction v-if="canAdd" class="self-center">
           <Button ref="addButton" class="min-h-11 px-3.5" variant="outline" @click="openAdd">
-            Add a passkey
+            Add passkey
           </Button>
         </CardAction>
       </CardHeader>
@@ -22,19 +21,17 @@
         <LoadError v-if="loadFailed" :message="TEXT.loadFailed" @retry="retryLoad" />
 
         <p v-else-if="serverOff" class="text-sm text-muted-foreground">
-          Passkeys are off on this server. Set <code class="font-mono">webauthnOrigin</code> in
-          <code class="font-mono">config.toml</code> to the https domain name you use to open SyncYomi
-          and restart to turn them on. An IP address or a plain http address (other than localhost)
-          cannot be used for passkeys and is ignored.
+          Passkeys are off. To turn them on, set <code class="font-mono">webauthnOrigin</code> in
+          <code class="font-mono">config.toml</code> to your https domain and restart. IP addresses and
+          plain http (except localhost) do not work.
         </p>
 
         <template v-else-if="capabilities.isSuccess.value">
           <p v-if="!browserSupported" class="text-sm text-muted-foreground">
-            Adding a passkey needs a secure address. Open SyncYomi through its https address (or
-            localhost) to add one.
+            Adding a passkey needs https or localhost.
           </p>
           <p v-else-if="atLimit" class="text-sm text-muted-foreground">
-            You have reached the limit of {{ MAX_PASSKEYS }} passkeys. Remove one to add another.
+            You have {{ MAX_PASSKEYS }} passkeys, the limit. Remove one to add another.
           </p>
 
           <div v-if="listing.isLoading.value" aria-busy="true" class="flex flex-col gap-3">
@@ -85,7 +82,7 @@
     <ConfirmDialog
       v-model:open="confirmOpen"
       confirm-label="Remove passkey"
-      :description="`${target?.name ?? 'This passkey'} will no longer sign you in. You can add it again later.`"
+      :description="`${target?.name ?? 'This passkey'} will no longer sign you in.`"
       pending-label="Removing…"
       :pending="removal.isPending.value"
       :title="`Remove ${target?.name ?? 'this passkey'}?`"
@@ -126,7 +123,7 @@ const TEXT = {
   added: "Passkey added.",
   removed: "Passkey removed.",
   removeFailed: "Could not remove the passkey. Try again.",
-  loadFailed: "Could not load your passkeys.",
+  loadFailed: "Could not load passkeys.",
 };
 
 const DATE_FORMAT = "d MMMM yyyy";

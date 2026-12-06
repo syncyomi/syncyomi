@@ -15,7 +15,7 @@
         aria-hidden="true"
         class="my-0 text-[13px] *:data-[slot=field-separator-content]:bg-card"
       >
-        or with your password
+        or
       </FieldSeparator>
     </template>
 
@@ -65,7 +65,7 @@
 
     <template #footer>
       <p class="text-[13px] text-muted-foreground">
-        Forgot the password? Run <code class="font-mono whitespace-nowrap text-foreground">syncyomi reset-password</code>
+        Forgot your password? Run <code class="font-mono whitespace-nowrap text-foreground">syncyomi reset-password</code>
         on the server.
       </p>
     </template>

@@ -7,9 +7,9 @@ import {
 } from "./apiErrorMessage";
 
 export const ONBOARD_FAILED_MESSAGE =
-  "Could not create the account. One may already exist, or this browser still has an old session: clear this site's cookies and try again.";
+  "Could not create the account. Clear this site's cookies and try again.";
 export const ONBOARD_UNAVAILABLE_MESSAGE =
-  "Could not create the account right now. Try again shortly.";
+  "Could not create the account. Try again later.";
 
 export function onboardErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return ONBOARD_UNAVAILABLE_MESSAGE;

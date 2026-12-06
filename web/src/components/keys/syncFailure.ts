@@ -59,7 +59,7 @@ const BLOCKED_HINT = "A login page, access proxy or firewall rule in front of Sy
 const PAYLOAD_TOO_LARGE_CODE = 413;
 const FIRST_SERVER_ERROR = 500;
 const MAX_QUOTED_LENGTH = 120;
-const PROXY_NOTE = "Behind a reverse proxy? It has its own upload limit that needs raising too.";
+const PROXY_NOTE = "Behind a reverse proxy? Raise its upload limit too.";
 const UPLOAD_LIMIT_SETTING = "syncMaxBodySizeMB";
 
 const plainText = (text: string): string =>
@@ -100,13 +100,13 @@ const describeDevice = (name: string): Device => ({
 
 const tooLarge = (device: Device, inParts: boolean): FailureExplanation => ({
   kind: "too-large",
-  title: `${device.owner} library is too big for the upload size limit`,
-  summary: "the upload was bigger than the upload size limit",
+  title: `${device.owner} library is over the upload size limit`,
+  summary: "the upload was over the size limit",
   detail: inParts
-    ? "Even split into 1,024 parts, a part of the library is larger than the upload size limit."
-    : "The server turned the upload away because it is larger than the upload size limit.",
+    ? "Even split into 1,024 parts, one part is over the limit."
+    : "The server rejected an upload over its size limit.",
   fix: {
-    text: `Raise this setting in config.toml above its current value (64 unless you changed it), restart the server, then sync again on ${device.on}.`,
+    text: `Raise this setting in config.toml (default 64), restart the server, then sync again on ${device.on}.`,
     code: UPLOAD_LIMIT_SETTING,
   },
   note: PROXY_NOTE,
@@ -117,15 +117,15 @@ const damagedUpload = (device: Device): FailureExplanation => ({
   kind: "damaged-upload",
   title: `The upload ${device.from} arrived incomplete`,
   summary: "the upload arrived incomplete",
-  detail: "The connection dropped, or something between the app and the server changed the upload on the way.",
+  detail: "The connection dropped, or something in between changed the upload.",
   fix: {
-    text: `Sync again on ${device.on}. If it keeps happening behind a reverse proxy, make sure the proxy passes uploads through unchanged.`,
+    text: `Sync again on ${device.on}. If it keeps happening, check that your reverse proxy passes uploads through unchanged.`,
   },
   nothingLost: true,
 });
 
 const blockedFix = (device: Device): FailureFix => ({
-  text: `Let the sync paths through without a login, check the proxy and firewall rules for them, then sync again on ${device.on}.`,
+  text: `Let the sync paths through your login page, proxy and firewall, then sync again on ${device.on}.`,
 });
 
 const gateway = (device: Device, code: number): FailureExplanation => ({
@@ -133,7 +133,7 @@ const gateway = (device: Device, code: number): FailureExplanation => ({
   title: "The reverse proxy could not reach SyncYomi",
   summary: "the reverse proxy could not reach SyncYomi",
   detail: [
-    `A proxy in front of SyncYomi answered with status ${code}: it could not reach the server, or gave up waiting for it.`,
+    `The proxy answered with status ${code}, so it could not reach SyncYomi or timed out.`,
     code === PROXY_TIMEOUT_CODE ? "A large first sync can take longer than the proxy's time limit." : "",
   ]
     .filter(Boolean)
@@ -150,9 +150,9 @@ const fromAnswer = (answer: ServerAnswer, device: Device): FailureExplanation =>
   if (answer.code >= FIRST_SERVER_ERROR) {
     return {
       kind: "server-error",
-      title: `The server ran into an error during the sync ${device.from}`,
-      summary: "the server ran into an error",
-      detail: "The server's log says what went wrong.",
+      title: `The server hit an error during the sync ${device.from}`,
+      summary: "the server hit an error",
+      detail: "The server logs show what went wrong.",
       fix: { text: `Check the logs, then sync again on ${device.on}.` },
       nothingLost: false,
     };
@@ -160,8 +160,8 @@ const fromAnswer = (answer: ServerAnswer, device: Device): FailureExplanation =>
   if (BLOCKED_CODES.has(answer.code)) {
     return {
       kind: "blocked",
-      title: `Something in front of SyncYomi turned away the sync ${device.from}`,
-      summary: "something in front of SyncYomi turned away the sync",
+      title: `Something in front of SyncYomi blocked the sync ${device.from}`,
+      summary: "something in front of SyncYomi blocked the sync",
       detail: `The server address answered with status ${answer.code}. ${BLOCKED_HINT}`,
       fix: blockedFix(device),
       nothingLost: true,
@@ -172,7 +172,7 @@ const fromAnswer = (answer: ServerAnswer, device: Device): FailureExplanation =>
       kind: "unreadable-backup",
       title: `The server could not read the upload ${device.from}`,
       summary: "the server could not read the upload",
-      detail: "It turned the upload away because it is not a backup it understands.",
+      detail: "The upload is not a backup format it understands.",
       fix: { text: `Update the app on ${device.on}, then sync again.` },
       nothingLost: true,
     };
@@ -192,8 +192,8 @@ const capabilities = (code: number, device: Device): FailureExplanation => {
   const blocked = BLOCKED_CODES.has(code);
   return {
     kind: "capabilities",
-    title: `${device.subject} could not ask the server what it supports`,
-    summary: "the app could not ask the server what it supports",
+    title: `${device.subject} could not check what the server supports`,
+    summary: "the app could not check what the server supports",
     detail: `The server address answered with status ${code}.${blocked ? ` ${BLOCKED_HINT}` : ""}`,
     fix: blocked ? blockedFix(device) : { text: `Check the server address in the app on ${device.on}, then sync again.` },
     nothingLost: true,
@@ -209,7 +209,7 @@ const fixedSentence = (reported: string, device: Device): FailureExplanation | n
       title: `The server address in the app on ${device.on} redirects elsewhere`,
       summary: "the server address in the app redirects elsewhere",
       detail: "The app does not follow redirects, so it stopped before sending anything.",
-      fix: { text: "Enter the final address of the server, often the https:// one, in the app's sync settings." },
+      fix: { text: "Enter the final server address, often the https:// one, in the app's sync settings." },
       nothingLost: true,
     };
   }
@@ -228,7 +228,7 @@ const fixedSentence = (reported: string, device: Device): FailureExplanation | n
       kind: "out-of-memory",
       title: `${device.subject} ran out of memory preparing the library`,
       summary: "the device ran out of memory preparing the library",
-      detail: "The device did not have enough free memory to prepare the library for the upload.",
+      detail: "There was not enough free memory to prepare the upload.",
       fix: { text: `Close other apps on ${device.on} and sync again, or sync first from a device with more memory.` },
       nothingLost: false,
     };
@@ -238,7 +238,7 @@ const fixedSentence = (reported: string, device: Device): FailureExplanation | n
       kind: "older-push",
       title: `${device.subject} could not upload with the older sync method`,
       summary: "the upload with the older sync method did not go through",
-      detail: "This can be a conflict with another device's upload, which sorts itself out on the next sync.",
+      detail: "This can be a clash with another device's upload, which clears on the next sync.",
       fix: { text: `Update the app on ${device.on} to use the newer sync method.` },
       nothingLost: false,
     };

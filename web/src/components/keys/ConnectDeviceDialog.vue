@@ -9,7 +9,7 @@
           Connect a device to "{{ apiKey.name }}"
         </DialogTitle>
         <DialogDescription>
-          Three steps, about a minute. This window notices on its own when the device connects.
+          Scan the code in the app to connect.
         </DialogDescription>
       </DialogHeader>
 
@@ -19,9 +19,9 @@
             <Item as="li" :class="STEP_CLASS" variant="outline">
               <ItemMedia><StepNumber state="plain" :step="1" /></ItemMedia>
               <ItemContent class="min-w-0 gap-0.5">
-                <ItemTitle><h3 class="text-[15px] font-semibold">Open the sync settings in the app</h3></ItemTitle>
+                <ItemTitle><h3 class="text-[15px] font-semibold">Open the app's sync settings</h3></ItemTitle>
                 <ItemDescription class="line-clamp-none">
-                  On the device, go to Settings, then Data and storage, and pick SyncYomi as the sync service.
+                  Go to Settings, Data and storage, and choose SyncYomi.
                 </ItemDescription>
               </ItemContent>
             </Item>
@@ -30,8 +30,8 @@
               <ItemMedia><StepNumber state="plain" :step="2" /></ItemMedia>
               <ItemContent class="min-w-0 gap-3">
                 <div class="flex flex-col gap-0.5">
-                  <ItemTitle><h3 class="text-[15px] font-semibold">Scan this code, or type the two values</h3></ItemTitle>
-                  <ItemDescription class="line-clamp-none">The code fills in the key for you.</ItemDescription>
+                  <ItemTitle><h3 class="text-[15px] font-semibold">Scan the code or enter the details</h3></ItemTitle>
+                  <ItemDescription class="line-clamp-none">The code fills in the key.</ItemDescription>
                 </div>
                 <div class="flex flex-wrap items-stretch gap-4">
                   <div
@@ -106,7 +106,7 @@
                 <div class="flex flex-col gap-0.5">
                   <ItemTitle><h3 class="text-[15px] font-semibold">Tap "Sync now" in the app</h3></ItemTitle>
                   <ItemDescription class="line-clamp-none">
-                    The first sync sends the whole library, so it can take a minute on a large one.
+                    The first sync can take a minute.
                   </ItemDescription>
                 </div>
                 <ConnectionWatch :api-key="apiKey" />
@@ -120,13 +120,13 @@
             @animationend="showHelp"
           >
             <div class="flex flex-col gap-2 px-4 py-4 sm:px-6">
-              <h3 class="text-[15px] font-semibold">If the device does not connect</h3>
+              <h3 class="text-[15px] font-semibold">Troubleshooting</h3>
               <ul class="flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
-                <li>Open the server address in the device's browser. It should show the SyncYomi sign-in page.</li>
-                <li>If the server is behind a reverse proxy with HTTPS, the address starts with https://.</li>
-                <li>Copy the key in full, with no space before or after it.</li>
+                <li>Open the server address in the device's browser. It should show the sign-in page.</li>
+                <li>Behind a reverse proxy with HTTPS, the address starts with https://.</li>
+                <li>Copy the whole key, with no spaces around it.</li>
                 <li>
-                  Each request the device makes shows in the
+                  The device's requests show in the
                   <RouterLink :class="INLINE_LINK" :to="{ name: 'Logs' }">server logs</RouterLink>.
                 </li>
               </ul>
@@ -137,7 +137,7 @@
         <DialogFooter class="shrink-0 flex-row flex-wrap items-center gap-3 border-t border-border px-4 py-4 sm:justify-start sm:px-6">
           <CollapsibleTrigger as-child>
             <Button class="min-h-11 grow justify-start px-0 sm:grow-0" type="button" variant="link">
-              It is not connecting
+              Not connecting?
               <ChevronDownIcon
                 aria-hidden="true"
                 :class="cn('transition-transform motion-reduce:transition-none', helpOpen && 'rotate-180')"

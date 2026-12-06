@@ -19,11 +19,11 @@
       <CardContent class="flex flex-col gap-2 border-t border-blue-200 px-4 py-4 sm:px-5 dark:border-blue-900">
         <h3 class="text-[15px] font-semibold">How to update</h3>
         <p class="text-[13px] text-muted-foreground">
-          With Docker, run this where your compose file is. Your data stays in place.
+          With Docker, run this next to your compose file. Your data is kept.
         </p>
         <CopyField class="bg-background" subject="update command" :value="UPDATE_COMMAND" />
         <p class="text-[13px] text-muted-foreground">
-          This works when your compose file uses the latest tag. If it pins a version, change that first.
+          If your compose file pins a version, change it first.
         </p>
         <p class="text-[13px] text-muted-foreground">
           Not on Docker?
@@ -58,7 +58,7 @@ const newVersion = computed(() => displayVersion(normalizeVersion(props.release.
 const pageUrl = computed(() =>
   typeof props.release.html_url === "string" ? releasePageUrl(props.release.html_url) : null,
 );
-const downloadLabel = computed(() => `Get ${newVersion.value} from the release page`);
+const downloadLabel = computed(() => `Download ${newVersion.value} from the release page`);
 
 const releasedLine = computed(() => {
   const released = formatPublishedDate(props.release.published_at);

@@ -74,7 +74,7 @@ describe("ServerSettings", () => {
     expect(row("Address")).toContain("0.0.0.0:8282");
     expect(row("Address")).toContain("/");
     expect(row("Database")).toBe("");
-    expect(bodyText()).toContain("The address is set in config.toml. Restart the server after changing it.");
+    expect(bodyText()).toContain("Change the address in config.toml, then restart the server.");
   });
 
   it("makes no claim next to the version when no newer release is known", async () => {

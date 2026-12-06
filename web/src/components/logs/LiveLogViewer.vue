@@ -51,14 +51,14 @@
         label="Copy visible"
         plural
         subject="log lines"
-        success-message="Copied. Lines are copied as shown, nothing is hidden."
+        success-message="Copied. Secrets are not hidden."
         :value="visibleText"
       />
     </div>
 
     <p :id="filterErrorId" class="text-sm text-destructive" data-filter-status role="status">
       <template v-if="textFilter.kind === 'invalid'">
-        That is not a valid regular expression: {{ textFilter.reason }}
+        Invalid regular expression: {{ textFilter.reason }}
       </template>
     </p>
 
@@ -66,7 +66,7 @@
       <p :id="countId" class="mr-auto text-[13px] text-muted-foreground">{{ countText }}</p>
       <Field class="w-auto" orientation="horizontal">
         <Checkbox :id="wrapId" v-model="wrapLines" />
-        <FieldLabel class="font-normal" :for="wrapId">Wrap long lines</FieldLabel>
+        <FieldLabel class="font-normal" :for="wrapId">Wrap lines</FieldLabel>
       </Field>
       <Button class="min-h-11 px-3.5" type="button" variant="ghost" @click="store.clearLogs()">Clear</Button>
     </div>
@@ -232,7 +232,7 @@ const countText = computed(() => {
 });
 
 const emptyText = computed(() =>
-  store.logs.length === 0 ? "Waiting for new log lines…" : "No lines match the filters.",
+  store.logs.length === 0 ? "Waiting for logs…" : "No lines match the filters.",
 );
 
 const scrollToNewest = async () => {

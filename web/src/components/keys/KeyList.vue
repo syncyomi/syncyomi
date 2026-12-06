@@ -11,14 +11,14 @@
 
   <LoadError
     v-else-if="keysQuery.isError.value"
-    message="Could not load your API keys."
+    message="Could not load the API keys."
     @retry="keysQuery.refetch()"
   />
 
   <Empty v-else-if="keys.length === 0" class="border border-input">
     <EmptyHeader>
       <EmptyTitle><h2>No API keys yet</h2></EmptyTitle>
-      <EmptyDescription>Create one with New API key, then add it in the app's sync settings.</EmptyDescription>
+      <EmptyDescription>Create a key to connect your first device.</EmptyDescription>
     </EmptyHeader>
   </Empty>
 

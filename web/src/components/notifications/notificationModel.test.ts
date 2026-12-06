@@ -26,7 +26,7 @@ describe("validateDraft", () => {
     expect(errors).toEqual({
       name: "Enter a name.",
       webhook: "Enter the URL.",
-      events: "Choose at least one event",
+      events: "Choose at least one event.",
     });
   });
 
@@ -34,7 +34,7 @@ describe("validateDraft", () => {
     const draft = { ...emptyDraft("DISCORD"), name: "Alerts", webhook: "ftp://example.com/hook", events: ["SYNC_FAILED" as const] };
 
     expect(validateDraft(draft)).toEqual({
-      webhook: "Enter an address that starts with http:// or https://.",
+      webhook: "Enter a URL that starts with http:// or https://.",
     });
   });
 

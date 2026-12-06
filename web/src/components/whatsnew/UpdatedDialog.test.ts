@@ -77,7 +77,7 @@ describe("UpdatedDialog", () => {
     expect(shown.querySelector("h2")?.textContent?.trim()).toBe("SyncYomi is now on v1.9.0");
     expect(shown.getAttribute("aria-labelledby")).toBeTruthy();
     expect(document.getElementById(shown.getAttribute("aria-describedby") ?? "")?.textContent).toContain(
-      "You were on v1.8.1. Here is what changed.",
+      "You were on v1.8.1.",
     );
     expect(shown.textContent).toContain("Updated");
     expect([...shown.querySelectorAll("h3")].map((h) => h.textContent?.trim())).toEqual(["New", "Documentation"]);

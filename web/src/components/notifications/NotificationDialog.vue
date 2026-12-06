@@ -50,12 +50,10 @@ const initialDraft = computed(() =>
 
 const title = computed(() => {
   if (props.notification) return `Edit ${props.notification.name}`;
-  return activeType.value ? `New ${typeLabel(activeType.value)} notification` : "Add a notification";
+  return activeType.value ? `New ${typeLabel(activeType.value)} notification` : "Add notification";
 });
 
 const description = computed(() =>
-  activeType.value
-    ? `Messages go to ${typeLabel(activeType.value)} when one of the chosen events happens.`
-    : "Pick where the messages should go.",
+  activeType.value ? `Sends to ${typeLabel(activeType.value)} when a chosen event happens.` : "Choose a service.",
 );
 </script>

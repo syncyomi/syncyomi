@@ -51,7 +51,7 @@ const MASK = "•••• •••• ••••";
 export const HEALTH_PILLS = {
   "in-sync": { label: "In sync", tone: "good" },
   syncing: { label: "Syncing", tone: "info" },
-  stalled: { label: "Last sync did not finish", tone: "secondary" },
+  stalled: { label: "Sync stalled", tone: "secondary" },
   failed: { label: "Last sync failed", tone: "attention" },
   cancelled: { label: "Last sync cancelled", tone: "secondary" },
   "not-used": { label: "Not used yet", tone: "secondary" },
@@ -117,13 +117,13 @@ export const statusSummary = (
   const sentence = (before: string): SummaryParts => ({ before, time: null, after: "" });
   if (health === "unavailable" || !status) {
     return health === "unavailable"
-      ? sentence("Could not load this key's status. It will retry.")
-      : sentence("Add this key in the app's sync settings, or scan its QR code, to start.");
+      ? sentence("Could not load the status. Retrying.")
+      : sentence("Connect a device to start syncing.");
   }
   const device = shownDeviceName(status.last_device, devices);
   switch (health) {
     case "not-used":
-      return sentence("Add this key in the app's sync settings, or scan its QR code, to start.");
+      return sentence("Connect a device to start syncing.");
     case "syncing":
       return status.last_event_at
         ? { before: "Sync started ", time: status.last_event_at, after: fromDevice(device) }
@@ -177,7 +177,7 @@ export const appLine = (device: SyncDevice): string =>
 
 export const deviceDetail = (device: SyncDevice): DeviceDetail | null => {
   if (device.device_id === LEGACY_DEVICE_ID) {
-    return { kind: "note", text: "One or more older apps that do not name themselves share this row." };
+    return { kind: "note", text: "Older apps without a device name share this row." };
   }
   return device.device_id === deviceName(device) ? null : { kind: "id", id: device.device_id };
 };
@@ -213,7 +213,7 @@ export const deviceStates = (
     states.push({
       label: `${countOf(lag, "change", "changes")} behind`,
       tone: "attention",
-      title: "Changes on the server that this device has not downloaded yet.",
+      title: "Server changes this device has not downloaded yet.",
     });
   }
   return states;
@@ -251,11 +251,11 @@ export const olderMethodNotice = (
     .filter((device) => device.protocol === "v1" && device.device_id !== LEGACY_DEVICE_ID)
     .map(deviceName);
   if (named.length === 0) {
-    return "A device on this key still uses the older sync method. Updating the app on it makes syncing faster.";
+    return "A device on this key uses the older sync method. Update its app to sync faster.";
   }
   return named.length === 1
-    ? `${named[0]} still uses the older sync method. Updating the app on it makes syncing faster.`
-    : `${NAME_LIST.format(named)} still use the older sync method. Updating the app on them makes syncing faster.`;
+    ? `${named[0]} uses the older sync method. Update its app to sync faster.`
+    : `${NAME_LIST.format(named)} use the older sync method. Update their apps to sync faster.`;
 };
 
 export const backupOrigin = (entry: SyncHistoryEntry): "device" | "server" =>
@@ -284,26 +284,26 @@ export const backupIntro = (status: SyncStatus | null | undefined): string => {
   const seconds = status?.payload_interval_seconds;
   const minutes = seconds ? Math.round(seconds / 60) : null;
   const cadence = minutes
-    ? `saved at most every ${countOf(minutes, "minute", "minutes")} after something changes`
-    : "saved a few minutes after something changes";
+    ? `Saved at most every ${countOf(minutes, "minute", "minutes")} after a change`
+    : "Saved a few minutes after a change";
   const limit = status?.history_limit;
-  return `A full copy of this library, ${cadence}.${limit ? ` The last ${limit} are kept.` : ""}`;
+  return `${cadence}${limit ? `, keeping the last ${limit}` : ""}.`;
 };
 
 export const backupPendingNote = (schedule: BackupSchedule): string | null => {
-  if (schedule.isUpdating) return "Updating the backup now…";
+  if (schedule.isUpdating) return "Saving a backup…";
   if (!schedule.dueIn) return null;
   return schedule.isFirstPending ? `First backup ${schedule.dueIn}` : `Next backup ${schedule.dueIn}`;
 };
 
 export const backupAnnouncement = (schedule: BackupSchedule): string => {
   if (!backupPendingNote(schedule)) return "";
-  return schedule.isUpdating ? "Updating the backup" : "A backup update is pending";
+  return schedule.isUpdating ? "Saving a backup" : "Backup pending";
 };
 
 export const backupEmptyText = (schedule: BackupSchedule): string => {
-  if (schedule.isUpdating) return "The first backup is being saved now…";
-  return schedule.dueIn ? `The first backup is saved ${schedule.dueIn}.` : "No backups yet.";
+  if (schedule.isUpdating) return "Saving the first backup…";
+  return schedule.dueIn ? `First backup ${schedule.dueIn}.` : "No backups yet.";
 };
 
 export const backupTile = (
@@ -315,6 +315,6 @@ export const backupTile = (
   return {
     size: saved ? formatBytes(size) : "Not saved yet",
     savedAt: size > 0 ? (status?.data_updated_at ?? null) : null,
-    next: schedule.isUpdating ? "updating now" : schedule.dueIn ? `next ${schedule.dueIn}` : "",
+    next: schedule.isUpdating ? "saving now" : schedule.dueIn ? `next ${schedule.dueIn}` : "",
   };
 };

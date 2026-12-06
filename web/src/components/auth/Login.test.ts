@@ -224,7 +224,7 @@ describe("Login", () => {
 
     await submit();
 
-    expect(alertText()).toBe("Sign in failed. Please check your username and password.");
+    expect(alertText()).toBe("Incorrect username or password.");
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
@@ -240,7 +240,7 @@ describe("Login", () => {
     expect(document.activeElement).toBe(password);
     expect(password.selectionStart).toBe(0);
     expect(password.selectionEnd).toBe("wrong-password".length);
-    expect(alertText()).toContain("Sign in failed.");
+    expect(alertText()).toContain("Incorrect username or password.");
   });
 
   it("shows the server's rate limit message", async () => {
@@ -281,6 +281,6 @@ describe("Login", () => {
   it("explains how to reset a forgotten password", async () => {
     await mountLogin();
 
-    expect(bodyText()).toContain("Forgot the password? Run syncyomi reset-password on the server.");
+    expect(bodyText()).toContain("Forgot your password? Run syncyomi reset-password on the server.");
   });
 });

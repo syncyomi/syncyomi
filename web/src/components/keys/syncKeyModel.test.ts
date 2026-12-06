@@ -86,7 +86,7 @@ describe("keyHealth", () => {
   });
 
   it("has a pill for every health, secondary for the uncertain ones", () => {
-    expect(HEALTH_PILLS.stalled).toEqual({ label: "Last sync did not finish", tone: "secondary" });
+    expect(HEALTH_PILLS.stalled).toEqual({ label: "Sync stalled", tone: "secondary" });
     expect(HEALTH_PILLS.unavailable).toEqual({ label: "Status unavailable", tone: "secondary" });
     expect(HEALTH_PILLS.syncing).toEqual({ label: "Syncing", tone: "info" });
   });
@@ -177,13 +177,13 @@ describe("statusSummary", () => {
 
   it("explains how to start with a key that was never used", () => {
     expect(statusSummary(null, "not-used", []).before).toBe(
-      "Add this key in the app's sync settings, or scan its QR code, to start.",
+      "Connect a device to start syncing.",
     );
   });
 
   it("says the status could not be loaded", () => {
     expect(statusSummary(undefined, "unavailable", []).before).toBe(
-      "Could not load this key's status. It will retry.",
+      "Could not load the status. Retrying.",
     );
   });
 });
@@ -252,7 +252,7 @@ describe("devices", () => {
       {
         label: "3 changes behind",
         tone: "attention",
-        title: "Changes on the server that this device has not downloaded yet.",
+        title: "Server changes this device has not downloaded yet.",
       },
     ]);
   });
@@ -283,7 +283,7 @@ describe("devices", () => {
     expect(deviceDetail(device({ device_id: "abc123" }))).toEqual({ kind: "id", id: "abc123" });
     expect(deviceDetail(device({ device_id: "legacy", device_name: "" }))).toEqual({
       kind: "note",
-      text: "One or more older apps that do not name themselves share this row.",
+      text: "Older apps without a device name share this row.",
     });
     expect(deviceDetail(device())).toEqual({ kind: "id", id: "pixel-9" });
     expect(deviceDetail(device({ device_id: "Pixel 9" }))).toBeNull();
@@ -301,14 +301,14 @@ describe("devices", () => {
 
   it("names the devices on the older sync method", () => {
     expect(olderMethodNotice(status(), [device({ protocol: "v1", cursor: 0 })])).toBe(
-      "Pixel 9 still uses the older sync method. Updating the app on it makes syncing faster.",
+      "Pixel 9 uses the older sync method. Update its app to sync faster.",
     );
     expect(olderMethodNotice(status({ last_protocol: "v1" }), [])).toBe(
-      "A device on this key still uses the older sync method. Updating the app on it makes syncing faster.",
+      "A device on this key uses the older sync method. Update its app to sync faster.",
     );
     expect(olderMethodNotice(status(), [device()])).toBeNull();
     expect(olderMethodNotice(status(), [device({ protocol: "v1", cursor: 0, display_name: "Old tablet" })])).toBe(
-      "Old tablet still uses the older sync method. Updating the app on it makes syncing faster.",
+      "Old tablet uses the older sync method. Update its app to sync faster.",
     );
   });
 });
@@ -329,10 +329,10 @@ describe("library", () => {
 describe("backups", () => {
   it("describes how often backups are made and how many are kept", () => {
     expect(backupIntro(status())).toBe(
-      "A full copy of this library, saved at most every 15 minutes after something changes. The last 10 are kept.",
+      "Saved at most every 15 minutes after a change, keeping the last 10.",
     );
     expect(backupIntro(status({ payload_interval_seconds: undefined, history_limit: undefined }))).toBe(
-      "A full copy of this library, saved a few minutes after something changes.",
+      "Saved a few minutes after a change.",
     );
   });
 
@@ -344,13 +344,13 @@ describe("backups", () => {
 
     expect(backupPendingNote(due)).toBe("Next backup in 13 minutes");
     expect(backupPendingNote(first)).toBe("First backup in 9 minutes");
-    expect(backupPendingNote(updating)).toBe("Updating the backup now…");
+    expect(backupPendingNote(updating)).toBe("Saving a backup…");
     expect(backupPendingNote(idle)).toBeNull();
-    expect(backupAnnouncement(due)).toBe("A backup update is pending");
-    expect(backupAnnouncement(updating)).toBe("Updating the backup");
+    expect(backupAnnouncement(due)).toBe("Backup pending");
+    expect(backupAnnouncement(updating)).toBe("Saving a backup");
     expect(backupAnnouncement(idle)).toBe("");
-    expect(backupEmptyText(due)).toBe("The first backup is saved in 13 minutes.");
-    expect(backupEmptyText(updating)).toBe("The first backup is being saved now…");
+    expect(backupEmptyText(due)).toBe("First backup in 13 minutes.");
+    expect(backupEmptyText(updating)).toBe("Saving the first backup…");
     expect(backupEmptyText(idle)).toBe("No backups yet.");
   });
 });

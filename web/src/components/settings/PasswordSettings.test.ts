@@ -57,7 +57,7 @@ const type = async (label: string, value: string) => {
 const fill = async (values: { current?: string; next?: string; confirm?: string }) => {
   if (values.current !== undefined) await type("Current password", values.current);
   if (values.next !== undefined) await type("New password", values.next);
-  if (values.confirm !== undefined) await type("Repeat new password", values.confirm);
+  if (values.confirm !== undefined) await type("Confirm new password", values.confirm);
 };
 
 const submit = async () => {
@@ -88,7 +88,7 @@ describe("PasswordSettings", () => {
     const username = document.querySelector<HTMLInputElement>('input[autocomplete="username"]');
     expect(username?.value).toBe("admin");
     expect(username?.readOnly).toBe(true);
-    expect(bodyText()).toContain("Signed in as admin. Changing it signs out your other browsers.");
+    expect(bodyText()).toContain("Changing it signs out your other browsers.");
   });
 
   it("labels every password field with the right autocomplete", async () => {
@@ -96,13 +96,13 @@ describe("PasswordSettings", () => {
 
     expect(field("Current password").autocomplete).toBe("current-password");
     expect(field("New password").autocomplete).toBe("new-password");
-    expect(field("Repeat new password").autocomplete).toBe("new-password");
+    expect(field("Confirm new password").autocomplete).toBe("new-password");
   });
 
   it("tells password generators the length rules on the new password fields only", async () => {
     await mountForm();
 
-    for (const label of ["New password", "Repeat new password"]) {
+    for (const label of ["New password", "Confirm new password"]) {
       expect(field(label).getAttribute("passwordrules")).toBe("minlength: 8; maxlength: 128;");
       expect(field(label).getAttribute("minlength")).toBe("8");
     }
@@ -129,7 +129,7 @@ describe("PasswordSettings", () => {
     ["shorter than 8 characters", "short", "Use at least 8 characters."],
     ["longer than 1024 bytes", "a".repeat(1025), "Use at most 1024 bytes."],
     ["4 emoji, counted as characters", "😀😀😀😀", "Use at least 8 characters."],
-    ["equal to the current one", CURRENT, "Choose a password different from the current password."],
+    ["equal to the current one", CURRENT, "Use a different password from the current one."],
   ])("rejects a new password %s", async (_case, next, message) => {
     await mountForm();
     await fill({ current: CURRENT, next, confirm: next });
@@ -147,7 +147,7 @@ describe("PasswordSettings", () => {
     await submit();
 
     expect(changePasswordMock).not.toHaveBeenCalled();
-    expect(describedText(field("Repeat new password"))).toContain("Passwords must match.");
+    expect(describedText(field("Confirm new password"))).toContain("Passwords do not match.");
   });
 
   it("keeps the empty announcement region in the button row instead of a blank row of its own", async () => {
@@ -168,7 +168,7 @@ describe("PasswordSettings", () => {
     await submit();
 
     expect(changePasswordMock).toHaveBeenCalledWith(CURRENT, NEXT, false);
-    expect(buttonRowMessage("status")).toBe("Password changed. Every other signed in browser has been signed out.");
+    expect(buttonRowMessage("status")).toBe("Password changed and other browsers signed out.");
     expect(field("Current password").value).toBe("");
     expect(field("New password").value).toBe("");
     expect(field("Current password").getAttribute("aria-invalid")).toBeNull();
@@ -216,7 +216,7 @@ describe("PasswordSettings", () => {
 
     await submit();
 
-    expect(buttonRowMessage("status")).toContain("Password changed.");
+    expect(buttonRowMessage("status")).toContain("Password changed");
   });
 
   it("still reports success and clears the form when the browser refuses to store the password", async () => {
@@ -227,10 +227,10 @@ describe("PasswordSettings", () => {
 
     await submit();
 
-    expect(buttonRowMessage("status")).toContain("Password changed.");
+    expect(buttonRowMessage("status")).toContain("Password changed");
     expect(field("Current password").value).toBe("");
     expect(field("New password").value).toBe("");
-    expect(field("Repeat new password").value).toBe("");
+    expect(field("Confirm new password").value).toBe("");
   });
 
   describe("with registered passkeys", () => {
@@ -242,7 +242,7 @@ describe("PasswordSettings", () => {
     const removeBox = () => document.querySelector<HTMLInputElement>('input[name="revoke-passkeys"]');
     const revokeLabel = () =>
       [...document.querySelectorAll("label")].find(
-        (candidate) => candidate.textContent?.trim() === "Also remove my passkeys",
+        (candidate) => candidate.textContent?.trim() === "Also remove passkeys",
       );
     const revokeCheckbox = (): HTMLElement => {
       const box = document.getElementById(revokeLabel()?.htmlFor ?? "");

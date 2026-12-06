@@ -62,9 +62,9 @@ describe("LogFiles", () => {
     expect(row?.textContent).toContain("syncyomi.log");
     expect(row?.textContent).toContain("49 kB");
     expect(row?.textContent).toContain("2 minutes ago");
-    expect(bodyText()).toContain("Files rotate at 50 MB and the last 3 are kept.");
+    expect(bodyText()).toContain("Rotates at 50 MB, keeping the last 3.");
     expect(bodyText()).toContain(
-      "Downloads hide API keys, tokens, passwords and notification addresses. Still check a file before you share it: the live view above and files read straight from disk are not filtered.",
+      "Downloads hide API keys, tokens, passwords and notification addresses. The live view and files on disk do not, so check before sharing.",
     );
     expect(bodyText()).toContain("/config/logs/syncyomi.log");
   });
@@ -107,7 +107,7 @@ describe("LogFiles", () => {
 
     await mountFiles();
 
-    expect(bodyText()).toContain("Files rotate at 50 MB and older files are not kept.");
+    expect(bodyText()).toContain("Rotates at 50 MB, keeping no old files.");
     expect(bodyText()).not.toContain("the last 0");
   });
 
@@ -117,7 +117,7 @@ describe("LogFiles", () => {
 
     await mountFiles();
 
-    expect(bodyText()).toContain("The server is not writing log files.");
+    expect(bodyText()).toContain("Log files are off.");
   });
 
   it("says there are no files yet when logging to a file is on", async () => {

@@ -6,10 +6,9 @@
     >
       <form class="grid gap-4" novalidate @submit.prevent="submit">
         <DialogHeader>
-          <DialogTitle>Add a passkey</DialogTitle>
+          <DialogTitle>Add passkey</DialogTitle>
           <DialogDescription>
-            Name it after the device or key, then confirm with your password. Your browser asks
-            you to create the passkey next.
+            Your browser asks you to create it next.
           </DialogDescription>
         </DialogHeader>
         <input
@@ -22,7 +21,7 @@
           :value="username"
         />
         <Field :data-invalid="nameError ? 'true' : undefined">
-          <FieldLabel :for="nameId">Passkey name</FieldLabel>
+          <FieldLabel :for="nameId">Name</FieldLabel>
           <Input
             :id="nameId"
             ref="nameInput"
@@ -32,12 +31,12 @@
             autocomplete="off"
             class="h-11"
             name="passkey-name"
-            placeholder="For example, Work laptop"
+            placeholder="Work laptop"
           />
           <FieldError v-if="nameError" :id="nameErrorId" role="none">{{ nameError }}</FieldError>
         </Field>
         <Field :data-invalid="passwordError ? 'true' : undefined">
-          <FieldLabel :for="passwordId">Password to confirm</FieldLabel>
+          <FieldLabel :for="passwordId">Password</FieldLabel>
           <SecretInput
             :id="passwordId"
             ref="passwordInput"
@@ -49,7 +48,7 @@
             noun="password"
           />
           <FieldDescription :id="passwordHintId">
-            Your password confirms that it is you adding the passkey.
+            Confirms it is you.
           </FieldDescription>
           <FieldError v-if="passwordError" :id="passwordErrorId" role="none">
             {{ passwordError }}
@@ -131,7 +130,7 @@ const problem = ref("");
 
 const nameError = computed(() => {
   if (!attempted.value) return "";
-  if (!name.value.trim()) return "Enter a name for the passkey.";
+  if (!name.value.trim()) return "Enter a name.";
   return passkeyNameLength(name.value) > MAX_PASSKEY_NAME_LENGTH
     ? `Use at most ${MAX_PASSKEY_NAME_LENGTH} characters.`
     : "";

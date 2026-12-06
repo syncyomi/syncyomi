@@ -91,7 +91,7 @@ describe("NotificationDialog", () => {
 
   it("starts with the type picker and then asks only for that type's fields", async () => {
     await mountDialog();
-    expect(dialog().textContent).toContain("Pick where the messages should go.");
+    expect(dialog().textContent).toContain("Choose a service.");
 
     findButton(/^Telegram/, dialog()).click();
     await flushPromises();
@@ -113,7 +113,7 @@ describe("NotificationDialog", () => {
     expect(errorFor("Name")).toContain("Enter a name.");
     expect(errorFor("URL")).toContain("Enter the URL.");
     expect(document.activeElement).toBe(field("Name"));
-    expect(dialog().textContent).toContain("Choose at least one event");
+    expect(dialog().textContent).toContain("Choose at least one event.");
   });
 
   it("asks for at least one event next to the event list", async () => {
@@ -128,7 +128,7 @@ describe("NotificationDialog", () => {
     const events = dialog().querySelector("fieldset");
     expect(events?.getAttribute("aria-describedby")).toBeTruthy();
     const errorId = events?.getAttribute("aria-describedby") ?? "";
-    expect(document.getElementById(errorId)?.textContent).toContain("Choose at least one event");
+    expect(document.getElementById(errorId)?.textContent).toContain("Choose at least one event.");
     expect(document.activeElement).toBe(events?.querySelector("[role='checkbox']"));
   });
 
@@ -161,7 +161,7 @@ describe("NotificationDialog", () => {
     expect(checkbox("A sync fails").getAttribute("aria-checked")).toBe("true");
     expect(checkbox("A sync has an error").getAttribute("aria-checked")).toBe("true");
     expect(checkbox("A sync is cancelled").getAttribute("aria-checked")).toBe("true");
-    expect(checkbox("A server update is out").getAttribute("aria-checked")).toBe("false");
+    expect(checkbox("A server update is available").getAttribute("aria-checked")).toBe("false");
 
     checkbox("A sync fails").dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
     await flushPromises();
@@ -214,7 +214,7 @@ describe("NotificationDialog", () => {
     findButton("Save", dialog()).click();
     await flushPromises();
 
-    expect(errorFor("Webhook URL")).toContain("Enter an address that starts with http:// or https://.");
+    expect(errorFor("Webhook URL")).toContain("Enter a URL that starts with http:// or https://.");
   });
 
   it("hides secrets until revealed", async () => {
@@ -264,7 +264,7 @@ describe("NotificationDialog", () => {
     await fill("URL", SECRET_URL);
     await check("A sync fails");
 
-    findButton("Send a test", dialog()).click();
+    findButton("Send test", dialog()).click();
     await flushPromises();
 
     expect(notifications.test).toHaveBeenCalledWith(
@@ -272,7 +272,7 @@ describe("NotificationDialog", () => {
     );
     expect(notifications.create).not.toHaveBeenCalled();
     expect(isDialogOpen()).toBe(true);
-    await vi.waitFor(() => expect(bodyText()).toContain("Test message sent to Local hook"));
+    await vi.waitFor(() => expect(bodyText()).toContain("Test sent to Local hook"));
   });
 
   it("keeps the address out of a failure message", async () => {

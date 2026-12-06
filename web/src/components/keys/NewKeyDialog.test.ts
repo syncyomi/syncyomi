@@ -10,7 +10,7 @@ vi.mock("@/api/APIClient", () => ({ APIClient: { apikeys } }));
 import NewKeyDialog from "./NewKeyDialog.vue";
 
 const openDialog = async () => {
-  findButton("New API key").click();
+  findButton("Create key").click();
   await flushPromises();
 };
 
@@ -49,7 +49,7 @@ describe("NewKeyDialog", () => {
     expect(apikeys.create).not.toHaveBeenCalled();
     expect(nameInput().getAttribute("aria-invalid")).toBe("true");
     const errorId = nameInput().getAttribute("aria-describedby") ?? "";
-    expect(document.getElementById(errorId)?.textContent).toBe("Enter a name for the key.");
+    expect(document.getElementById(errorId)?.textContent).toBe("Enter a name.");
     expect(document.activeElement).toBe(nameInput());
   });
 
@@ -74,7 +74,7 @@ describe("NewKeyDialog", () => {
     expect(apikeys.create).toHaveBeenCalledWith({ name: "tablet", scopes: [] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["apiKeys"] });
     await vi.waitFor(() => expect(isDialogOpen()).toBe(false));
-    await vi.waitFor(() => expect(bodyText()).toContain('API key "tablet" created'));
+    await vi.waitFor(() => expect(bodyText()).toContain('Key "tablet" created'));
   });
 
   it("stays open and explains when the key cannot be created", async () => {

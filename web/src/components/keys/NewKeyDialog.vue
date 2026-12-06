@@ -8,8 +8,7 @@
         <DialogHeader>
           <DialogTitle>New API key</DialogTitle>
           <DialogDescription>
-            Devices that use the same key share one library. Name it after the person or library it
-            is for.
+            Name it after the person or library it is for.
           </DialogDescription>
         </DialogHeader>
         <Field :data-invalid="nameError ? 'true' : undefined">
@@ -63,7 +62,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-withDefaults(defineProps<{ triggerLabel?: string }>(), { triggerLabel: "New API key" });
+withDefaults(defineProps<{ triggerLabel?: string }>(), { triggerLabel: "Create key" });
 
 const inputId = useId();
 const errorId = useId();
@@ -87,7 +86,7 @@ const create = useMutation({
   onSuccess: (_result, keyName) => {
     void queryClient.invalidateQueries({ queryKey: syncKeys.apiKeys() });
     open.value = false;
-    toast.success(`API key "${keyName}" created`);
+    toast.success(`Key "${keyName}" created`);
   },
   onError: () => {
     createFailed.value = true;
@@ -98,7 +97,7 @@ const submit = async () => {
   const trimmed = name.value.trim();
   createFailed.value = false;
   if (!trimmed) {
-    nameError.value = "Enter a name for the key.";
+    nameError.value = "Enter a name.";
     await nextTick();
     focusElement(nameInput.value?.$el);
     return;

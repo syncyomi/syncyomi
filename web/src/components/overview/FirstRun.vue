@@ -28,18 +28,16 @@
             <ItemMedia><StepNumber state="done" :step="2" /></ItemMedia>
             <ItemContent :class="TEXT_CLASS">
               <ItemTitle>Create an API key<span class="sr-only">, done</span></ItemTitle>
-              <ItemDescription :class="HINT_CLASS">You have the key "{{ connectKey.name }}".</ItemDescription>
+              <ItemDescription :class="HINT_CLASS">Created "{{ connectKey.name }}".</ItemDescription>
             </ItemContent>
           </Item>
           <Item v-else as="li" :class="STEP_CLASS" variant="outline">
             <ItemMedia><StepNumber state="current" :step="2" /></ItemMedia>
             <ItemContent :class="TEXT_CLASS">
               <ItemTitle>Create an API key<span class="sr-only">, next</span></ItemTitle>
-              <ItemDescription :class="HINT_CLASS">
-                A key is one library. Devices that share it stay the same.
-              </ItemDescription>
+              <ItemDescription :class="HINT_CLASS"> Devices with the same key share one library. </ItemDescription>
             </ItemContent>
-            <ItemActions><NewKeyDialog trigger-label="Create a key" /></ItemActions>
+            <ItemActions><NewKeyDialog trigger-label="Create key" /></ItemActions>
           </Item>
 
           <Item as="li" :class="STEP_CLASS" variant="outline">
@@ -51,16 +49,12 @@
                 }}</span></ItemTitle
               >
               <ItemDescription :class="HINT_CLASS">
-                {{
-                  connectKey
-                    ? "Scan a QR code in the app, or type the address and key."
-                    : "Scan a QR code in the app. Available once you have a key."
-                }}
+                {{ connectKey ? "Scan the QR code in the app." : "Available after you create a key." }}
               </ItemDescription>
             </ItemContent>
             <ItemActions v-if="connectKey">
               <Button ref="connectButton" class="min-h-11" type="button" @click="startConnecting">
-                Connect a device
+                Connect device
               </Button>
             </ItemActions>
           </Item>
@@ -69,29 +63,29 @@
     </section>
 
     <section :aria-labelledby="laterId" class="flex flex-col gap-3">
-      <h2 :id="laterId" class="text-[15px] font-semibold">Worth doing later</h2>
+      <h2 :id="laterId" class="text-[15px] font-semibold">Recommended</h2>
       <ul class="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3" role="list">
         <li v-if="suggestPasskey">
           <Item as-child :class="CARD_LINK" variant="outline">
             <RouterLink :to="{ name: 'Settings' }">
-              <span class="font-semibold">Add a passkey</span>
-              <span class="text-[13px] text-muted-foreground">Sign in with a fingerprint instead of the password.</span>
+              <span class="font-semibold">Add passkey</span>
+              <span class="text-[13px] text-muted-foreground">Sign in without your password.</span>
             </RouterLink>
           </Item>
         </li>
         <li v-if="suggestNotifications">
           <Item as-child :class="CARD_LINK" variant="outline">
             <RouterLink :to="{ name: 'Notifications' }">
-              <span class="font-semibold">Get told when a sync fails</span>
-              <span class="text-[13px] text-muted-foreground">Discord, Telegram, ntfy or a webhook.</span>
+              <span class="font-semibold">Set up notifications</span>
+              <span class="text-[13px] text-muted-foreground">Get a message when a sync fails.</span>
             </RouterLink>
           </Item>
         </li>
         <li v-if="suggestProxyGuide">
           <Item as-child :class="CARD_LINK" variant="outline">
             <ExternalLink :href="REVERSE_PROXY_GUIDE">
-              <span class="font-semibold">Reach it from outside home</span>
-              <span class="text-[13px] text-muted-foreground">The guide to putting it behind a reverse proxy.</span>
+              <span class="font-semibold">Use a reverse proxy</span>
+              <span class="text-[13px] text-muted-foreground">Reach the server from outside your network.</span>
             </ExternalLink>
           </Item>
         </li>
