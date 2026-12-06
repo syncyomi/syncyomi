@@ -30,7 +30,8 @@
             <span :class="item.monospace && 'font-mono text-[13px]'">{{ item.value }}</span>
             <RouterLink
               v-if="item.kind === 'version' && release"
-              class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:bg-[#2A1F08] dark:text-amber-300"
+              :class="PILL_TONES.attention"
+              class="inline-flex min-h-6 items-center rounded-full px-2 py-0.5 text-xs font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               :to="{ name: 'WhatsNew' }"
             >
               {{ displayVersion(normalizeVersion(release.tag_name)) }} available
@@ -74,6 +75,7 @@ import { APIClient } from "@/api/APIClient";
 import { CONFIG_KEY, configQuery } from "@/api/configQueries";
 import { UPDATES_KEY, useAvailableRelease } from "@/api/updateQueries";
 import { displayVersion, normalizeVersion } from "@/utils/version";
+import { PILL_TONES } from "@/components/common/pillTones";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
