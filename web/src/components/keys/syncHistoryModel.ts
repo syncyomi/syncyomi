@@ -108,3 +108,13 @@ export const syncActivityStamp = (status: SyncStatus | null | undefined): string
   if (status === undefined) return undefined;
   return [status?.last_event_at, status?.last_synced_at, status?.seq].join("|");
 };
+
+export const hasNewSyncHistory = (
+  previous: SyncStatus | null | undefined,
+  current: SyncStatus | null | undefined,
+): boolean => {
+  if (previous === undefined) return false;
+  const running = current?.syncing ?? 0;
+  if (running < (previous?.syncing ?? 0)) return true;
+  return running === 0 && syncActivityStamp(current) !== syncActivityStamp(previous);
+};

@@ -414,6 +414,48 @@ describe("KeySyncHistory", () => {
     expect(rows()).toHaveLength(2);
   });
 
+  it("waits for a running sync to end before loading the history again", async () => {
+    sync.log.mockResolvedValue(page([entry(1)]));
+    const props = await mountHistory({ status: status({ syncing: 1, last_event: "SYNC_STARTED", last_status: "running" }) });
+    sync.log.mockClear();
+
+    for (const seq of [5, 6, 7]) {
+      props.status = status({ syncing: 1, last_synced_at: `2026-12-07T14:5${seq}:00Z`, seq });
+      await flushPromises();
+    }
+    expect(sync.log).not.toHaveBeenCalled();
+
+    sync.log.mockResolvedValue(page([entry(2), entry(1)]));
+    props.status = status({ syncing: 0, last_event_at: "2026-12-07T14:59:00Z", seq: 7 });
+    await flushPromises();
+
+    expect(sync.log).toHaveBeenCalledTimes(1);
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("loads the history again when a running sync ends without another event", async () => {
+    sync.log.mockResolvedValue(page([entry(1)]));
+    const running = status({ syncing: 1 });
+    const props = await mountHistory({ status: running });
+    sync.log.mockClear();
+
+    props.status = { ...running, syncing: 0 };
+    await flushPromises();
+
+    expect(sync.log).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads the history again when one of two running syncs ends", async () => {
+    sync.log.mockResolvedValue(page([entry(1)]));
+    const props = await mountHistory({ status: status({ syncing: 2 }) });
+    sync.log.mockClear();
+
+    props.status = status({ syncing: 1, last_event_at: "2026-12-07T14:59:00Z", seq: 5 });
+    await flushPromises();
+
+    expect(sync.log).toHaveBeenCalledTimes(1);
+  });
+
   it("does not load twice when the status arrives after the history", async () => {
     sync.log.mockResolvedValue(page([entry(1)]));
     const props = await mountHistory({ status: undefined });

@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { progressQuery, reloadSyncLog, syncKeys } from "@/api/syncQueries";
-import { syncActivityStamp } from "./syncHistoryModel";
+import { hasNewSyncHistory } from "./syncHistoryModel";
 import {
   progressPollInterval,
   syncAnnouncement,
@@ -33,10 +33,10 @@ export const useSyncProgress = (
   });
 
   const refreshAfterSync = async () => {
-    const before = syncActivityStamp(status.value);
+    const before = status.value;
     void queryClient.invalidateQueries({ queryKey: syncKeys.devices(key) });
     await queryClient.invalidateQueries({ queryKey: syncKeys.status(key) });
-    if (syncActivityStamp(status.value) === before) void reloadSyncLog(queryClient, key);
+    if (!hasNewSyncHistory(before, status.value)) void reloadSyncLog(queryClient, key);
   };
 
   watch(

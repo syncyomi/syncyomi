@@ -96,9 +96,9 @@ import {
   SYNC_LOG_FILTERS,
   formatSyncDuration,
   hasOlderMethodDevice,
+  hasNewSyncHistory,
   hasOnlyOlderMethodDevices,
   isSyncLogFilter,
-  syncActivityStamp,
   syncDetail,
   syncDeviceLabel,
   syncHistoryEmptyText,
@@ -151,9 +151,9 @@ const showEarlier = async () => {
 };
 
 watch(
-  () => syncActivityStamp(props.status),
-  (_stamp, previous) => {
-    if (previous !== undefined) void reloadSyncLog(queryClient, props.keyValue);
+  () => props.status,
+  (current, previous) => {
+    if (hasNewSyncHistory(previous, current)) void reloadSyncLog(queryClient, props.keyValue);
   },
 );
 </script>

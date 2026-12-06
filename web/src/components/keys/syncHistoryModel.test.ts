@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import sharedCases from "./syncHistory.cases.json";
 import {
   formatSyncDuration,
+  hasNewSyncHistory,
   hasOlderMethodDevice,
   hasOnlyOlderMethodDevices,
   isSyncLogFilter,
@@ -280,5 +281,33 @@ describe("syncActivityStamp", () => {
     expect(syncActivityStamp(status({ last_synced_at: "2026-12-07T14:26:00Z" }))).not.toBe(before);
     expect(syncActivityStamp(status({ seq: 5 }))).not.toBe(before);
     expect(syncActivityStamp(null)).not.toBe(before);
+  });
+});
+
+describe("hasNewSyncHistory", () => {
+  const status = (overrides: Partial<SyncStatus> = {}): SyncStatus => ({
+    last_synced_at: "2026-12-07T14:25:00Z",
+    last_event_at: "2026-12-07T14:25:00Z",
+    last_event: "SYNC_SUCCESS",
+    last_status: "success",
+    last_device: "Pixel",
+    last_message: "",
+    data_size: 1,
+    data_updated_at: null,
+    seq: 4,
+    ...overrides,
+  });
+
+  it.each([
+    { name: "the first status to arrive", previous: undefined, current: status(), want: false },
+    { name: "an unchanged status", previous: status(), current: status(), want: false },
+    { name: "activity while nothing is syncing", previous: status(), current: status({ seq: 5 }), want: true },
+    { name: "a status that disappears", previous: status(), current: null, want: true },
+    { name: "a sync starting", previous: status(), current: status({ syncing: 1, seq: 5 }), want: false },
+    { name: "activity while a sync runs", previous: status({ syncing: 1 }), current: status({ syncing: 1, seq: 5 }), want: false },
+    { name: "the last sync ending", previous: status({ syncing: 1 }), current: status({ syncing: 0 }), want: true },
+    { name: "one of two syncs ending", previous: status({ syncing: 2 }), current: status({ syncing: 1 }), want: true },
+  ])("$name: $want", ({ previous, current, want }) => {
+    expect(hasNewSyncHistory(previous, current)).toBe(want);
   });
 });
