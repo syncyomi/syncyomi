@@ -387,3 +387,31 @@ func TestSessionTracker_CleansTheReportedDeviceName(t *testing.T) {
 		t.Errorf("device name = %q open, %q closed, want %q", open[0].DeviceName, log.only(t).entry.DeviceName, want)
 	}
 }
+
+func TestSessionTracker_RepeatedStartEventBeforeAnyRequestIsOneSync(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+	startedAt := clock.Now()
+	tracker.started("key1", phone)
+	clock.Advance(time.Second)
+
+	tracker.started("key1", phone)
+
+	if closed := log.all(); len(closed) != 0 {
+		t.Errorf("closed = %+v, want the repeated start to join the open sync", closed)
+	}
+	if open := tracker.openSyncs("key1"); len(open) != 1 || !open[0].StartedAt.Equal(startedAt) {
+		t.Errorf("open = %+v, want the one sync from the first start", open)
+	}
+}
+
+func TestSessionTracker_IgnoresRequestsWithoutAnAPIKey(t *testing.T) {
+	tracker, _, log := newTestTracker()
+
+	tracker.request("", phone)
+	tracker.started("", phone)
+	tracker.finish("", phone, domain.SyncLogStatusSuccess, "")
+
+	if len(tracker.openSyncs("")) != 0 || len(log.all()) != 0 {
+		t.Errorf("a request without an api key opened or closed a session")
+	}
+}

@@ -18,9 +18,9 @@ const (
 	maxSessionDeviceKeyBytes = 128
 )
 
-func isTrackable(dev domain.DeviceInfo) bool {
+func isTrackable(apiKey string, dev domain.DeviceInfo) bool {
 	key := dev.Key()
-	return key != "" && len(key) <= maxSessionDeviceKeyBytes
+	return apiKey != "" && key != "" && len(key) <= maxSessionDeviceKeyBytes
 }
 
 type mergeObservation struct {
@@ -87,7 +87,6 @@ func (s *syncSession) close(apiKey, status, message string, finishedAt time.Time
 	}
 }
 
-// sessionTracker only observes: the protocol itself keeps no state between requests.
 type sessionTracker struct {
 	mu       gosync.Mutex
 	now      func() time.Time
@@ -142,7 +141,7 @@ func (t *sessionTracker) makeRoomLocked(apiKey string, now time.Time) []closedSy
 }
 
 func (t *sessionTracker) observe(apiKey string, dev domain.DeviceInfo, update func(*syncSession)) {
-	if !isTrackable(dev) {
+	if !isTrackable(apiKey, dev) {
 		return
 	}
 	t.mu.Lock()
@@ -169,13 +168,13 @@ func (t *sessionTracker) merged(apiKey string, dev domain.DeviceInfo, o mergeObs
 
 // started treats a second start report as a new sync, because a client that crashed never reports the end of the first.
 func (t *sessionTracker) started(apiKey string, dev domain.DeviceInfo) {
-	if !isTrackable(dev) {
+	if !isTrackable(apiKey, dev) {
 		return
 	}
 	t.mu.Lock()
 	now := t.now()
 	var closed []closedSync
-	if previous := t.open[apiKey][dev.Key()]; previous != nil && previous.startReported {
+	if previous := t.open[apiKey][dev.Key()]; previous != nil && previous.startReported && previous.sawRequest {
 		closed = append(closed, previous.close(apiKey, domain.SyncLogStatusUnreported, "", previous.lastActiveAt))
 		delete(t.open[apiKey], dev.Key())
 	}
@@ -186,7 +185,7 @@ func (t *sessionTracker) started(apiKey string, dev domain.DeviceInfo) {
 }
 
 func (t *sessionTracker) finish(apiKey string, dev domain.DeviceInfo, status, message string) {
-	if !isTrackable(dev) {
+	if !isTrackable(apiKey, dev) {
 		return
 	}
 	t.mu.Lock()
