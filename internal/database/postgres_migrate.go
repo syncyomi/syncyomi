@@ -53,6 +53,7 @@ CREATE TABLE notification
 	rooms      TEXT,
 	targets    TEXT,
 	devices    TEXT,
+	quiet_routine BOOLEAN NOT NULL DEFAULT FALSE,
 	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 	updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -386,5 +387,8 @@ CREATE TABLE sync_log
     FOREIGN KEY (user_api_key) REFERENCES api_key (key) ON DELETE CASCADE
 );
 CREATE INDEX idx_sync_log_key ON sync_log (user_api_key, id DESC);
+`,
+	`
+ALTER TABLE notification ADD COLUMN quiet_routine BOOLEAN NOT NULL DEFAULT FALSE;
 `,
 }
