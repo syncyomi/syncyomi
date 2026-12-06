@@ -60,12 +60,11 @@ const progress = (extra: Partial<SyncProgress> = {}): SyncProgress => ({
   kind: "full",
   stage: "receiving",
   parts: { done: 2, total: 8 },
-  bytes: { received: 26 * MB, expected: 70 * MB },
+  upload: { received: 26 * MB, expected: 70 * MB },
   bytes_received: 40 * MB,
   uploaded_items: 1200,
   sent_items: 3,
   started_at: "2026-12-07T14:25:00Z",
-  last_activity_at: "2026-12-07T14:25:12Z",
   ...extra,
 });
 
@@ -82,22 +81,41 @@ const poll = async (ms = 1_000) => {
   await flushPromises();
 };
 
-const panels = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("section[data-sync-progress]")];
-
-const panel = (): HTMLElement => {
-  const [only, ...rest] = panels();
-  if (!only || rest.length) throw new Error(`Expected one progress panel, found ${panels().length}`);
-  return only;
-};
-
 const text = (element: Element | null | undefined): string =>
   (element?.textContent ?? "").replace(/\s+/g, " ").trim();
 
+const accessibleName = (element: Element): string => {
+  const labelledBy = element.getAttribute("aria-labelledby");
+  return labelledBy ? text(document.getElementById(labelledBy)) : (element.getAttribute("aria-label") ?? "");
+};
+
+const regions = (): HTMLElement[] =>
+  [...document.querySelectorAll<HTMLElement>("section")].filter((section) =>
+    accessibleName(section).endsWith(" is syncing"),
+  );
+
+const region = (name: string): HTMLElement => {
+  const found = regions().find((section) => accessibleName(section) === name);
+  if (!found) throw new Error(`No region named ${name}`);
+  return found;
+};
+
+const tabletPanel = (): HTMLElement => region("Galaxy Tab S9 is syncing");
+
+const progressBar = (root: HTMLElement): Element | null =>
+  [...root.querySelectorAll("[role='progressbar']")].find((bar) => accessibleName(bar) === "Sync progress") ?? null;
+
+const stepItems = (root: HTMLElement): HTMLElement[] => {
+  const list = [...root.querySelectorAll<HTMLElement>("ol, ul, [role='list']")].find(
+    (candidate) => accessibleName(candidate) === "Sync steps",
+  );
+  if (!list) throw new Error("No list named Sync steps");
+  return [...list.querySelectorAll<HTMLElement>(":scope > li")];
+};
+
 const paragraphs = (root: HTMLElement): string[] => [...root.querySelectorAll("p")].map(text);
 
-const steps = (root: HTMLElement): string[] => [...root.querySelectorAll("ol > li")].map(text);
-
-const announcement = (): string => text(document.querySelector("[data-sync-announcement]"));
+const announcement = (): string => text([...document.querySelectorAll("[role='status']")].at(-1));
 
 const deviceRow = (name: string): HTMLElement => {
   const row = [...document.querySelectorAll<HTMLElement>("[role='listitem']")].find((item) =>
@@ -131,10 +149,8 @@ describe("live sync progress", () => {
     it("names the device, when it started, the stage and how far along it is", async () => {
       await mountDetails();
 
-      const heading = panel().querySelector("h3");
-      expect(text(heading)).toBe("Galaxy Tab S9 is syncing");
-      expect(panel().getAttribute("aria-labelledby")).toBe(heading?.id);
-      expect(paragraphs(panel())).toEqual([
+      expect(regions().map(accessibleName)).toEqual(["Galaxy Tab S9 is syncing"]);
+      expect(paragraphs(tabletPanel())).toEqual([
         "Started 12 seconds ago",
         "Receiving its library · part 3 of 8",
         "26 of 70 MB",
@@ -144,8 +160,7 @@ describe("live sync progress", () => {
     it("shows a progress bar named Sync progress with the part as its value", async () => {
       await mountDetails();
 
-      const bar = panel().querySelector("[role='progressbar']");
-      expect(bar?.getAttribute("aria-label")).toBe("Sync progress");
+      const bar = progressBar(tabletPanel());
       expect(bar?.getAttribute("aria-valuetext")).toBe("part 3 of 8");
       expect(bar?.getAttribute("aria-valuenow")).toBe("30");
     });
@@ -155,56 +170,73 @@ describe("live sync progress", () => {
 
       await mountDetails();
 
-      const bar = panel().querySelector("[role='progressbar']");
-      expect(bar?.getAttribute("aria-valuetext")).toBe("37%");
-      expect(paragraphs(panel())).toEqual(["Started 12 seconds ago", "Receiving its library", "26 of 70 MB"]);
+      expect(progressBar(tabletPanel())?.getAttribute("aria-valuetext")).toBe("37%");
+      expect(paragraphs(tabletPanel())).toEqual(["Started 12 seconds ago", "Receiving its library", "26 of 70 MB"]);
     });
 
-    it("leaves out the megabytes and the bar when the upload has no known length", async () => {
-      sync.progress.mockResolvedValue(listing(progress({ parts: null, bytes: { received: 5 * MB, expected: 0 } })));
+    it("leaves the part out for a sync sent in one part", async () => {
+      sync.progress.mockResolvedValue(listing(progress({ parts: { done: 0, total: 1 } })));
 
       await mountDetails();
 
-      expect(paragraphs(panel())).toEqual(["Started 12 seconds ago", "Receiving its library"]);
-      expect(panel().querySelector("[role='progressbar']")).toBeNull();
+      expect(paragraphs(tabletPanel())).toContain("Receiving its library");
+      expect(progressBar(tabletPanel())?.getAttribute("aria-valuetext")).toBe("37%");
     });
 
-    it("says each step's state and marks the current one", async () => {
+    it("leaves out the megabytes and the bar when the upload has no known length", async () => {
+      sync.progress.mockResolvedValue(listing(progress({ parts: null, upload: { received: 5 * MB, expected: 0 } })));
+
+      await mountDetails();
+
+      expect(paragraphs(tabletPanel())).toEqual(["Started 12 seconds ago", "Receiving its library"]);
+      expect(progressBar(tabletPanel())).toBeNull();
+    });
+
+    it("lists the sync steps with each one's state and marks the current one", async () => {
       sync.progress.mockResolvedValue(listing(progress({ stage: "merging" })));
 
       await mountDetails();
 
-      expect(steps(panel())).toEqual([
+      const items = stepItems(tabletPanel());
+      expect(items.map(text)).toEqual([
         "Received from device, done",
         "Merging with the library, in progress",
         "Sending back what it lacks, not started",
       ]);
-      const current = [...panel().querySelectorAll("ol > li")].filter((step) => step.hasAttribute("aria-current"));
-      expect(current.map(text)).toEqual(["Merging with the library, in progress"]);
-      expect(current[0]?.getAttribute("aria-current")).toBe("step");
+      expect(items.map((item) => item.getAttribute("aria-current"))).toEqual([null, "step", null]);
     });
 
-    it("spins only on the step in progress and stays still for reduced motion", async () => {
+    it("says the device is still being received from while the upload runs", async () => {
       await mountDetails();
 
-      const spinners = [...panel().querySelectorAll("ol > li svg.animate-spin")];
-      expect(spinners).toHaveLength(1);
-      expect(spinners[0]?.closest("li")?.getAttribute("aria-current")).toBe("step");
-      expect(spinners[0]?.classList.contains("motion-reduce:animate-none")).toBe(true);
-      expect(spinners[0]?.getAttribute("aria-hidden")).toBe("true");
+      expect(stepItems(tabletPanel()).map(text)).toEqual([
+        "Receiving from device, in progress",
+        "Merging with the library, not started",
+        "Sending back what it lacks, not started",
+      ]);
+    });
+
+    it("hides the step icons from assistive technology", async () => {
+      await mountDetails();
+
+      const icons = stepItems(tabletPanel()).flatMap((item) => [...item.querySelectorAll("svg")]);
+      expect(icons).toHaveLength(3);
+      expect(icons.every((icon) => icon.getAttribute("aria-hidden") === "true")).toBe(true);
     });
 
     it("estimates the time left once it has watched the upload for three seconds", async () => {
-      const received = [26, 30, 34, 38, 42].map((mb) => listing(progress({ parts: null, bytes: { received: mb * MB, expected: 70 * MB } })));
+      const received = [26, 30, 34, 38, 42].map((mb) =>
+        listing(progress({ parts: null, upload: { received: mb * MB, expected: 70 * MB } })),
+      );
       received.forEach((list) => sync.progress.mockResolvedValueOnce(list));
       await mountDetails();
 
       await poll();
       await poll();
-      expect(paragraphs(panel())).toContain("34 of 70 MB");
+      expect(paragraphs(tabletPanel())).toContain("34 of 70 MB");
 
       await poll();
-      expect(paragraphs(panel())).toContain("38 of 70 MB · about 8 seconds left");
+      expect(paragraphs(tabletPanel())).toContain("38 of 70 MB · about 8 seconds left");
     });
 
     it("shows one panel per device when two sync at once", async () => {
@@ -214,10 +246,7 @@ describe("live sync progress", () => {
 
       await mountDetails();
 
-      expect(panels().map((section) => text(section.querySelector("h3")))).toEqual([
-        "Galaxy Tab S9 is syncing",
-        "Pixel is syncing",
-      ]);
+      expect(regions().map(accessibleName)).toEqual(["Galaxy Tab S9 is syncing", "Pixel is syncing"]);
     });
 
     it("is absent while nothing syncs", async () => {
@@ -226,79 +255,84 @@ describe("live sync progress", () => {
 
       await mountDetails();
 
-      expect(panels()).toEqual([]);
+      expect(regions()).toEqual([]);
     });
   });
 
   describe("the announcement", () => {
-    it("is one polite region that changes only when the stage does", async () => {
+    it("says when a device starts and when it finishes, and nothing for a stage change", async () => {
+      sync.status.mockResolvedValue(IDLE);
       sync.progress
+        .mockResolvedValueOnce(listing())
         .mockResolvedValueOnce(listing(progress()))
-        .mockResolvedValueOnce(listing(progress({ bytes: { received: 40 * MB, expected: 70 * MB } })))
-        .mockResolvedValueOnce(listing(progress({ stage: "merging" })));
+        .mockResolvedValueOnce(listing(progress({ stage: "merging" })))
+        .mockResolvedValue(listing());
       await mountDetails();
-      const region = document.querySelector("[data-sync-announcement]");
-      const changes: string[] = [];
-      new MutationObserver(() => changes.push(announcement())).observe(region as Node, {
-        characterData: true,
-        childList: true,
-        subtree: true,
-      });
+      expect(announcement()).toBe("");
 
-      expect(document.querySelectorAll("[data-sync-announcement]")).toHaveLength(1);
-      expect(region?.getAttribute("aria-live")).toBe("polite");
-      expect(announcement()).toBe("Galaxy Tab S9: receiving its library");
+      await poll(5_000);
+      expect(announcement()).toBe("Galaxy Tab S9 started syncing");
 
       await poll();
-      expect(changes).toEqual([]);
+      expect(announcement()).toBe("Galaxy Tab S9 started syncing");
 
       await poll();
-      expect(changes).toEqual(["Galaxy Tab S9: merging with the library"]);
+      expect(announcement()).toBe("Galaxy Tab S9 finished syncing");
     });
 
-    it("is present and empty before any sync so a later change is announced", async () => {
-      sync.status.mockResolvedValue(IDLE);
-      sync.progress.mockResolvedValue(listing());
+    it("announces a second device on its own", async () => {
+      const pixel = progress({ device_id: "pixel", device_name: "Pixel" });
+      sync.progress.mockResolvedValueOnce(listing(progress())).mockResolvedValue(listing(progress(), pixel));
+      await mountDetails();
+      expect(announcement()).toBe("Galaxy Tab S9 started syncing");
 
+      await poll();
+
+      expect(announcement()).toBe("Pixel started syncing");
+    });
+
+    it("keeps the backup status region first, so both are announced apart", async () => {
       await mountDetails();
 
-      expect(document.querySelectorAll("[data-sync-announcement]")).toHaveLength(1);
-      expect(announcement()).toBe("");
+      expect(document.querySelectorAll("[role='status']").length).toBeGreaterThanOrEqual(2);
     });
   });
 
   describe("polling", () => {
-    it("asks every second while the status says a sync is running", async () => {
+    it("asks every five seconds while the key is idle", async () => {
+      sync.status.mockResolvedValue(IDLE);
+      sync.progress.mockResolvedValue(listing());
       await mountDetails();
       expect(sync.progress).toHaveBeenCalledTimes(1);
       expect(sync.progress).toHaveBeenCalledWith("key1");
 
-      await poll();
-      await poll();
+      await poll(4_000);
+      expect(sync.progress).toHaveBeenCalledTimes(1);
 
-      expect(sync.progress).toHaveBeenCalledTimes(3);
+      await poll(1_000);
+      expect(sync.progress).toHaveBeenCalledTimes(2);
     });
 
-    it("does not ask at all while the key is idle", async () => {
+    it("speeds up to every second once a sync is listed and slows down again when it ends", async () => {
       sync.status.mockResolvedValue(IDLE);
-
+      sync.progress
+        .mockResolvedValueOnce(listing())
+        .mockResolvedValueOnce(listing(progress()))
+        .mockResolvedValueOnce(listing(progress()))
+        .mockResolvedValue(listing());
       await mountDetails();
-      await poll(10_000);
 
-      expect(sync.progress).not.toHaveBeenCalled();
-    });
-
-    it("keeps asking while a sync is listed even after the status stops saying so", async () => {
-      sync.status.mockResolvedValue(IDLE);
-      sync.progress.mockResolvedValue(listing(progress()));
-      const { queryClient } = await mountDetails();
-      queryClient.setQueryData(["syncProgress", "key1"], listing(progress()));
-      await flushPromises();
-
+      await poll(5_000);
+      expect(sync.progress).toHaveBeenCalledTimes(2);
       await poll();
+      expect(sync.progress).toHaveBeenCalledTimes(3);
       await poll();
+      expect(sync.progress).toHaveBeenCalledTimes(4);
 
-      expect(sync.progress.mock.calls.length).toBeGreaterThanOrEqual(2);
+      await poll(4_000);
+      expect(sync.progress).toHaveBeenCalledTimes(4);
+      await poll(1_000);
+      expect(sync.progress).toHaveBeenCalledTimes(5);
     });
 
     it("stops while the tab is hidden and resumes when it shows again", async () => {
@@ -307,7 +341,7 @@ describe("live sync progress", () => {
       const before = sync.progress.mock.calls.length;
 
       focusManager.setFocused(false);
-      await poll(5_000);
+      await poll(20_000);
       expect(sync.progress).toHaveBeenCalledTimes(before);
 
       focusManager.setFocused(true);
@@ -315,7 +349,21 @@ describe("live sync progress", () => {
       expect(sync.progress.mock.calls.length).toBeGreaterThan(before);
     });
 
-    it("refetches the status, devices and history once when the sync ends, then goes quiet", async () => {
+    it("refetches the status once when it notices a sync starting", async () => {
+      sync.status.mockResolvedValue(IDLE);
+      sync.progress.mockResolvedValueOnce(listing()).mockResolvedValue(listing(progress()));
+      await mountDetails();
+      const before = sync.status.mock.calls.length;
+
+      await poll(5_000);
+      expect(sync.status.mock.calls.length - before).toBe(1);
+
+      await poll();
+      await poll();
+      expect(sync.status.mock.calls.length - before).toBe(1);
+    });
+
+    it("refetches the status, devices and history once when the sync ends", async () => {
       sync.progress.mockResolvedValueOnce(listing(progress())).mockResolvedValue(listing());
       await mountDetails();
       sync.status.mockResolvedValue(IDLE);
@@ -327,14 +375,12 @@ describe("live sync progress", () => {
 
       await poll();
 
-      expect(panels()).toEqual([]);
+      expect(regions()).toEqual([]);
       expect(sync.status.mock.calls.length - before.status).toBe(1);
       expect(sync.devices.mock.calls.length - before.devices).toBe(1);
       expect(sync.log.mock.calls.length - before.log).toBe(1);
 
-      const asked = sync.progress.mock.calls.length;
       await poll(10_000);
-      expect(sync.progress).toHaveBeenCalledTimes(asked);
       expect(sync.devices.mock.calls.length - before.devices).toBe(1);
     });
 
@@ -344,19 +390,19 @@ describe("live sync progress", () => {
       const before = sync.progress.mock.calls.length;
 
       wrapper.unmount();
-      await poll(5_000);
+      await poll(20_000);
 
       expect(sync.progress).toHaveBeenCalledTimes(before);
     });
 
-    it("shows no panel and backs off when progress cannot be loaded", async () => {
+    it("shows no panel and asks only every five seconds when progress cannot be loaded", async () => {
       sync.progress.mockRejectedValue(new Error("offline"));
 
       await mountDetails();
       await poll(4_000);
 
-      expect(panels()).toEqual([]);
-      expect(sync.progress.mock.calls.length).toBeLessThanOrEqual(2);
+      expect(regions()).toEqual([]);
+      expect(sync.progress).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -369,9 +415,10 @@ describe("live sync progress", () => {
 
       await mountDetails();
 
-      const badges = (row: HTMLElement) => [...row.querySelectorAll("[data-slot='badge']")].map(text);
-      expect(badges(deviceRow("Galaxy Tab S9"))).toEqual(["Syncing now"]);
-      expect(badges(deviceRow("Pixel"))).toEqual(["Up to date"]);
+      expect(text(deviceRow("Galaxy Tab S9"))).toContain("Syncing now");
+      expect(text(deviceRow("Galaxy Tab S9"))).not.toContain("Up to date");
+      expect(text(deviceRow("Pixel"))).toContain("Up to date");
+      expect(text(deviceRow("Pixel"))).not.toContain("Syncing now");
     });
 
     it("goes back to the usual badge once the sync is over", async () => {
@@ -381,7 +428,7 @@ describe("live sync progress", () => {
 
       await poll();
 
-      expect(text(deviceRow("Galaxy Tab S9").querySelector("[data-slot='badge']"))).toBe("Up to date");
+      expect(deviceRow("Galaxy Tab S9").textContent).toContain("Up to date");
     });
   });
 });

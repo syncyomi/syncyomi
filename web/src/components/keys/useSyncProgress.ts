@@ -1,34 +1,36 @@
-import { computed, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from "vue";
+import { computed, ref, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { progressQuery, reloadNewestSyncLogPage, syncKeys } from "@/api/syncQueries";
 import { syncActivityStamp } from "./syncHistoryModel";
-import { shouldPollProgress, syncWork, trackWork, type EstimateState } from "./syncProgressModel";
-
-const POLL_MS = 1_000;
-const RETRY_MS = 5_000;
+import {
+  progressPollInterval,
+  syncAnnouncement,
+  syncWork,
+  trackWork,
+  type EstimateState,
+} from "./syncProgressModel";
 
 export interface KeySyncProgress {
   readonly syncs: ComputedRef<readonly SyncProgress[]>;
   readonly estimates: ShallowRef<ReadonlyMap<string, EstimateState>>;
   readonly fetchedAt: ComputedRef<number>;
+  readonly announcement: Ref<string>;
 }
 
 export const useSyncProgress = (
   key: string,
   status: Readonly<Ref<SyncStatus | null | undefined>>,
-  statusAt: Readonly<Ref<number>>,
 ): KeySyncProgress => {
   const queryClient = useQueryClient();
   const listed = shallowRef<readonly SyncProgress[]>([]);
   const estimates = shallowRef<ReadonlyMap<string, EstimateState>>(new Map());
+  const announcement = ref("");
 
-  const active = computed(() => shouldPollProgress(status.value, listed.value.length, statusAt.value));
   const query = useQuery({
     ...progressQuery(key),
-    enabled: active,
-    refetchInterval: (current) => (current.state.status === "error" ? RETRY_MS : POLL_MS),
+    refetchInterval: (current) =>
+      progressPollInterval(current.state.data?.syncs.length ?? 0, current.state.status === "error"),
   });
-  const fetchedAt = computed(() => query.dataUpdatedAt.value || Date.now());
 
   const refreshAfterSync = async () => {
     const before = syncActivityStamp(status.value);
@@ -51,11 +53,21 @@ export const useSyncProgress = (
       }
       estimates.value = next;
 
+      announcement.value = syncAnnouncement(previous, current) ?? announcement.value;
+      const wasOpen = new Set(previous.map((sync) => sync.device_id));
       const open = new Set(current.map((sync) => sync.device_id));
       if (previous.some((sync) => !open.has(sync.device_id))) void refreshAfterSync();
+      else if (current.some((sync) => !wasOpen.has(sync.device_id))) {
+        void queryClient.invalidateQueries({ queryKey: syncKeys.status(key) });
+      }
     },
     { immediate: true },
   );
 
-  return { syncs: computed(() => listed.value), estimates, fetchedAt };
+  return {
+    syncs: computed(() => listed.value),
+    estimates,
+    fetchedAt: computed(() => query.dataUpdatedAt.value),
+    announcement,
+  };
 };

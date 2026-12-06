@@ -35,15 +35,14 @@
               >
                 <RouterLink :to="{ name: link.name }" @click="closeSheetAfterNavigation">
                   <component :is="link.icon" aria-hidden="true" />
-                  <span
-                    >{{ link.label }}<span v-if="link.name === 'Keys' && syncing > 0" class="sr-only">
-                      ({{ syncingLabel }})</span
-                    ></span
-                  >
+                  <span>
+                    {{ link.label }}
+                    <span v-if="badgeFor(link.name)" class="sr-only">({{ badgeFor(link.name) }})</span>
+                  </span>
                 </RouterLink>
               </SidebarMenuButton>
-              <SidebarMenuBadge v-if="link.name === 'Keys' && syncing > 0" aria-hidden="true" class="px-0">
-                <Badge class="py-0" variant="outline">{{ syncingLabel }}</Badge>
+              <SidebarMenuBadge v-if="badgeFor(link.name)" aria-hidden="true" class="px-0">
+                <Badge class="py-0" variant="outline">{{ badgeFor(link.name) }}</Badge>
               </SidebarMenuBadge>
             </SidebarMenuItem>
           </SidebarMenu>
@@ -133,7 +132,9 @@ const release = useAvailableRelease();
 const updateAvailable = computed(() => release.value !== null);
 
 const syncing = useSyncingCount();
-const syncingLabel = computed(() => `${formatCount(syncing.value)} syncing`);
+
+const badgeFor = (page: (typeof NAV_LINKS)[number]["name"]): string | null =>
+  page === "Keys" && syncing.value > 0 ? `${formatCount(syncing.value)} syncing` : null;
 
 const serverVersion = computed(() => {
   const version = config.value?.version;

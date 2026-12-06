@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   bytesLabel,
+  openSyncCount,
+  progressPollInterval,
   progressPercent,
   progressSteps,
   progressValueText,
   secondsLeft,
-  shouldPollProgress,
   showsTimeLeft,
-  stageAnnouncement,
+  syncAnnouncement,
   stageLine,
   startedLabel,
   syncTitle,
@@ -27,12 +28,11 @@ const progress = (extra: Partial<SyncProgress> = {}): SyncProgress => ({
   kind: "full",
   stage: "receiving",
   parts: null,
-  bytes: { received: 0, expected: 0 },
+  upload: { received: 0, expected: 0 },
   bytes_received: 0,
   uploaded_items: 0,
   sent_items: 0,
   started_at: "2026-12-07T14:25:00Z",
-  last_activity_at: "2026-12-07T14:25:12Z",
   ...extra,
 });
 
@@ -131,7 +131,7 @@ describe("trackWork", () => {
 
 describe("syncWork", () => {
   it("measures an upload without parts in bytes", () => {
-    expect(syncWork(progress({ bytes: { received: 26 * MB, expected: 70 * MB } }))).toEqual({
+    expect(syncWork(progress({ upload: { received: 26 * MB, expected: 70 * MB } }))).toEqual({
       series: `bytes:${70 * MB}`,
       done: 26 * MB,
       total: 70 * MB,
@@ -139,34 +139,35 @@ describe("syncWork", () => {
   });
 
   it("measures a sync in parts in parts, counting the part in flight by its bytes", () => {
-    const sync = progress({ parts: { done: 2, total: 8 }, bytes: { received: 5 * MB, expected: 10 * MB } });
+    const sync = progress({ parts: { done: 2, total: 8 }, upload: { received: 5 * MB, expected: 10 * MB } });
 
     expect(syncWork(sync)).toEqual({ series: "parts:8", done: 2.5, total: 8 });
   });
 
   it("counts only finished parts when the part in flight has no known length", () => {
-    const sync = progress({ parts: { done: 2, total: 8 }, bytes: { received: 5 * MB, expected: 0 } });
+    const sync = progress({ parts: { done: 2, total: 8 }, upload: { received: 5 * MB, expected: 0 } });
 
     expect(syncWork(sync)).toEqual({ series: "parts:8", done: 2, total: 8 });
   });
 
   it("never counts past the last part", () => {
-    const sync = progress({ parts: { done: 8, total: 8 }, bytes: { received: 5, expected: 5 } });
+    const sync = progress({ parts: { done: 8, total: 8 }, upload: { received: 5, expected: 5 } });
 
     expect(syncWork(sync)?.done).toBe(8);
   });
 
   it("has nothing to measure without parts or a known length", () => {
-    expect(syncWork(progress({ bytes: { received: 5 * MB, expected: 0 } }))).toBeNull();
+    expect(syncWork(progress({ upload: { received: 5 * MB, expected: 0 } }))).toBeNull();
   });
 });
 
 describe("the progress bar", () => {
   it.each([
-    ["bytes", progress({ bytes: { received: 26 * MB, expected: 70 * MB } }), 37, "37%"],
+    ["bytes", progress({ upload: { received: 26 * MB, expected: 70 * MB } }), 37, "37%"],
     ["parts", progress({ parts: { done: 2, total: 8 } }), 25, "part 3 of 8"],
     ["the last part", progress({ parts: { done: 8, total: 8 } }), 100, "part 8 of 8"],
-    ["more than expected", progress({ bytes: { received: 80, expected: 70 } }), 100, "100%"],
+    ["more than expected", progress({ upload: { received: 80, expected: 70 } }), 100, "100%"],
+    ["a single part", progress({ parts: { done: 0, total: 1 }, upload: { received: 35, expected: 70 } }), 50, "50%"],
   ])("shows %s", (_name, sync, percent, text) => {
     expect(progressPercent(sync)).toBe(percent);
     expect(progressValueText(sync)).toBe(text);
@@ -184,6 +185,8 @@ describe("stageLine", () => {
     [progress({ stage: "sending" }), "Sending back what it lacks"],
     [progress({ stage: "receiving", parts: { done: 2, total: 8 } }), "Receiving its library · part 3 of 8"],
     [progress({ stage: "sending", parts: { done: 7, total: 8 } }), "Sending back what it lacks · part 8 of 8"],
+    [progress({ stage: "receiving", parts: { done: 0, total: 1 } }), "Receiving its library"],
+    [progress({ stage: "sending", parts: { done: 0, total: 1 } }), "Sending back what it lacks"],
     [progress({ stage: "waiting" }), "Getting ready"],
     [progress({ stage: "waiting", parts: { done: 2, total: 8 } }), "Waiting for the next part · part 3 of 8"],
     [progress({ stage: "waiting", parts: { done: 8, total: 8 } }), "Finishing up"],
@@ -202,23 +205,27 @@ describe("bytesLabel", () => {
     [{ received: 300, expected: 900 }, "300 of 900 B"],
     [{ received: 1.5 * 1024 * MB, expected: 2 * 1024 * MB }, "1.5 of 2.0 GB"],
   ])("%j reads %j", (bytes, label) => {
-    expect(bytesLabel(progress({ bytes }))).toBe(label);
+    expect(bytesLabel(progress({ upload: bytes }))).toBe(label);
   });
 
   it("is absent when the length is not known", () => {
-    expect(bytesLabel(progress({ bytes: { received: 26 * MB, expected: 0 } }))).toBeNull();
+    expect(bytesLabel(progress({ upload: { received: 26 * MB, expected: 0 } }))).toBeNull();
   });
 });
 
 describe("progressSteps", () => {
   const states = (sync: SyncProgress) => progressSteps(sync).map((step) => step.state);
+  const labels = (sync: SyncProgress) => progressSteps(sync).map((step) => step.label);
 
-  it("names the three steps", () => {
-    expect(progressSteps(progress()).map((step) => step.label)).toEqual([
-      "Received from device",
+  it("names the first step for what is happening and the others plainly", () => {
+    expect(labels(progress({ stage: "receiving" }))).toEqual([
+      "Receiving from device",
       "Merging with the library",
       "Sending back what it lacks",
     ]);
+    expect(labels(progress({ stage: "merging" }))[0]).toBe("Received from device");
+    expect(labels(progress({ stage: "waiting" }))[0]).toBe("Receiving from device");
+    expect(labels(progress({ stage: "waiting", bytes_received: 10 }))[0]).toBe("Received from device");
   });
 
   it.each([
@@ -247,26 +254,35 @@ describe("what is said", () => {
     expect(startedLabel("2026-12-07T14:25:30Z", NOW)).toBe("Started just now");
   });
 
-  it("announces the stage of each device and nothing that changes every second", () => {
-    const tablet = progress({ stage: "merging", parts: { done: 2, total: 8 }, bytes: { received: 5, expected: 9 } });
-    const phone = progress({ device_id: "phone", device_name: "Pixel", stage: "receiving" });
+  it("announces a device when it starts and when it finishes, and nothing in between", () => {
+    const tablet = progress();
+    const merging = progress({ stage: "merging", upload: { received: 5, expected: 9 } });
 
-    expect(stageAnnouncement([tablet])).toBe("Galaxy Tab S9: merging with the library");
-    expect(stageAnnouncement([tablet, phone])).toBe(
-      "Galaxy Tab S9: merging with the library. Pixel: receiving its library",
-    );
-    expect(stageAnnouncement([])).toBe("");
+    expect(syncAnnouncement([], [tablet])).toBe("Galaxy Tab S9 started syncing");
+    expect(syncAnnouncement([tablet], [merging])).toBeNull();
+    expect(syncAnnouncement([merging], [])).toBe("Galaxy Tab S9 finished syncing");
+    expect(syncAnnouncement([], [])).toBeNull();
   });
 
-  it("does not announce the pause between requests", () => {
-    expect(stageAnnouncement([progress({ stage: "waiting" })])).toBe("");
+  it("gives each of two devices its own announcement", () => {
+    const tablet = progress();
+    const phone = progress({ device_id: "phone", device_name: "Pixel" });
+
+    expect(syncAnnouncement([tablet], [tablet, phone])).toBe("Pixel started syncing");
+    expect(syncAnnouncement([tablet, phone], [phone])).toBe("Galaxy Tab S9 finished syncing");
+    expect(syncAnnouncement([], [tablet, phone])).toBe("Galaxy Tab S9 started syncing. Pixel started syncing");
+    expect(syncAnnouncement([tablet], [phone])).toBe("Galaxy Tab S9 finished syncing. Pixel started syncing");
+  });
+
+  it("names a device that reported no name", () => {
+    expect(syncAnnouncement([], [progress({ device_name: "" })])).toBe("A device started syncing");
   });
 });
 
 describe("showsTimeLeft", () => {
   it.each([
-    [progress({ stage: "receiving", bytes: { received: 1, expected: 9 } }), true],
-    [progress({ stage: "merging", bytes: { received: 9, expected: 9 } }), false],
+    [progress({ stage: "receiving", upload: { received: 1, expected: 9 } }), true],
+    [progress({ stage: "merging", upload: { received: 9, expected: 9 } }), false],
     [progress({ stage: "merging", parts: { done: 2, total: 8 } }), true],
     [progress({ stage: "waiting", parts: { done: 8, total: 8 } }), false],
   ])("%#", (sync, expected) => {
@@ -274,41 +290,34 @@ describe("showsTimeLeft", () => {
   });
 });
 
-describe("shouldPollProgress", () => {
+describe("progressPollInterval", () => {
   it.each([
-    ["an idle key", status(), 0, false],
-    ["a key that is not used yet", null, 0, false],
-    ["a status that failed to load", undefined, 0, false],
-    ["a running sync", status({ last_status: "running" }), 0, true],
-    ["a sync the server counts", status({ syncing: 1 }), 0, true],
-    ["a sync still listed", status(), 1, true],
-    ["a sync that started long ago and never ended", status({ last_status: "running", last_event_at: "2026-12-07T13:00:00Z" }), 0, false],
-  ])("%s", (_name, current, open, expected) => {
-    expect(shouldPollProgress(current, open, NOW)).toBe(expected);
+    ["no sync listed", 0, false, 5_000],
+    ["a sync listed", 1, false, 1_000],
+    ["a failed request", 1, true, 5_000],
+  ])("%s", (_name, listed, failed, expected) => {
+    expect(progressPollInterval(listed, failed)).toBe(expected);
   });
 });
 
 describe("syncingTotal", () => {
-  it("adds up the syncs of every key with a fresh status", () => {
+  it("adds up the syncs of every key", () => {
     const statuses = [
-      { status: status({ syncing: 2 }), updatedAt: NOW - 5_000 },
-      { status: status({ last_status: "running" }), updatedAt: NOW - 5_000 },
-      { status: status({ last_status: "running", syncing: 1 }), updatedAt: NOW - 5_000 },
-      { status: status(), updatedAt: NOW - 5_000 },
-      { status: null, updatedAt: NOW - 5_000 },
-      { status: undefined, updatedAt: 0 },
+      status({ syncing: 2 }),
+      status({ last_status: "running" }),
+      status({ last_status: "running", syncing: 1 }),
+      status(),
+      null,
+      undefined,
     ];
 
     expect(syncingTotal(statuses, NOW)).toBe(4);
   });
 
-  it("ignores a status nobody has refreshed for a while", () => {
-    expect(syncingTotal([{ status: status({ syncing: 1 }), updatedAt: NOW - 3 * 60_000 }], NOW)).toBe(0);
-  });
-
   it("ignores a sync that stalled", () => {
     const stalled = status({ last_status: "running", last_event_at: "2026-12-07T13:00:00Z" });
 
-    expect(syncingTotal([{ status: stalled, updatedAt: NOW }], NOW)).toBe(0);
+    expect(syncingTotal([stalled], NOW)).toBe(0);
+    expect(openSyncCount(stalled, NOW)).toBe(0);
   });
 });

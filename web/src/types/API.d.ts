@@ -97,12 +97,11 @@ interface SyncProgress {
   kind: "full" | "delta";
   stage: SyncStage;
   parts: { done: number; total: number } | null;
-  bytes: { received: number; expected: number };
+  upload: { received: number; expected: number };
   bytes_received: number;
   uploaded_items: number;
   sent_items: number;
   started_at: string;
-  last_activity_at: string;
 }
 
 interface SyncProgressList {

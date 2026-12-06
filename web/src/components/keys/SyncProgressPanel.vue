@@ -1,5 +1,5 @@
 <template>
-  <section :aria-labelledby="titleId" data-sync-progress>
+  <section :aria-labelledby="titleId">
     <Card class="gap-3 p-4">
       <div class="flex min-w-0 flex-col gap-0.5">
         <h3 :id="titleId" class="text-base font-semibold break-words">{{ syncTitle(sync) }}</h3>
@@ -18,14 +18,18 @@
         :model-value="percent"
       />
 
-      <ol aria-label="Steps" class="flex flex-col gap-x-6 gap-y-1.5 text-sm md:flex-row md:flex-wrap">
+      <ol aria-label="Sync steps" class="flex flex-col gap-x-6 gap-y-1.5 text-sm md:flex-row md:flex-wrap">
         <li
           v-for="step in steps"
           :key="step.label"
           :aria-current="step.state === 'current' ? 'step' : undefined"
           :class="cn('flex items-center gap-2', step.state === 'upcoming' && 'text-muted-foreground')"
         >
-          <CheckIcon v-if="step.state === 'done'" aria-hidden="true" class="size-4 shrink-0 text-green-700 dark:text-green-400" />
+          <CheckIcon
+            v-if="step.state === 'done'"
+            aria-hidden="true"
+            class="size-4 shrink-0 text-callout-good-foreground"
+          />
           <Spinner
             v-else-if="step.state === 'current'"
             aria-hidden="true"

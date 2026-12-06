@@ -94,6 +94,7 @@ describe("AppSidebar", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -212,16 +213,56 @@ describe("AppSidebar", () => {
       expect(accessibleName(keysLink())).toBe("API keys");
     });
 
-    it("drops the badge when no page has refreshed the status for a while", async () => {
-      const stale = clientKnowing({ key1: syncStatus({ syncing: 1 }) }, Date.now() - 3 * 60_000);
+    it("keeps the badge on any page by rechecking only the keys that are syncing", async () => {
+      vi.useFakeTimers();
+      const known = clientKnowing({ key1: syncStatus({ syncing: 1 }), key2: syncStatus({ syncing: 0 }) });
+      api.status.mockResolvedValue(syncStatus({ syncing: 1 }));
+      await mountSidebar("/logs", { queryClient: known });
+      expect(api.status).not.toHaveBeenCalled();
 
-      await mountSidebar("/logs", { queryClient: stale });
+      await vi.advanceTimersByTimeAsync(15_000);
+      await flushPromises();
+      expect(api.status.mock.calls).toEqual([["key1"]]);
+      expect(accessibleName(keysBadge())).toBe("1 syncing");
 
-      expect(keysBadge()).toBeNull();
+      await vi.advanceTimersByTimeAsync(15_000);
+      await flushPromises();
+      expect(api.status).toHaveBeenCalledTimes(2);
     });
 
-    it("asks the server for no keys or statuses of its own", async () => {
-      await mountSidebar("/logs", { queryClient: clientKnowing({ key1: syncStatus({ syncing: 1 }) }) });
+    it("drops the badge and stops rechecking once the sync is over", async () => {
+      vi.useFakeTimers();
+      api.status.mockResolvedValue(syncStatus({ syncing: 0 }));
+      await mountSidebar("/settings", { queryClient: clientKnowing({ key1: syncStatus({ syncing: 1 }) }) });
+
+      await vi.advanceTimersByTimeAsync(15_000);
+      await flushPromises();
+      expect(keysBadge()).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      await flushPromises();
+      expect(api.status).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves a status alone that a page has just refreshed", async () => {
+      vi.useFakeTimers();
+      const known = clientKnowing({ key1: syncStatus({ syncing: 1 }) });
+      await mountSidebar("/keys", { queryClient: known });
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      known.setQueryData(["syncStatus", "key1"], syncStatus({ syncing: 1 }));
+      await vi.advanceTimersByTimeAsync(5_000);
+      await flushPromises();
+
+      expect(api.status).not.toHaveBeenCalled();
+    });
+
+    it("asks the server for nothing while no key is syncing", async () => {
+      vi.useFakeTimers();
+      await mountSidebar("/logs", { queryClient: clientKnowing({ key1: syncStatus({ syncing: 0 }) }) });
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      await flushPromises();
 
       expect(api.keys).not.toHaveBeenCalled();
       expect(api.status).not.toHaveBeenCalled();

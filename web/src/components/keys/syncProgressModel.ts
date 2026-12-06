@@ -35,7 +35,9 @@ const MAX_SECONDS_LEFT = 60 * 60;
 const EXACT_SECONDS = 10;
 const SECONDS_STEP = 5;
 const MINUTE_SECONDS = 60;
-const FRESH_STATUS_MS = 2 * 60_000;
+const IDLE_POLL_MS = 5_000;
+const LIVE_POLL_MS = 1_000;
+const SINGLE_PART = 1;
 const KIB = 1024;
 const BYTE_UNITS = ["B", "KB", "MB", "GB"] as const;
 const FRACTION_BELOW = 10;
@@ -46,7 +48,9 @@ const STAGE_TEXT = {
   sending: "Sending back what it lacks",
 } as const satisfies Record<Exclude<SyncStage, "waiting">, string>;
 
-const STEP_LABELS = ["Received from device", STAGE_TEXT.merging, STAGE_TEXT.sending] as const;
+const RECEIVING_STEP = "Receiving from device";
+const RECEIVED_STEP = "Received from device";
+const LATER_STEPS = [STAGE_TEXT.merging, STAGE_TEXT.sending] as const;
 
 const STEP_STATES = {
   receiving: ["current", "upcoming", "upcoming"],
@@ -85,7 +89,7 @@ export const trackWork = (previous: EstimateState | undefined, work: SyncWork, a
 const partsLeft = (sync: SyncProgress): boolean => sync.parts !== null && sync.parts.done < sync.parts.total;
 
 export const syncWork = (sync: SyncProgress): SyncWork | null => {
-  const { parts, bytes } = sync;
+  const { parts, upload: bytes } = sync;
   if (parts && parts.total > 0) {
     const inFlight = bytes.expected > 0 ? Math.min(1, bytes.received / bytes.expected) : 0;
     return { series: `parts:${parts.total}`, done: Math.min(parts.done + inFlight, parts.total), total: parts.total };
@@ -102,13 +106,16 @@ export const progressPercent = (sync: SyncProgress): number | null => {
 const partLabel = (parts: NonNullable<SyncProgress["parts"]>): string =>
   `part ${Math.min(parts.done + 1, parts.total)} of ${parts.total}`;
 
+const hasSeveralParts = (sync: SyncProgress): sync is SyncProgress & { parts: NonNullable<SyncProgress["parts"]> } =>
+  sync.parts !== null && sync.parts.total > SINGLE_PART;
+
 export const progressValueText = (sync: SyncProgress): string =>
-  sync.parts ? partLabel(sync.parts) : `${progressPercent(sync) ?? 0}%`;
+  hasSeveralParts(sync) ? partLabel(sync.parts) : `${progressPercent(sync) ?? 0}%`;
 
 const hasReceived = (sync: SyncProgress): boolean => sync.bytes_received > 0 || (sync.parts?.done ?? 0) > 0;
 
 const withPart = (text: string, sync: SyncProgress): string =>
-  sync.parts ? `${text} · ${partLabel(sync.parts)}` : text;
+  hasSeveralParts(sync) ? `${text} · ${partLabel(sync.parts)}` : text;
 
 export const stageLine = (sync: SyncProgress): string => {
   if (sync.stage !== "waiting") return withPart(STAGE_TEXT[sync.stage], sync);
@@ -117,7 +124,7 @@ export const stageLine = (sync: SyncProgress): string => {
 };
 
 export const bytesLabel = (sync: SyncProgress): string | null => {
-  const { received, expected } = sync.bytes;
+  const { received, expected } = sync.upload;
   if (expected <= 0) return null;
   const unit = Math.min(Math.floor(Math.log(expected) / Math.log(KIB)), BYTE_UNITS.length - 1);
   const size = KIB ** unit;
@@ -134,19 +141,23 @@ const stepStates = (sync: SyncProgress): readonly StepState[] => {
 
 export const progressSteps = (sync: SyncProgress): ProgressStep[] => {
   const states = stepStates(sync);
-  return STEP_LABELS.map((label, index) => ({ label, state: states[index] ?? "upcoming" }));
+  const labels = [states[0] === "done" ? RECEIVED_STEP : RECEIVING_STEP, ...LATER_STEPS];
+  return labels.map((label, index) => ({ label, state: states[index] ?? "upcoming" }));
 };
 
 const deviceLabel = (sync: SyncProgress): string => sync.device_name || "A device";
 
-const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
-
-export const stageAnnouncement = (syncs: readonly SyncProgress[]): string =>
-  syncs
-    .flatMap((sync) =>
-      sync.stage === "waiting" ? [] : [`${deviceLabel(sync)}: ${lowerFirst(STAGE_TEXT[sync.stage])}`],
-    )
-    .join(". ");
+export const syncAnnouncement = (
+  previous: readonly SyncProgress[],
+  current: readonly SyncProgress[],
+): string | null => {
+  const wasOpen = new Set(previous.map((sync) => sync.device_id));
+  const isOpen = new Set(current.map((sync) => sync.device_id));
+  const finished = previous.filter((sync) => !isOpen.has(sync.device_id)).map((sync) => `${deviceLabel(sync)} finished syncing`);
+  const started = current.filter((sync) => !wasOpen.has(sync.device_id)).map((sync) => `${deviceLabel(sync)} started syncing`);
+  const said = [...finished, ...started];
+  return said.length ? said.join(". ") : null;
+};
 
 export const syncTitle = (sync: SyncProgress): string => `${deviceLabel(sync)} is syncing`;
 
@@ -165,19 +176,11 @@ const isRunning = (status: SyncStatus | null | undefined, now: number): boolean 
   return !(Number.isFinite(startedAt) && now - startedAt > STALE_SYNC_MS);
 };
 
-const openSyncs = (status: SyncStatus | null | undefined, now: number): number =>
+export const openSyncCount = (status: SyncStatus | null | undefined, now: number): number =>
   Math.max(status?.syncing ?? 0, isRunning(status, now) ? 1 : 0);
 
-export const shouldPollProgress = (
-  status: SyncStatus | null | undefined,
-  listedSyncs: number,
-  now: number,
-): boolean => listedSyncs > 0 || openSyncs(status, now) > 0;
+export const progressPollInterval = (listedSyncs: number, failed: boolean): number =>
+  listedSyncs > 0 && !failed ? LIVE_POLL_MS : IDLE_POLL_MS;
 
-export const syncingTotal = (
-  statuses: readonly { status: SyncStatus | null | undefined; updatedAt: number }[],
-  now: number,
-): number =>
-  statuses
-    .filter(({ updatedAt }) => now - updatedAt < FRESH_STATUS_MS)
-    .reduce((total, { status }) => total + openSyncs(status, now), 0);
+export const syncingTotal = (statuses: readonly (SyncStatus | null | undefined)[], now: number): number =>
+  statuses.reduce((total, status) => total + openSyncCount(status, now), 0);

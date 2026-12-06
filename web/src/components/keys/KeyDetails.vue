@@ -60,6 +60,7 @@
     />
     <KeyBackups :fetched-at="fetchedAt" :key-value="keyValue" :status="status" />
     <KeySyncHistory :devices="allDevices" :fetched-at="fetchedAt" :key-value="keyValue" :status="status" />
+    <p class="sr-only" role="status">{{ announcement }}</p>
   </div>
 </template>
 
@@ -98,7 +99,7 @@ const props = defineProps<{ keyValue: string }>();
 
 const { status, health, isLoading: statusLoading, fetchedAt } = useKeyStatus(props.keyValue);
 const devices = useQuery(devicesQuery(props.keyValue));
-const { syncs, estimates, fetchedAt: progressAt } = useSyncProgress(props.keyValue, status, fetchedAt);
+const { syncs, estimates, fetchedAt: progressAt, announcement } = useSyncProgress(props.keyValue, status);
 const syncingDeviceIds = computed(() => new Set(syncs.value.map((sync) => sync.device_id)));
 
 const allDevices = computed(() => devices.data.value ?? []);
