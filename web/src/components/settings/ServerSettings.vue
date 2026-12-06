@@ -16,12 +16,7 @@
       </CardContent>
 
       <CardContent v-else-if="configResult.isError.value || !config" class="px-4 pb-4 sm:px-5">
-        <Alert>
-          <AlertTitle class="line-clamp-none">Could not load the server details.</AlertTitle>
-          <AlertDescription class="mt-2">
-            <Button class="min-h-11" variant="outline" @click="configResult.refetch()">Try again</Button>
-          </AlertDescription>
-        </Alert>
+        <LoadError message="Could not load the server details." @retry="configResult.refetch()" />
       </CardContent>
 
       <template v-else>
@@ -81,13 +76,12 @@ import { APIClient } from "@/api/APIClient";
 import { CONFIG_KEY, configQuery } from "@/api/configQueries";
 import { UPDATES_KEY, useAvailableRelease } from "@/api/updateQueries";
 import { displayVersion, normalizeVersion } from "@/utils/version";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import LoadError from "@/components/common/LoadError.vue";
 
 const ROW_CLASS = "flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-3 sm:px-5";
 const SHORT_COMMIT = 7;

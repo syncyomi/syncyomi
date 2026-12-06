@@ -19,12 +19,7 @@
       </CardHeader>
 
       <CardContent class="flex flex-col gap-3 border-t px-4 py-3 sm:px-5">
-        <Alert v-if="loadFailed">
-          <AlertTitle class="line-clamp-none">{{ TEXT.loadFailed }}</AlertTitle>
-          <AlertDescription class="mt-2">
-            <Button class="min-h-11" variant="outline" @click="retryLoad">Try again</Button>
-          </AlertDescription>
-        </Alert>
+        <LoadError v-if="loadFailed" :message="TEXT.loadFailed" @retry="retryLoad" />
 
         <p v-else-if="serverOff" class="text-sm text-muted-foreground">
           Passkeys are off on this server. Set <code class="font-mono">webauthnOrigin</code> in
@@ -117,11 +112,12 @@ import { PASSKEYS_KEY, capabilitiesQuery, passkeysQuery } from "@/api/passkeyQue
 import { MAX_PASSKEYS } from "@/domain/passkeyPolicy";
 import { focusElement } from "@/lib/focus";
 import { passkeysAvailable } from "@/utils/passkeys";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import LoadError from "@/components/common/LoadError.vue";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import AddPasskeyDialog from "./AddPasskeyDialog.vue";
 import { settingsErrorMessage } from "./settingsError";

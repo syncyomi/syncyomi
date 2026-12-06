@@ -53,12 +53,7 @@
                     <div class="flex flex-col gap-1">
                       <dt class="text-[13px] text-muted-foreground">Server address</dt>
                       <dd v-if="address.kind === 'reachable'">
-                        <InputGroup>
-                          <code :class="VALUE_CLASS">{{ address.address }}</code>
-                          <InputGroupAddon align="inline-end">
-                            <CopyButton subject="server address" :value="address.address" variant="ghost" />
-                          </InputGroupAddon>
-                        </InputGroup>
+                        <CopyField subject="server address" :value="address.address" />
                       </dd>
                       <dd v-else>
                         <Alert role="note">
@@ -75,15 +70,13 @@
                     <div class="flex flex-col gap-1">
                       <dt class="text-[13px] text-muted-foreground">API key</dt>
                       <dd>
-                        <InputGroup>
-                          <code :class="VALUE_CLASS">
-                            <template v-if="revealed">{{ apiKey.key }}</template>
-                            <template v-else>
-                              <span aria-hidden="true">{{ maskKey(apiKey.key) }}</span>
-                              <span class="sr-only">Hidden key ending in {{ keyEnding(apiKey.key) }}</span>
-                            </template>
-                          </code>
-                          <InputGroupAddon align="inline-end">
+                        <CopyField subject="API key" :value="apiKey.key">
+                          <template v-if="revealed">{{ apiKey.key }}</template>
+                          <template v-else>
+                            <span aria-hidden="true">{{ maskKey(apiKey.key) }}</span>
+                            <span class="sr-only">Hidden key ending in {{ keyEnding(apiKey.key) }}</span>
+                          </template>
+                          <template #actions>
                             <InputGroupButton
                               :aria-label="`${revealed ? 'Hide' : 'Show'} API key`"
                               class="px-3.5"
@@ -93,9 +86,8 @@
                             >
                               {{ revealed ? "Hide" : "Show" }}
                             </InputGroupButton>
-                            <CopyButton subject="API key" :value="apiKey.key" variant="ghost" />
-                          </InputGroupAddon>
-                        </InputGroup>
+                          </template>
+                        </CopyField>
                       </dd>
                     </div>
                   </dl>
@@ -160,9 +152,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
+import { InputGroupButton } from "@/components/ui/input-group";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
-import CopyButton from "@/components/common/CopyButton.vue";
+import CopyField from "@/components/common/CopyField.vue";
 import StepNumber from "@/components/common/StepNumber.vue";
 import { INLINE_LINK } from "@/components/common/linkStyles";
 import ConnectionWatch from "./ConnectionWatch.vue";
@@ -170,7 +162,6 @@ import { connectAddress } from "./connectModel";
 import { keyEnding, maskKey } from "./syncKeyModel";
 
 const STEP_CLASS = "flex-nowrap items-start gap-3.5 rounded-none border-x-0 border-b-0 px-4 py-4 sm:px-6";
-const VALUE_CLASS = "min-w-0 flex-1 px-3 py-2.5 font-mono text-[13px] break-all";
 
 defineProps<{ apiKey: APIKey }>();
 const open = defineModel<boolean>("open", { required: true });

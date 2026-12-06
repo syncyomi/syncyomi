@@ -31,7 +31,7 @@
           <ItemContent class="min-w-0 basis-60 gap-0.5">
             <ItemTitle>
               <RelativeTime class="first-letter:uppercase" :value="entry.created_at" />
-              <Badge v-if="index === 0" variant="news">Current</Badge>
+              <Badge v-if="index === 0" variant="info">Current</Badge>
             </ItemTitle>
             <ItemDescription class="line-clamp-none">
               {{ formatBackupTime(entry.created_at) }} · {{ formatBytes(entry.size) }} ·

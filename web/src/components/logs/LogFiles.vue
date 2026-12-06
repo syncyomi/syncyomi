@@ -19,12 +19,7 @@
         <Skeleton class="h-10 w-full" />
       </CardContent>
       <CardContent v-else-if="filesQuery.isError.value" class="px-4 pb-4">
-        <Alert>
-          <AlertTitle class="line-clamp-none">Could not load the log files.</AlertTitle>
-          <AlertDescription class="mt-2">
-            <Button class="min-h-11 px-4" variant="outline" @click="filesQuery.refetch()">Try again</Button>
-          </AlertDescription>
-        </Alert>
+        <LoadError message="Could not load the log files." @retry="filesQuery.refetch()" />
       </CardContent>
       <p v-else-if="files.length === 0" class="border-t px-4 py-3 text-muted-foreground">
         {{ emptyText }}
@@ -66,11 +61,11 @@ import { toast } from "vue-sonner";
 import { APIClient } from "@/api/APIClient";
 import { configQuery } from "@/api/configQueries";
 import { baseUrl } from "@/utils";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import LoadError from "@/components/common/LoadError.vue";
 import RelativeTime from "@/components/common/RelativeTime.vue";
 
 const headingId = useId();

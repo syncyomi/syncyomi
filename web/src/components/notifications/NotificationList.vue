@@ -9,12 +9,11 @@
     </Card>
   </div>
 
-  <Alert v-else-if="listQuery.isError.value">
-    <AlertTitle class="line-clamp-none">Could not load your notifications.</AlertTitle>
-    <AlertDescription class="mt-2">
-      <Button class="min-h-11 px-4" variant="outline" @click="listQuery.refetch()">Try again</Button>
-    </AlertDescription>
-  </Alert>
+  <LoadError
+    v-else-if="listQuery.isError.value"
+    message="Could not load your notifications."
+    @retry="listQuery.refetch()"
+  />
 
   <template v-else>
     <ul v-if="list.length" aria-label="Notifications" class="flex flex-col gap-5">
@@ -62,10 +61,9 @@ import { computed, nextTick, ref, useId, watch, type ComponentPublicInstance } f
 import { useQuery } from "@tanstack/vue-query";
 import { notificationsQuery } from "@/api/notificationQueries";
 import type { Notification, NotificationType } from "@/types/Notification";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import LoadError from "@/components/common/LoadError.vue";
 import NotificationCard from "./NotificationCard.vue";
 import NotificationDialog from "./NotificationDialog.vue";
 import TypePicker from "./TypePicker.vue";
