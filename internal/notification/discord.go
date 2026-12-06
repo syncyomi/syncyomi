@@ -4,12 +4,10 @@ import (
 	"bytes"
 	"crypto/tls"
 	"encoding/json"
-	"io"
 	"net/http"
 	"time"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
-	"github.com/SyncYomi/SyncYomi/pkg/errors"
 	"github.com/rs/zerolog"
 )
 
@@ -48,12 +46,14 @@ type discordSender struct {
 
 func NewDiscordSender(log zerolog.Logger, settings domain.Notification) domain.NotificationSender {
 	return &discordSender{
-		log:      log.With().Str("sender", "discord").Logger(),
+		log:      log.With().Str("sender", "discord").Str("name", settings.Name).Logger(),
 		Settings: settings,
 	}
 }
 
 func (a *discordSender) Send(event domain.NotificationEvent, payload domain.NotificationPayload) error {
+	d := newDelivery(a.log, event, urlSecrets(a.Settings.Webhook)...)
+
 	m := DiscordMessage{
 		Content: nil,
 		Embeds:  []DiscordEmbeds{a.buildEmbed(event, payload)},
@@ -61,14 +61,12 @@ func (a *discordSender) Send(event domain.NotificationEvent, payload domain.Noti
 
 	jsonData, err := json.Marshal(m)
 	if err != nil {
-		a.log.Error().Err(err).Msgf("discord client could not marshal data: %v", m)
-		return errors.Wrap(err, "could not marshal data: %+v", m)
+		return d.fail("could not marshal data", err, "")
 	}
 
 	req, err := http.NewRequest(http.MethodPost, a.Settings.Webhook, bytes.NewBuffer(jsonData))
 	if err != nil {
-		a.log.Error().Err(err).Msgf("discord client request error: %v", event)
-		return errors.Wrap(err, "could not create request")
+		return d.fail("could not create request", err, "")
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -82,24 +80,15 @@ func (a *discordSender) Send(event domain.NotificationEvent, payload domain.Noti
 	client := http.Client{Transport: t, Timeout: 30 * time.Second}
 	res, err := client.Do(req)
 	if err != nil {
-		a.log.Error().Err(err).Msgf("discord client request error: %v", event)
-		return errors.Wrap(err, "could not make request: %+v", req)
+		return d.fail("could not make request", err, req.URL.Host)
 	}
-
-	body, err := io.ReadAll(res.Body)
-	if err != nil {
-		a.log.Error().Err(err).Msgf("discord client request error: %v", event)
-		return errors.Wrap(err, "could not read data")
-	}
-
 	defer res.Body.Close()
 
-	a.log.Trace().Msgf("discord status: %v response: %v", res.StatusCode, string(body))
+	summary := d.response(res)
 
 	// discord responds with 204, Notifiarr with 204 so lets take all 200 as ok
 	if res.StatusCode >= 300 {
-		a.log.Error().Err(err).Msgf("discord client request error: %v", string(body))
-		return errors.New("bad status: %v body: %v", res.StatusCode, string(body))
+		return d.badStatus(res, summary)
 	}
 
 	a.log.Debug().Msg("notification successfully sent to discord")

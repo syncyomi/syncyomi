@@ -3,7 +3,6 @@ package notification
 import (
 	"bytes"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -29,13 +28,15 @@ type webhookSender struct {
 
 func NewWebhookSender(log zerolog.Logger, settings domain.Notification) domain.NotificationSender {
 	return &webhookSender{
-		log:      log.With().Str("sender", "webhook").Logger(),
+		log:      log.With().Str("sender", "webhook").Str("name", settings.Name).Logger(),
 		client:   &http.Client{Timeout: 30 * time.Second},
 		Settings: settings,
 	}
 }
 
 func (s *webhookSender) Send(event domain.NotificationEvent, payload domain.NotificationPayload) error {
+	d := newDelivery(s.log, event, append(urlSecrets(s.Settings.Webhook), s.Settings.Token)...)
+
 	body, err := json.Marshal(webhookPayload{
 		Event:     string(event),
 		Subject:   payload.Subject,
@@ -43,14 +44,12 @@ func (s *webhookSender) Send(event domain.NotificationEvent, payload domain.Noti
 		Timestamp: payload.Timestamp.UTC().Format(time.RFC3339),
 	})
 	if err != nil {
-		s.log.Error().Err(err).Msgf("webhook client could not marshal payload for event: %v", event)
-		return errors.Wrap(err, "could not marshal payload")
+		return d.fail("could not marshal payload", err, "")
 	}
 
 	req, err := http.NewRequest(http.MethodPost, s.Settings.Webhook, bytes.NewReader(body))
 	if err != nil {
-		s.log.Error().Err(err).Msgf("webhook client request error: %v", event)
-		return errors.Wrap(err, "could not create request")
+		return d.fail("could not create request", err, "")
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -61,15 +60,14 @@ func (s *webhookSender) Send(event domain.NotificationEvent, payload domain.Noti
 
 	res, err := s.client.Do(req)
 	if err != nil {
-		s.log.Error().Err(err).Msgf("webhook client request error: %v", event)
-		return errors.Wrap(err, "could not make request to %s", s.Settings.Webhook)
+		return d.fail("could not make request", err, req.URL.Host)
 	}
 	defer res.Body.Close()
 
+	summary := d.response(res)
+
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		responseBody, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		s.log.Error().Msgf("webhook client bad status %d: %s", res.StatusCode, responseBody)
-		return errors.New("bad status: %d body: %s", res.StatusCode, responseBody)
+		return d.badStatus(res, summary)
 	}
 
 	s.log.Debug().Msg("notification successfully sent to webhook")

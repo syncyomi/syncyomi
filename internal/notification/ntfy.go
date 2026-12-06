@@ -3,12 +3,10 @@ package notification
 import (
 	"bytes"
 	"crypto/tls"
-	"io"
 	"net/http"
 	"time"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
-	"github.com/SyncYomi/SyncYomi/pkg/errors"
 	"github.com/rs/zerolog"
 )
 
@@ -19,16 +17,17 @@ type ntfySender struct {
 
 func NewNtfySender(log zerolog.Logger, settings domain.Notification) domain.NotificationSender {
 	return &ntfySender{
-		log:      log.With().Str("sender", "ntfy").Logger(),
+		log:      log.With().Str("sender", "ntfy").Str("name", settings.Name).Logger(),
 		Settings: settings,
 	}
 }
 
 func (s *ntfySender) Send(event domain.NotificationEvent, payload domain.NotificationPayload) error {
+	d := newDelivery(s.log, event, urlSecrets(s.Settings.Webhook)...)
+
 	req, err := http.NewRequest(http.MethodPost, s.Settings.Webhook, bytes.NewBufferString(payload.Message))
 	if err != nil {
-		s.log.Error().Err(err).Msgf("telegram client request error: %v", event)
-		return errors.Wrap(err, "could not create request")
+		return d.fail("could not create request", err, "")
 	}
 
 	req.Header.Set("X-Title", payload.Subject)
@@ -42,28 +41,14 @@ func (s *ntfySender) Send(event domain.NotificationEvent, payload domain.Notific
 	client := http.Client{Transport: t, Timeout: 30 * time.Second}
 	res, err := client.Do(req)
 	if err != nil {
-		s.log.Error().Err(err).Msgf("ntfy client request error: %v", event)
-		return errors.Wrap(err, "could not make request: %+v", req)
+		return d.fail("could not make request", err, req.URL.Host)
 	}
+	defer res.Body.Close()
 
-	body, err := io.ReadAll(res.Body)
-	if err != nil {
-		s.log.Error().Err(err).Msgf("ntfy client request error: %v", event)
-		return errors.Wrap(err, "could not read data")
-	}
-
-	defer func(Body io.ReadCloser) {
-		err := Body.Close()
-		if err != nil {
-			s.log.Error().Msgf("ntfy client could not close body: %v", err)
-		}
-	}(res.Body)
-
-	s.log.Trace().Msgf("ntfy status: %v response: %v", res.StatusCode, string(body))
+	summary := d.response(res)
 
 	if res.StatusCode != http.StatusOK {
-		s.log.Error().Err(err).Msgf("ntfy client request error: %v", string(body))
-		return errors.New("bad status: %v body: %v", res.StatusCode, string(body))
+		return d.badStatus(res, summary)
 	}
 
 	s.log.Debug().Msg("notification successfully sent to ntfy")

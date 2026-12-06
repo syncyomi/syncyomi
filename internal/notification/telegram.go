@@ -6,10 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
-	"github.com/SyncYomi/SyncYomi/pkg/errors"
 	"github.com/rs/zerolog"
 	"html"
-	"io"
 	"net/http"
 	"time"
 )
@@ -23,35 +21,36 @@ type TelegramMessage struct {
 type telegramSender struct {
 	log      zerolog.Logger
 	Settings domain.Notification
+	baseURL  string
 }
 
 func NewTelegramSender(log zerolog.Logger, settings domain.Notification) domain.NotificationSender {
 	return &telegramSender{
-		log:      log.With().Str("sender", "telegram").Logger(),
+		log:      log.With().Str("sender", "telegram").Str("name", settings.Name).Logger(),
 		Settings: settings,
+		baseURL:  "https://api.telegram.org",
 	}
 }
 
 func (s *telegramSender) Send(event domain.NotificationEvent, payload domain.NotificationPayload) error {
+	d := newDelivery(s.log, event, s.Settings.Token)
+
 	m := TelegramMessage{
 		ChatID:    s.Settings.Channel,
 		Text:      s.buildMessage(event, payload),
 		ParseMode: "HTML",
-		//ParseMode: "MarkdownV2",
 	}
 
 	jsonData, err := json.Marshal(m)
 	if err != nil {
-		s.log.Error().Err(err).Msgf("telegram client could not marshal data: %v", m)
-		return errors.Wrap(err, "could not marshal data: %+v", m)
+		return d.fail("could not marshal data", err, "")
 	}
 
-	url := fmt.Sprintf("https://api.telegram.org/bot%v/sendMessage", s.Settings.Token)
+	url := fmt.Sprintf("%s/bot%v/sendMessage", s.baseURL, s.Settings.Token)
 
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewBuffer(jsonData))
 	if err != nil {
-		s.log.Error().Err(err).Msgf("telegram client request error: %v", event)
-		return errors.Wrap(err, "could not create request")
+		return d.fail("could not create request", err, "")
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -65,28 +64,14 @@ func (s *telegramSender) Send(event domain.NotificationEvent, payload domain.Not
 	client := http.Client{Transport: t, Timeout: 30 * time.Second}
 	res, err := client.Do(req)
 	if err != nil {
-		s.log.Error().Err(err).Msgf("telegram client request error: %v", event)
-		return errors.Wrap(err, "could not make request: %+v", req)
+		return d.fail("could not make request", err, req.URL.Host)
 	}
+	defer res.Body.Close()
 
-	body, err := io.ReadAll(res.Body)
-	if err != nil {
-		s.log.Error().Err(err).Msgf("telegram client request error: %v", event)
-		return errors.Wrap(err, "could not read data")
-	}
-
-	defer func(Body io.ReadCloser) {
-		err := Body.Close()
-		if err != nil {
-			s.log.Error().Msgf("telegram client could not close body: %v", err)
-		}
-	}(res.Body)
-
-	s.log.Trace().Msgf("telegram status: %v response: %v", res.StatusCode, string(body))
+	summary := d.response(res)
 
 	if res.StatusCode != http.StatusOK {
-		s.log.Error().Err(err).Msgf("telegram client request error: %v", string(body))
-		return errors.New("bad status: %v body: %v", res.StatusCode, string(body))
+		return d.badStatus(res, summary)
 	}
 
 	s.log.Debug().Msg("notification successfully sent to telegram")
