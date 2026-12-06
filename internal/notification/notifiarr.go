@@ -46,7 +46,7 @@ func (s *notifiarrSender) Send(ctx context.Context, payload domain.NotificationP
 		Event: string(payload.Event),
 		Data: notifiarrMessageData{
 			Subject:         payload.Title,
-			Message:         plainMessage(payload),
+			Message:         summaryWithCause(payload),
 			Event:           payload.Event,
 			Timestamp:       payload.Timestamp.UTC(),
 			Quiet:           isQuiet(s.Settings, payload.Event),

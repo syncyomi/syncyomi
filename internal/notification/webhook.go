@@ -44,7 +44,7 @@ func (s *webhookSender) Send(ctx context.Context, payload domain.NotificationPay
 		Version:         webhookSchemaVersion,
 		Event:           string(payload.Event),
 		Subject:         payload.Title,
-		Message:         plainMessage(payload),
+		Message:         summaryWithCause(payload),
 		Timestamp:       payload.Timestamp.UTC().Format(time.RFC3339),
 		Quiet:           isQuiet(s.Settings, payload.Event),
 		structuredParts: structured(payload),

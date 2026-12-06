@@ -49,6 +49,12 @@
       "short": ""
     },
     {
+      "name": "leaves out a kind whose count is zero",
+      "changes": { "chapters_read": 0, "manga_added": 3, "manga_removed": 0, "chapters_added": 0, "categories_added": 0, "categories_renamed": 0, "categories_removed": 1 },
+      "line": "3 manga added · 1 category removed",
+      "short": "3 manga added · 1 category removed"
+    },
+    {
       "name": "is empty when nothing changed",
       "changes": {},
       "line": "",

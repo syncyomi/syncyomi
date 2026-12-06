@@ -33,6 +33,7 @@ var listedChanges = []changeCount{
 	{func(c domain.SyncChanges) int { return c.CategoriesRemoved }, "category removed", "categories removed"},
 }
 
+// describeChanges lists every kind for limit 0, as the web's sync history does, and stops after limit kinds for a notification.
 func describeChanges(changes domain.SyncChanges, limit int) string {
 	var parts []string
 	for _, listed := range listedChanges {
@@ -84,27 +85,11 @@ func formatDuration(milliseconds int64) string {
 }
 
 func changesLine(payload domain.NotificationPayload) string {
-	if payload.Sync == nil {
+	if payload.Sync == nil || payload.Event != domain.NotificationEventSyncSuccess {
 		return ""
 	}
 
 	return describeChanges(payload.Sync.Changes, notifiedChangeKinds)
-}
-
-func duration(payload domain.NotificationPayload) string {
-	if payload.Sync == nil {
-		return ""
-	}
-
-	return formatDuration(payload.Sync.DurationMS)
-}
-
-func tookLine(payload domain.NotificationPayload) string {
-	if payload.Sync == nil {
-		return ""
-	}
-
-	return "Took " + duration(payload)
 }
 
 func isRoutine(event domain.NotificationEvent) bool {

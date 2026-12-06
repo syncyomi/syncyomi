@@ -84,7 +84,6 @@ func telegramText(payload domain.NotificationPayload) string {
 		telegramEscape(cause(payload), telegramCauseLimit),
 		telegramNames(payload),
 		telegramChanges(payload),
-		tookLine(payload),
 	)
 
 	link := ""

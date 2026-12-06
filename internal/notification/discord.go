@@ -148,7 +148,6 @@ func discordFields(payload domain.NotificationPayload) []discordField {
 		inline("Key", discordName(key))
 	}
 	inline("App", discordText(appLabel(payload.Device), discordFieldLimit))
-	inline("Duration", duration(payload))
 	if changes := changesLine(payload); changes != "" {
 		fields = append(fields, discordField{Name: "Changes", Value: discordText(changes, discordFieldLimit)})
 	}

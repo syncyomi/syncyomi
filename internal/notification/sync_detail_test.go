@@ -3,7 +3,9 @@ package notification
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 )
@@ -78,96 +80,129 @@ const noChangesJSON = `{
 	"history_changed": 0, "other_changed": 0
 }`
 
-func withSync(payload domain.NotificationPayload, sync domain.NotificationSync) domain.NotificationPayload {
-	payload.Sync = &sync
-
-	return payload
+func completedSync(sync domain.NotificationSync) domain.NotificationPayload {
+	return composed(domain.NotificationEventSyncSuccess, domain.NotificationPayload{
+		Key:      &domain.NotificationKey{Name: "phone"},
+		Device:   &domain.NotificationDevice{ID: "dev-1", Name: "Pixel 9", AppName: "TachiyomiSY", AppVersion: "1.12.0"},
+		Protocol: "v2",
+		Sync:     &sync,
+	})
 }
 
 func changedSyncPayload() domain.NotificationPayload {
-	return withSync(successPayload(), domain.NotificationSync{
+	return completedSync(domain.NotificationSync{
 		Kind: domain.SyncLogKindDelta, DurationMS: 3200, UploadedItems: 15, SentItems: 4, Changes: sampleChanges,
 	})
 }
 
 func unchangedSyncPayload() domain.NotificationPayload {
-	return withSync(successPayload(), domain.NotificationSync{Kind: domain.SyncLogKindDelta, DurationMS: 8})
+	return completedSync(domain.NotificationSync{Kind: domain.SyncLogKindDelta, DurationMS: 8})
 }
 
 func failedSyncPayload() domain.NotificationPayload {
-	return withSync(failurePayload(), domain.NotificationSync{DurationMS: 65000})
+	payload := failurePayload()
+	payload.Sync = &domain.NotificationSync{DurationMS: 65000, Changes: sampleChanges}
+
+	return payload
 }
 
-func TestDiscordSender_AddsDurationAndChangesToACompletedSync(t *testing.T) {
-	request := sendTo(t, "discord", changedSyncPayload())
+const (
+	syncedDiscordFields = `
+		{"name": "Device", "value": "Pixel 9", "inline": true},
+		{"name": "Key", "value": "phone", "inline": true},
+		{"name": "App", "value": "TachiyomiSY 1.12.0", "inline": true}`
+	sampleChangesLine = "12 chapters read · 2 manga added · 1 category renamed"
+)
 
-	assertJSON(t, request.body, `{
-		"username": "SyncYomi",
-		"allowed_mentions": {"parse": []},
-		"embeds": [{
-			"title": "Sync completed",
-			"description": "Pixel 9 finished syncing to phone.",
-			"color": 5763719,
-			"fields": [
-				{"name": "Device", "value": "Pixel 9", "inline": true},
-				{"name": "Key", "value": "phone", "inline": true},
-				{"name": "App", "value": "TachiyomiSY 1.12.0", "inline": true},
-				{"name": "Duration", "value": "3.2 s", "inline": true},
-				{"name": "Changes", "value": "12 chapters read · 2 manga added · 1 category renamed"}
-			],
-			"timestamp": "2026-12-07T10:30:00Z",
-			"footer": {"text": "SyncYomi 1.8.1"}
-		}]
-	}`)
+func TestDiscordSender_PutsTheDurationInTheSentenceAndTheChangesInAField(t *testing.T) {
+	tests := []struct {
+		name        string
+		payload     domain.NotificationPayload
+		description string
+		fields      string
+	}{
+		{
+			name:        "with changes",
+			payload:     changedSyncPayload(),
+			description: "Pixel 9 finished syncing to phone in 3.2 s.",
+			fields:      syncedDiscordFields + `, {"name": "Changes", "value": "` + sampleChangesLine + `"}`,
+		},
+		{
+			name:        "without changes",
+			payload:     unchangedSyncPayload(),
+			description: "Pixel 9 finished syncing to phone in 8 ms.",
+			fields:      syncedDiscordFields,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			request := sendTo(t, "discord", tc.payload)
+
+			assertJSON(t, request.body, `{
+				"username": "SyncYomi",
+				"allowed_mentions": {"parse": []},
+				"embeds": [{
+					"title": "Sync completed",
+					"description": "`+tc.description+`",
+					"color": 5763719,
+					"fields": [`+tc.fields+`],
+					"timestamp": "2026-12-07T10:30:00Z",
+					"footer": {"text": "SyncYomi 1.8.1"}
+				}]
+			}`)
+		})
+	}
 }
 
-func TestDiscordSender_LeavesChangesOutWhenNothingChanged(t *testing.T) {
-	request := sendTo(t, "discord", unchangedSyncPayload())
+func TestSenders_AFailedSyncLooksAsItDidBeforeItsDurationWasKnown(t *testing.T) {
+	for _, name := range []string{"discord", "telegram", "ntfy"} {
+		t.Run(name, func(t *testing.T) {
+			want := sendTo(t, name, failurePayload())
 
-	assertJSON(t, request.body, `{
-		"username": "SyncYomi",
-		"allowed_mentions": {"parse": []},
-		"embeds": [{
-			"title": "Sync completed",
-			"description": "Pixel 9 finished syncing to phone.",
-			"color": 5763719,
-			"fields": [
-				{"name": "Device", "value": "Pixel 9", "inline": true},
-				{"name": "Key", "value": "phone", "inline": true},
-				{"name": "App", "value": "TachiyomiSY 1.12.0", "inline": true},
-				{"name": "Duration", "value": "8 ms", "inline": true}
-			],
-			"timestamp": "2026-12-07T10:30:00Z",
-			"footer": {"text": "SyncYomi 1.8.1"}
-		}]
-	}`)
+			got := sendTo(t, name, failedSyncPayload())
+
+			if string(got.body) != string(want.body) {
+				t.Errorf("body:\n got %s\nwant %s", got.body, want.body)
+			}
+			if strings.Contains(string(got.body), "1 min 5 s") {
+				t.Errorf("body shows the duration of a failed sync:\n%s", got.body)
+			}
+		})
+	}
 }
 
-func TestDiscordSender_AddsDurationToAFailedSync(t *testing.T) {
-	request := sendTo(t, "discord", failedSyncPayload())
+func TestDiscordSender_CutsALongChangesFieldAndKeepsTheEmbedWithinDiscordsLimit(t *testing.T) {
+	long := strings.Repeat("é", 7000)
+	payload := changedSyncPayload()
+	payload.Title = long
+	payload.Summary = long
+	payload.Device = &domain.NotificationDevice{Name: long, AppName: long}
+	payload.Key = &domain.NotificationKey{Name: long}
+	wide := changeCount{count: func(domain.SyncChanges) int { return 1 }, one: long, other: long}
+	listed := listedChanges
+	listedChanges = []changeCount{wide}
+	t.Cleanup(func() { listedChanges = listed })
 
-	assertJSON(t, request.body, `{
-		"username": "SyncYomi",
-		"allowed_mentions": {"parse": []},
-		"embeds": [{
-			"title": "Sync failed",
-			"url": "https://sync.example.com/keys",
-			"description": "Pixel 9 could not sync to phone.\nThe reverse proxy could not reach SyncYomi.",
-			"color": 15548997,
-			"fields": [
-				{"name": "Device", "value": "Pixel 9", "inline": true},
-				{"name": "Key", "value": "phone", "inline": true},
-				{"name": "App", "value": "TachiyomiSY 1.12.0", "inline": true},
-				{"name": "Duration", "value": "1 min 5 s", "inline": true},
-				{"name": "Details", "value": "`+"```"+`\nFailed to sync: 502 Bad Gateway\n`+"```"+`"}
-			],
-			"timestamp": "2026-12-07T10:30:00Z",
-			"footer": {"text": "SyncYomi 1.8.1"}
-		}]
-	}`)
+	embed := decodeDiscord(t, sendTo(t, "discord", payload)).Embeds[0]
+
+	total := utf8.RuneCountInString(embed.Title) + utf8.RuneCountInString(embed.Description) + utf8.RuneCountInString(embed.Footer.Text)
+	var changes string
+	for _, field := range embed.Fields {
+		total += utf8.RuneCountInString(field.Name) + utf8.RuneCountInString(field.Value)
+		if field.Name == "Changes" {
+			changes = field.Value
+		}
+	}
+	if got := utf8.RuneCountInString(changes); got != 1024 || !strings.HasSuffix(changes, "…") {
+		t.Errorf("changes field: got %d characters, want 1024 ending in an ellipsis", got)
+	}
+	if total > 6000 {
+		t.Errorf("embed: got %d characters in total, want at most 6000", total)
+	}
 }
 
-func TestTelegramSender_AddsChangesAndDuration(t *testing.T) {
+func TestTelegramSender_AddsTheChangesLine(t *testing.T) {
 	tests := []struct {
 		name    string
 		payload domain.NotificationPayload
@@ -176,17 +211,12 @@ func TestTelegramSender_AddsChangesAndDuration(t *testing.T) {
 		{
 			name:    "completed with changes",
 			payload: changedSyncPayload(),
-			want:    "<b>Sync completed</b>\nPixel 9 finished syncing to phone.\nDevice: Pixel 9 · Key: phone\nChanges: 12 chapters read · 2 manga added · 1 category renamed\nTook 3.2 s",
+			want:    "<b>Sync completed</b>\nPixel 9 finished syncing to phone in 3.2 s.\nDevice: Pixel 9 · Key: phone\nChanges: " + sampleChangesLine,
 		},
 		{
 			name:    "completed without changes",
 			payload: unchangedSyncPayload(),
-			want:    "<b>Sync completed</b>\nPixel 9 finished syncing to phone.\nDevice: Pixel 9 · Key: phone\nTook 8 ms",
-		},
-		{
-			name:    "failed",
-			payload: failedSyncPayload(),
-			want:    "<b>Sync failed</b>\nPixel 9 could not sync to phone.\nThe reverse proxy could not reach SyncYomi.\nDevice: Pixel 9 · Key: phone\nTook 1 min 5 s\n<code>Failed to sync: 502 Bad Gateway</code>\n<a href=\"https://sync.example.com/keys\">Open SyncYomi</a>",
+			want:    "<b>Sync completed</b>\nPixel 9 finished syncing to phone in 8 ms.\nDevice: Pixel 9 · Key: phone",
 		},
 	}
 
@@ -201,27 +231,26 @@ func TestTelegramSender_AddsChangesAndDuration(t *testing.T) {
 	}
 }
 
-func TestNtfySender_AddsChangesAndDuration(t *testing.T) {
+func TestTelegramSender_EscapesTheChangesLine(t *testing.T) {
+	listed := listedChanges
+	listedChanges = []changeCount{{count: func(domain.SyncChanges) int { return 2 }, one: "<b>&", other: "<i>s & more"}}
+	t.Cleanup(func() { listedChanges = listed })
+
+	text := decodeTelegram(t, sendTo(t, "telegram", changedSyncPayload())).Text
+
+	if want := "\nChanges: 2 &lt;i&gt;s &amp; more"; !strings.HasSuffix(text, want) {
+		t.Errorf("text: got %q, want it to end with %q", text, want)
+	}
+}
+
+func TestNtfySender_AddsTheChangesLine(t *testing.T) {
 	tests := []struct {
 		name    string
 		payload domain.NotificationPayload
 		want    string
 	}{
-		{
-			name:    "completed with changes",
-			payload: changedSyncPayload(),
-			want:    "Pixel 9 finished syncing to phone.\n12 chapters read · 2 manga added · 1 category renamed\nTook 3.2 s",
-		},
-		{
-			name:    "completed without changes",
-			payload: unchangedSyncPayload(),
-			want:    "Pixel 9 finished syncing to phone.\nTook 8 ms",
-		},
-		{
-			name:    "failed",
-			payload: failedSyncPayload(),
-			want:    "Pixel 9 could not sync to phone.\nThe reverse proxy could not reach SyncYomi.\nTook 1 min 5 s\nFailed to sync: 502 Bad Gateway",
-		},
+		{name: "completed with changes", payload: changedSyncPayload(), want: "Pixel 9 finished syncing to phone in 3.2 s.\n" + sampleChangesLine},
+		{name: "completed without changes", payload: unchangedSyncPayload(), want: "Pixel 9 finished syncing to phone in 8 ms."},
 	}
 
 	for _, tc := range tests {
@@ -249,7 +278,7 @@ func TestWebhookSender_SendsTheSyncDetail(t *testing.T) {
 				"version": 2,
 				"event": "SYNC_SUCCESS",
 				"subject": "Sync completed",
-				"message": "Pixel 9 finished syncing to phone.\n12 chapters read · 2 manga added · 1 category renamed",
+				"message": "Pixel 9 finished syncing to phone in 3.2 s.",
 				"timestamp": "2026-12-07T10:30:00Z",
 				"protocol": "v2",
 				"key": {"name": "phone"},
@@ -264,7 +293,7 @@ func TestWebhookSender_SendsTheSyncDetail(t *testing.T) {
 				"version": 2,
 				"event": "SYNC_SUCCESS",
 				"subject": "Sync completed",
-				"message": "Pixel 9 finished syncing to phone.",
+				"message": "Pixel 9 finished syncing to phone in 8 ms.",
 				"timestamp": "2026-12-07T10:30:00Z",
 				"protocol": "v2",
 				"key": {"name": "phone"},
@@ -285,7 +314,7 @@ func TestWebhookSender_SendsTheSyncDetail(t *testing.T) {
 				"key": {"name": "phone"},
 				"device": ` + device + `,
 				"failure": {"cause": "The reverse proxy could not reach SyncYomi.", "detail": "Failed to sync: 502 Bad Gateway"},
-				"sync": {"duration_ms": 65000, "uploaded_items": 0, "sent_items": 0, "changes": ` + noChangesJSON + `},
+				"sync": {"duration_ms": 65000, "uploaded_items": 0, "sent_items": 0, "changes": ` + sampleChangesJSON + `},
 				"link": "https://sync.example.com/keys"
 			}`,
 		},
@@ -307,7 +336,7 @@ func TestNotifiarrSender_SendsTheSyncDetail(t *testing.T) {
 		"event": "SYNC_SUCCESS",
 		"data": {
 			"subject": "Sync completed",
-			"message": "Pixel 9 finished syncing to phone.\n12 chapters read · 2 manga added · 1 category renamed",
+			"message": "Pixel 9 finished syncing to phone in 3.2 s.",
 			"event": "SYNC_SUCCESS",
 			"timestamp": "2026-12-07T10:30:00Z",
 			"protocol": "v2",

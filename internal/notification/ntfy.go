@@ -15,7 +15,6 @@ const (
 	ntfyBodyLimit  = 4096
 	ntfyTitleLimit = 250
 
-	ntfyPriorityQuiet   = 1
 	ntfyPriorityLow     = 2
 	ntfyPriorityDefault = 3
 	ntfyPriorityHigh    = 4
@@ -41,14 +40,14 @@ func (s *ntfySender) Send(ctx context.Context, payload domain.NotificationPayloa
 	headers := map[string]string{
 		"Content-Type": "text/plain; charset=utf-8",
 		"X-Title":      ntfyHeader(cutRunes(payload.Title, ntfyTitleLimit)),
-		"X-Priority":   strconv.Itoa(s.priority(payload.Event)),
+		"X-Priority":   strconv.Itoa(ntfyPriority(payload.Event)),
 		"X-Tags":       ntfyTag(payload.Event),
 	}
 	if payload.Link != "" {
 		headers["X-Click"] = ntfyHeader(payload.Link)
 	}
 
-	body := cutBytes(joinLines(payload.Summary, cause(payload), changesLine(payload), tookLine(payload), detail(payload)), ntfyBodyLimit)
+	body := cutBytes(joinLines(payload.Summary, cause(payload), changesLine(payload), detail(payload)), ntfyBodyLimit)
 
 	return s.post(ctx, d, outgoing{url: s.Settings.Webhook, headers: headers, body: []byte(body), delivered: onlyOK})
 }
@@ -66,15 +65,7 @@ func controlToSpace(r rune) rune {
 	return r
 }
 
-// priority uses ntfy's lowest level for a quiet message, the only one ntfy delivers without sound or vibration.
-func (s *ntfySender) priority(event domain.NotificationEvent) int {
-	if isQuiet(s.Settings, event) {
-		return ntfyPriorityQuiet
-	}
-
-	return ntfyPriority(event)
-}
-
+// ntfyPriority gives routine syncs ntfy's low priority, which already arrives without sound or vibration, so quiet delivery changes nothing here.
 func ntfyPriority(event domain.NotificationEvent) int {
 	switch event {
 	case domain.NotificationEventSyncFailed, domain.NotificationEventSyncError, domain.NotificationEventLoginBlocked:

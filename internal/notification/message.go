@@ -120,15 +120,15 @@ func asIs(text string) string {
 func compose(payload domain.NotificationPayload, style wording) (title string, summary string) {
 	switch payload.Event {
 	case domain.NotificationEventSyncStarted:
-		return "Sync started", syncSentence(payload, "started syncing", style)
+		return "Sync started", syncSentence(payload, "started syncing", style, "")
 	case domain.NotificationEventSyncSuccess:
-		return "Sync completed", syncSentence(payload, "finished syncing", style)
+		return "Sync completed", syncSentence(payload, "finished syncing", style, timeTaken(payload.Sync))
 	case domain.NotificationEventSyncFailed:
-		return "Sync failed", syncSentence(payload, "could not sync", style)
+		return "Sync failed", syncSentence(payload, "could not sync", style, "")
 	case domain.NotificationEventSyncError:
-		return "Sync error", syncSentence(payload, "ran into an error while syncing", style)
+		return "Sync error", syncSentence(payload, "ran into an error while syncing", style, "")
 	case domain.NotificationEventSyncCancelled:
-		return "Sync cancelled", syncSentence(payload, "cancelled the sync", style)
+		return "Sync cancelled", syncSentence(payload, "cancelled the sync", style, "")
 	case domain.NotificationEventAppUpdateAvailable:
 		return "Update available", updateSentence(payload.Update, style)
 	case domain.NotificationEventPasswordChanged:
@@ -172,16 +172,24 @@ func canBecomeMentionOrLink(name string) bool {
 	return strings.ContainsAny(name, "@#/:.$<")
 }
 
-func syncSentence(payload domain.NotificationPayload, did string, style wording) string {
+func syncSentence(payload domain.NotificationPayload, did string, style wording, ending string) string {
 	device := unnamedDevice
 	if name := deviceName(payload); name != "" {
 		device = style.name(name)
 	}
 	if key := keyName(payload); key != "" {
-		return fmt.Sprintf("%s %s to %s.", device, did, style.name(key))
+		return fmt.Sprintf("%s %s to %s%s.", device, did, style.name(key), ending)
 	}
 
-	return fmt.Sprintf("%s %s.", device, did)
+	return fmt.Sprintf("%s %s%s.", device, did, ending)
+}
+
+func timeTaken(sync *domain.NotificationSync) string {
+	if sync == nil {
+		return ""
+	}
+
+	return " in " + formatDuration(sync.DurationMS)
 }
 
 func updateSentence(update *domain.NotificationUpdate, style wording) string {
@@ -243,13 +251,12 @@ func detail(payload domain.NotificationPayload) string {
 	return strings.TrimSpace(payload.Failure.Detail)
 }
 
-func plainMessage(payload domain.NotificationPayload) string {
-	sentence := payload.Summary
-	if cause(payload) != "" {
-		sentence += " " + cause(payload)
+func summaryWithCause(payload domain.NotificationPayload) string {
+	if cause(payload) == "" {
+		return payload.Summary
 	}
 
-	return joinLines(sentence, changesLine(payload))
+	return payload.Summary + " " + cause(payload)
 }
 
 func appLabel(device *domain.NotificationDevice) string {

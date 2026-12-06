@@ -39,7 +39,7 @@ func quietMarker(t *testing.T, name string, request sentRequest) string {
 	t.Helper()
 
 	if name == "ntfy" {
-		return "X-Priority: " + request.header.Get("X-Priority")
+		return ""
 	}
 
 	var body map[string]json.RawMessage
@@ -73,12 +73,9 @@ func TestSenders_DeliverRoutineSyncsQuietlyWhenAsked(t *testing.T) {
 	quiet := map[string]string{
 		"discord":   "flags: 4096",
 		"telegram":  "disable_notification: true",
-		"ntfy":      "X-Priority: 1",
 		"webhook":   "quiet: true",
 		"notifiarr": "quiet: true",
 	}
-	loud := map[string]string{"ntfy": "X-Priority: 2"}
-
 	for _, fx := range senderFixtures() {
 		for _, event := range routine {
 			t.Run(fx.name+" "+string(event), func(t *testing.T) {
@@ -88,8 +85,8 @@ func TestSenders_DeliverRoutineSyncsQuietlyWhenAsked(t *testing.T) {
 				if on != quiet[fx.name] {
 					t.Errorf("quiet on: got %q, want %q", on, quiet[fx.name])
 				}
-				if off != loud[fx.name] {
-					t.Errorf("quiet off: got %q, want %q", off, loud[fx.name])
+				if off != "" {
+					t.Errorf("quiet off: got %q, want no marker", off)
 				}
 			})
 		}
@@ -97,28 +94,45 @@ func TestSenders_DeliverRoutineSyncsQuietlyWhenAsked(t *testing.T) {
 }
 
 func TestSenders_NeverDeliverOtherEventsQuietly(t *testing.T) {
-	events := map[domain.NotificationEvent]string{
-		domain.NotificationEventSyncFailed:         "X-Priority: 4",
-		domain.NotificationEventSyncError:          "X-Priority: 4",
-		domain.NotificationEventLoginBlocked:       "X-Priority: 4",
-		domain.NotificationEventAppUpdateAvailable: "X-Priority: 3",
-		domain.NotificationEventPasswordChanged:    "X-Priority: 3",
-		domain.NotificationEventPasskeyAdded:       "X-Priority: 3",
+	events := []domain.NotificationEvent{
+		domain.NotificationEventSyncFailed,
+		domain.NotificationEventSyncError,
+		domain.NotificationEventLoginBlocked,
+		domain.NotificationEventAppUpdateAvailable,
+		domain.NotificationEventPasswordChanged,
+		domain.NotificationEventPasskeyAdded,
 	}
 
 	for _, fx := range senderFixtures() {
-		for event, ntfyPriority := range events {
+		for _, event := range events {
 			t.Run(fx.name+" "+string(event), func(t *testing.T) {
 				got := quietMarker(t, fx.name, sendQuietly(t, fx.name, true, eventPayload(event)))
 
-				want := ""
-				if fx.name == "ntfy" {
-					want = ntfyPriority
-				}
-				if got != want {
-					t.Errorf("quiet marker: got %q, want %q", got, want)
+				if got != "" {
+					t.Errorf("quiet marker: got %q, want none", got)
 				}
 			})
 		}
+	}
+}
+
+func TestNtfySender_QuietDeliveryLeavesThePriorityAlone(t *testing.T) {
+	tests := map[domain.NotificationEvent]string{
+		domain.NotificationEventSyncStarted:   "2",
+		domain.NotificationEventSyncSuccess:   "2",
+		domain.NotificationEventSyncCancelled: "2",
+		domain.NotificationEventSyncFailed:    "4",
+	}
+
+	for event, want := range tests {
+		t.Run(string(event), func(t *testing.T) {
+			for _, quiet := range []bool{true, false} {
+				request := sendQuietly(t, "ntfy", quiet, eventPayload(event))
+
+				if got := request.header.Get("X-Priority"); got != want {
+					t.Errorf("X-Priority with quiet %v: got %q, want %q", quiet, got, want)
+				}
+			}
+		})
 	}
 }
