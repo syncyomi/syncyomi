@@ -125,7 +125,7 @@ func (r *APIRepo) Delete(ctx context.Context, key string) error {
 		return errors.Wrap(err, "error committing transaction")
 	}
 
-	r.log.Debug().Msgf("successfully deleted: %v", key)
+	r.log.Debug().Msg("successfully deleted the api key")
 
 	return nil
 }
