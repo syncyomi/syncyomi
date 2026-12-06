@@ -157,6 +157,12 @@ describe("statusSummary", () => {
     });
   });
 
+  it("does not date a sync by the previous one before its start is reported", () => {
+    const finished = status({ last_status: "success", last_event_at: minutesAgo(30), syncing: 1 });
+
+    expect(statusSummary(finished, "syncing", [])).toEqual({ before: "Syncing now", time: null, after: "" });
+  });
+
   it("says an unfinished sync did not finish", () => {
     const stale = status({ last_status: "running", last_event_at: minutesAgo(40) });
 

@@ -134,6 +134,7 @@ export const statusSummary = (
     case "not-used":
       return sentence("Connect a device to start syncing.");
     case "syncing":
+      if (status.last_status !== "running") return sentence("Syncing now");
       return status.last_event_at
         ? { before: "Sync started ", time: status.last_event_at, after: fromDevice(device) }
         : sentence(`Syncing now${fromDevice(device)}`);
