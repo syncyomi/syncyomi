@@ -157,5 +157,2682 @@
         "first_contribution": false
       }
     ]
+  },
+  {
+    "version": "1.7.4",
+    "date": "2026-10-29",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Require session auth for admin routes.",
+        "author": "kaiserbh",
+        "pr": 312,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.7.3",
+    "date": "2026-10-27",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Merge reading history independently of its manga.",
+        "author": "kaiserbh",
+        "pr": 309,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Pin pnpm from web/package.json before cache setup.",
+        "author": "kaiserbh",
+        "pr": 297,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Retry Maestro flows after an adb transport drop post-launch.",
+        "author": "kaiserbh",
+        "pr": 298,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 2 updates.",
+        "author": "",
+        "pr": 300,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump pnpm/action-setup from 4 to 6.",
+        "author": "",
+        "pr": 301,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump happy-dom in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 302,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump golang from 1.27.2-alpine3.23 to 1.27.3-alpine3.23.",
+        "author": "",
+        "pr": 304,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump modernc.org/sqlite.",
+        "author": "",
+        "pr": 305,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump docker/login-action from 4.6.0 to 4.7.0.",
+        "author": "",
+        "pr": 306,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump vite from 8.3.4 to 8.3.5 in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 307,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Cover library removal, unread, history and Mihon restore.",
+        "author": "kaiserbh",
+        "pr": 310,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.7.2",
+    "date": "2026-10-22",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Preserve manga categories when harmonizing category UIDs.",
+        "author": "Lolle2000la",
+        "pr": 295,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump happy-dom from 20.14.6 to 21.0.3 in /web.",
+        "author": "",
+        "pr": 292,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump tanstack/vue-query in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 293,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump postcss in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 296,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.7.1",
+    "date": "2026-10-19",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Bump github.com/go-chi/chi/v5.",
+        "author": "",
+        "pr": 284,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 2 updates.",
+        "author": "",
+        "pr": 285,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump postcss in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 288,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 2 updates.",
+        "author": "",
+        "pr": 289,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump github.com/go-chi/chi/v5.",
+        "author": "",
+        "pr": 290,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 6 updates.",
+        "author": "",
+        "pr": 291,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.7.0",
+    "date": "2026-10-12",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Chapter tombstones for protocol v2.",
+        "author": "Lolle2000la",
+        "pr": 279,
+        "first_contribution": true
+      },
+      {
+        "type": "internal",
+        "text": "Build the streamed-upload Suwayomi branch on fork PRs.",
+        "author": "kaiserbh",
+        "pr": 280,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the gomod-minor-patch group with 2 updates.",
+        "author": "",
+        "pr": 282,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 8 updates.",
+        "author": "",
+        "pr": 283,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.6.0",
+    "date": "2026-10-10",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Add a custom webhook notification type.",
+        "author": "kaiserbh",
+        "pr": 278,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Patch CVE-2026-78669, CVE-2026-78667 and CVE-2026-97031.",
+        "author": "kaiserbh",
+        "pr": 274,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Generate the session secret when missing or placeholder.",
+        "author": "kaiserbh",
+        "pr": 277,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 7 updates.",
+        "author": "",
+        "pr": 266,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump modernc.org/sqlite.",
+        "author": "",
+        "pr": 268,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump modernc.org/sqlite.",
+        "author": "",
+        "pr": 269,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 8 updates.",
+        "author": "",
+        "pr": 271,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 3 updates.",
+        "author": "",
+        "pr": 272,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Register the pinned emulator with avdmanager.",
+        "author": "kaiserbh",
+        "pr": 273,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Add govulncheck and a daily Trivy scan of the published image.",
+        "author": "kaiserbh",
+        "pr": 275,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.5.8",
+    "date": "2026-09-27",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Recover from and report an emulator losing its network.",
+        "author": "kaiserbh",
+        "pr": 264,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.5.7",
+    "date": "2026-09-24",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Bump github.com/dustin/go-humanize in the gomod-minor-patch group.",
+        "author": "",
+        "pr": 256,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump docker/setup-buildx-action from 4.4.0 to 4.4.1.",
+        "author": "",
+        "pr": 257,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 6 updates.",
+        "author": "",
+        "pr": 258,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Cover a streamed large library and a device's first push.",
+        "author": "kaiserbh",
+        "pr": 261,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Cover a large library through Suwayomi under a small heap.",
+        "author": "kaiserbh",
+        "pr": 262,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump tanstack/vue-query in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 263,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.5.6",
+    "date": "2026-09-19",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Bump vitejs/plugin-vue in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 249,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump modernc.org/sqlite in the gomod-minor-patch group.",
+        "author": "",
+        "pr": 251,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump docker/setup-qemu-action from 4.3.0 to 4.4.0.",
+        "author": "",
+        "pr": 252,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump docker/setup-buildx-action from 4.3.0 to 4.4.0.",
+        "author": "",
+        "pr": 253,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 2 updates.",
+        "author": "",
+        "pr": 254,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Stop Maestro pulling the APK on launchApp.",
+        "author": "kaiserbh",
+        "pr": 255,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.5.5",
+    "date": "2026-09-15",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 2 updates.",
+        "author": "",
+        "pr": 244,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump golang.org/x/crypto in the gomod-minor-patch group.",
+        "author": "",
+        "pr": 246,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 4 updates.",
+        "author": "",
+        "pr": 247,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Survive adb transport drops in Maestro flows.",
+        "author": "kaiserbh",
+        "pr": 248,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.5.4",
+    "date": "2026-09-10",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Answer v1 requests without waiting for the bookkeeping writes.",
+        "author": "kaiserbh",
+        "pr": 240,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Don't rewrite the store when a restore echoes back.",
+        "author": "kaiserbh",
+        "pr": 242,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Retry Gradle builds and move Docker layer cache to ghcr.",
+        "author": "kaiserbh",
+        "pr": 239,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Keep Maestro debug output in failure artifacts.",
+        "author": "kaiserbh",
+        "pr": 243,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.5.3",
+    "date": "2026-09-09",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Bump golang.org/x/crypto in the gomod-minor-patch group.",
+        "author": "",
+        "pr": 232,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 5 updates.",
+        "author": "",
+        "pr": 233,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump vitest from 4.1.11 to 5.0.0 in /web.",
+        "author": "",
+        "pr": 234,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Drop dispatch input defaults so repo variables apply.",
+        "author": "kaiserbh",
+        "pr": 236,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump golang.org/x/sync in the gomod-minor-patch group.",
+        "author": "",
+        "pr": 237,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump eslint-plugin-vue in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 238,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.5.2",
+    "date": "2026-09-04",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Answer v1 uploads before importing them into the item store.",
+        "author": "kaiserbh",
+        "pr": 226,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Cache upstream binaries by commit and shard the suite.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Describe the sharded CI run.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump actions/setup-java from 5 to 6.",
+        "author": "",
+        "pr": 222,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump gradle/actions from 5 to 6.",
+        "author": "",
+        "pr": 223,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump modernc.org/sqlite in the gomod-minor-patch group.",
+        "author": "",
+        "pr": 227,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump docker/setup-qemu-action from 4.2.0 to 4.3.0.",
+        "author": "",
+        "pr": 228,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 4 updates.",
+        "author": "",
+        "pr": 229,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Require every check and auto-merge dependabot updates.",
+        "author": "kaiserbh",
+        "pr": 230,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.5.1",
+    "date": "2026-09-01",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Restore v1 protocol compatibility with blob-echo semantics.",
+        "author": "kaiserbh",
+        "pr": 221,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Cover Suwayomi send-side category wire orders in S14.",
+        "author": "kaiserbh",
+        "pr": 218,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.5.0",
+    "date": "2026-09-01",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Category, Suwayomi and cross-platform sync scenarios plus CI.",
+        "author": "kaiserbh",
+        "pr": 215,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump happy-dom in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 216,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.4.0",
+    "date": "2026-08-31",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Show sync key details as tables.",
+        "author": "kaiserbh",
+        "pr": 210,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Store sync timestamps in UTC.",
+        "author": "kaiserbh",
+        "pr": 211,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 7 updates.",
+        "author": "",
+        "pr": 213,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Add end-to-end sync test suite.",
+        "author": "kaiserbh",
+        "pr": 214,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.3.0",
+    "date": "2026-08-30",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Merge uploads server-side and add protocol v2.",
+        "author": "kaiserbh",
+        "pr": 207,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Corepack is dropped from node:26-alpine.",
+        "author": "kaiserbh",
+        "pr": 205,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Dedupe repeated keys before writing a merge.",
+        "author": "kaiserbh",
+        "pr": 209,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.2.0",
+    "date": "2026-08-29",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Keep sync history and track devices per api key.",
+        "author": "kaiserbh",
+        "pr": 202,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Build web with devDependencies and pinned toolchain.",
+        "author": "kaiserbh",
+        "pr": 190,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Harden sync data store and upload handling.",
+        "author": "kaiserbh",
+        "pr": 201,
+        "first_contribution": false
+      },
+      {
+        "type": "docs",
+        "text": "Add architecture, api, operations and development guides.",
+        "author": "kaiserbh",
+        "pr": 203,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump eslint-plugin-vue in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 171,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 3 updates.",
+        "author": "",
+        "pr": 173,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump modernc.org/sqlite in the gomod-minor-patch group.",
+        "author": "",
+        "pr": 176,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group across 1 directory with 8 updates.",
+        "author": "",
+        "pr": 177,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump docker/login-action from 4 to 4.5.2.",
+        "author": "",
+        "pr": 178,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump docker/login-action from 4.5.2 to 4.6.0.",
+        "author": "",
+        "pr": 179,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 5 updates.",
+        "author": "",
+        "pr": 180,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump globals in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 182,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump modernc.org/sqlite in the gomod-minor-patch group.",
+        "author": "",
+        "pr": 183,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 7 updates.",
+        "author": "",
+        "pr": 184,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump golang.org/x/crypto in the gomod-minor-patch group.",
+        "author": "",
+        "pr": 185,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump globals in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 186,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 3 updates.",
+        "author": "",
+        "pr": 187,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Drop master from release workflow triggers.",
+        "author": "kaiserbh",
+        "pr": 188,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump vue-tsc in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 189,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump node from 24-alpine to 26-alpine.",
+        "author": "",
+        "pr": 191,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump docker/setup-buildx-action from 4.2.0 to 4.3.0.",
+        "author": "",
+        "pr": 192,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group across 1 directory with 2 updates.",
+        "author": "",
+        "pr": 194,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump golang from 1.26-alpine3.23 to 1.27-alpine3.23.",
+        "author": "",
+        "pr": 195,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the gomod-minor-patch group with 2 updates.",
+        "author": "",
+        "pr": 196,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 5 updates.",
+        "author": "",
+        "pr": 197,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump tanstack/vue-query in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 198,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump tanstack/vue-query in /web in the npm-minor-patch group.",
+        "author": "",
+        "pr": 199,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 3 updates.",
+        "author": "",
+        "pr": 200,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.1.14",
+    "date": "2026-07-22",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Add e2e frontend test.",
+        "author": "kaiserbh",
+        "pr": 154,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump actions/cache from 4 to 6.",
+        "author": "",
+        "pr": 156,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump prettier from 3.1.1 to 3.9.5 in /web.",
+        "author": "",
+        "pr": 157,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump vuetify from 4.1.4 to 4.1.5 in /web.",
+        "author": "",
+        "pr": 159,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump vitejs/plugin-vue from 6.0.7 to 6.0.8 in /web.",
+        "author": "",
+        "pr": 160,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump tanstack/vue-query from 5.92.9 to 5.101.2 in /web.",
+        "author": "",
+        "pr": 161,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump modernc.org/sqlite from 1.53.0 to 1.54.0.",
+        "author": "",
+        "pr": 162,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump vue-router from 5.1.0 to 5.2.0 in /web.",
+        "author": "",
+        "pr": 163,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump tailwindcss from 4.3.2 to 4.3.3 in /web.",
+        "author": "",
+        "pr": 164,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump postcss from 8.5.18 to 8.5.19 in /web.",
+        "author": "",
+        "pr": 165,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump vue from 3.5.39 to 3.5.40 in /web.",
+        "author": "",
+        "pr": 166,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump pinia from 3.0.4 to 4.0.2 in /web.",
+        "author": "",
+        "pr": 167,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Configure dependency groups for go and npm minor/patch updates.",
+        "author": "kaiserbh",
+        "pr": 168,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump the npm-minor-patch group in /web with 3 updates.",
+        "author": "",
+        "pr": 169,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.1.13",
+    "date": "2026-07-16",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Vuetify and frontend.",
+        "author": "kaiserbh",
+        "pr": 152,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Login issue over non https.",
+        "author": "kaiserbh",
+        "pr": 153,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump actions/setup-node from 6 to 7.",
+        "author": "",
+        "pr": 144,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump fortawesome/fontawesome-free from 6.7.2 to 7.3.0 in /web.",
+        "author": "",
+        "pr": 145,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump fortawesome/free-regular-svg-icons in /web.",
+        "author": "",
+        "pr": 146,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump fortawesome/free-solid-svg-icons from 6.7.2 to 7.3.0 in /web.",
+        "author": "",
+        "pr": 147,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump vite from 8.1.3 to 8.1.4 in /web.",
+        "author": "",
+        "pr": 148,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump eslint-plugin-vue from 9.33.0 to 10.9.2 in /web.",
+        "author": "",
+        "pr": 149,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump actions/setup-go from 6 to 7.",
+        "author": "",
+        "pr": 151,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.1.12",
+    "date": "2026-07-14",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Go build failing and add minimumAge for pnpm.",
+        "author": "kaiserbh",
+        "pr": 141,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Pnpm lockfile mismatch.",
+        "author": "kaiserbh",
+        "pr": 143,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump github.com/rs/cors from 1.8.3 to 1.11.1.",
+        "author": "",
+        "pr": 131,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump github.com/spf13/viper from 1.15.0 to 1.21.0.",
+        "author": "",
+        "pr": 132,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump github.com/gorilla/sessions from 1.2.1 to 1.4.0.",
+        "author": "",
+        "pr": 133,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump github.com/spf13/pflag from 1.0.5 to 1.0.10.",
+        "author": "",
+        "pr": 134,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump postcss from 8.5.6 to 8.5.18 in /web.",
+        "author": "",
+        "pr": 135,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump vue-router from 4.6.4 to 5.1.0 in /web.",
+        "author": "",
+        "pr": 136,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump eslint from 10.6.0 to 10.7.0 in /web.",
+        "author": "",
+        "pr": 137,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump eslint-plugin-vue from 9.33.0 to 10.9.2 in /web.",
+        "author": "",
+        "pr": 138,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump vue/eslint-config-typescript from 12.0.0 to 14.9.0 in /web.",
+        "author": "",
+        "pr": 139,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.1.11",
+    "date": "2026-07-10",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Bump googleapis/release-please-action from 4 to 5.",
+        "author": "",
+        "pr": 118,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump golang from 1.25-alpine3.23 to 1.26-alpine3.23.",
+        "author": "",
+        "pr": 119,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump github.com/hashicorp/go-version from 1.6.0 to 1.9.0.",
+        "author": "",
+        "pr": 120,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump modernc.org/sqlite from 1.21.1 to 1.53.0.",
+        "author": "",
+        "pr": 121,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump github.com/rs/zerolog from 1.29.0 to 1.35.1.",
+        "author": "",
+        "pr": 122,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump github.com/go-chi/render from 1.0.2 to 1.0.3.",
+        "author": "",
+        "pr": 123,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump vuetify from 3.12.1 to 4.1.4 in /web.",
+        "author": "",
+        "pr": 124,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump github.com/go-chi/chi/v5 from 5.0.8 to 5.3.1.",
+        "author": "",
+        "pr": 125,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump qrcode.vue from 3.8.0 to 3.10.0 in /web.",
+        "author": "",
+        "pr": 126,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump types/node from 20.19.35 to 26.1.1 in /web.",
+        "author": "",
+        "pr": 127,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump eslint from 8.57.1 to 10.6.0 in /web.",
+        "author": "",
+        "pr": 128,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump date-fns from 3.6.0 to 4.4.0 in /web.",
+        "author": "",
+        "pr": 129,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.1.10",
+    "date": "2026-07-10",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Speed up docker builds and fix node 20 deprecations.",
+        "author": "kaiserbh",
+        "pr": 116,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.1.9",
+    "date": "2026-07-10",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Migrate PostCSS/Tailwind config for v4.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Bump CI Go toolchain to 1.26.5 for fsnotify v1.10 compatibility.",
+        "author": "kaiserbh",
+        "pr": 105,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Make Vite 8 build work and pin TypeScript to 6.0.3.",
+        "author": "kaiserbh",
+        "pr": 109,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Anchor release-please at 1.1.8 point via bootstrap-sha.",
+        "author": "kaiserbh",
+        "pr": 112,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Use last-release-sha so release-please anchors at 1.1.8.",
+        "author": "kaiserbh",
+        "pr": 114,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump tailwindcss from 3.4.19 to 4.3.2 in /web.",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Add dependabot and release automation.",
+        "author": "kaiserbh",
+        "pr": 85,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump actions/setup-go from 3 to 6.",
+        "author": "",
+        "pr": 87,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump docker/setup-buildx-action from 3 to 4.",
+        "author": "",
+        "pr": 88,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump alpine from 3.23 to 3.24.",
+        "author": "",
+        "pr": 89,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump actions/download-artifact from 4 to 8.",
+        "author": "",
+        "pr": 90,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump actions/setup-node from 4 to 6.",
+        "author": "",
+        "pr": 91,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump docker/setup-qemu-action from 3 to 4.",
+        "author": "",
+        "pr": 92,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump github.com/fsnotify/fsnotify from 1.6.0 to 1.10.1.",
+        "author": "",
+        "pr": 93,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump node from 20-alpine to 26-alpine.",
+        "author": "",
+        "pr": 94,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump github.com/stretchr/testify from 1.8.1 to 1.11.1.",
+        "author": "",
+        "pr": 95,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump github.com/lib/pq from 1.10.7 to 1.12.3.",
+        "author": "",
+        "pr": 96,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump github.com/google/uuid from 1.3.0 to 1.6.0.",
+        "author": "",
+        "pr": 97,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump golang.org/x/crypto.",
+        "author": "",
+        "pr": 98,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump pinia from 2.3.1 to 3.0.4 in /web.",
+        "author": "",
+        "pr": 99,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump typescript from 5.9.3 to 7.0.2 in /web.",
+        "author": "",
+        "pr": 100,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump vite from 5.4.21 to 8.1.4 in /web.",
+        "author": "",
+        "pr": 101,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Bump fortawesome/free-brands-svg-icons in /web.",
+        "author": "",
+        "pr": 103,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Wire release-please tags to GoReleaser and bump deprecated actions.",
+        "author": "kaiserbh",
+        "pr": 106,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Run release-please on develop instead of master.",
+        "author": "kaiserbh",
+        "pr": 110,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.1.8",
+    "date": "2026-06-12",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Migrate to pnpm 11.",
+        "author": "MiniHarinn",
+        "pr": 83,
+        "first_contribution": true
+      }
+    ]
+  },
+  {
+    "version": "1.1.7",
+    "date": "2026-02-28",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Notifications.",
+        "author": "kaiserbh",
+        "pr": 81,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Use standard library instead.",
+        "author": "kaiserbh",
+        "pr": 78,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Update base images and improve package installation in ci.Dockerfile.",
+        "author": "kaiserbh",
+        "pr": 79,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Deps and frontend.",
+        "author": "kaiserbh",
+        "pr": 80,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.1.6",
+    "date": "2026-02-25",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Correct typo in node-version in manual-release and release workflows.",
+        "author": "kaiserbh",
+        "pr": 76,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Update docker configuration and add config.toml to gitignore.",
+        "author": "kaiserbh",
+        "pr": 77,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.1.5",
+    "date": "2026-02-24",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Add ntfy service provider support.",
+        "author": "Philainel",
+        "pr": 68,
+        "first_contribution": true
+      }
+    ]
+  },
+  {
+    "version": "1.1.4",
+    "date": "2025-03-31",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Add button to display qr code for api key.",
+        "author": "wongcallum",
+        "pr": 62,
+        "first_contribution": true
+      },
+      {
+        "type": "internal",
+        "text": "Update readme example for nginx.",
+        "author": "kaiserbh",
+        "pr": 63,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.1.3",
+    "date": "2024-12-06",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Add logs to web UI.",
+        "author": "kaiserbh",
+        "pr": 30,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.1.2",
+    "date": "2024-10-24",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Add support for postgresql ssl mode.",
+        "author": "davidfrickert",
+        "pr": 49,
+        "first_contribution": true
+      },
+      {
+        "type": "fix",
+        "text": "Unknown db type segfault.",
+        "author": "ddeityy",
+        "pr": 55,
+        "first_contribution": true
+      },
+      {
+        "type": "fix",
+        "text": "Api key exposed in logs.",
+        "author": "kaiserbh",
+        "pr": 56,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Update README.md.",
+        "author": "kaiserbh",
+        "pr": 57,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.1.1",
+    "date": "2024-04-23",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Fix syntax error in migration.",
+        "author": "Mythos",
+        "pr": 46,
+        "first_contribution": true
+      }
+    ]
+  },
+  {
+    "version": "1.1.0",
+    "date": "2024-04-22",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "SQL for pgsql.",
+        "author": "Cologler",
+        "pr": 41,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Clean up.",
+        "author": "kaiserbh",
+        "pr": 44,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "date": "2024-04-10",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Store device id.",
+        "author": "kaiserbh",
+        "pr": 37,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Use etag to update data.",
+        "author": "Cologler",
+        "pr": 38,
+        "first_contribution": true
+      },
+      {
+        "type": "fix",
+        "text": "GetSyncData panic.",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Add manual relase.",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Update README.md.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Update release github actions.",
+        "author": "kaiserbh",
+        "pr": 39,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.3.8",
+    "date": "2024-02-23",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Update manga and chapter types.",
+        "author": "kaiserbh",
+        "pr": 32,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.3.7",
+    "date": "2024-01-12",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Feat/add logs to web UI.",
+        "author": "kaiserbh",
+        "pr": 28,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Revert \"Feat/add logs to web UI\".",
+        "author": "kaiserbh",
+        "pr": 29,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Add support for SY and other forks.",
+        "author": "kaiserbh",
+        "pr": 31,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.3.6",
+    "date": "2024-01-07",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Db migrations make it non unique for device id.",
+        "author": "kaiserbh",
+        "pr": 27,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.3.5",
+    "date": "2024-01-07",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Sync lock loop.",
+        "author": "kaiserbh",
+        "pr": 26,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.3.4",
+    "date": "2024-01-07",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Added locking mechanism.",
+        "author": "kaiserbh",
+        "pr": 25,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.3.3",
+    "date": "2024-01-04",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "ReadDuration changed to int64.",
+        "author": "kaiserbh",
+        "pr": 24,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.3.2",
+    "date": "2024-01-02",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Update gorelease.",
+        "author": "kaiserbh",
+        "pr": 23,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.3.1",
+    "date": "2024-01-02",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Add funding!",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Update README.md.",
+        "author": "kaiserbh",
+        "pr": 19,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Update workflow and release builds.",
+        "author": "kaiserbh",
+        "pr": 21,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Update readme.",
+        "author": "kaiserbh",
+        "pr": 22,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.3.0",
+    "date": "2023-11-15",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Notification.",
+        "author": "kaiserbh",
+        "pr": 17,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.2.9",
+    "date": "2023-11-14",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Added BackupPreferences and SourcePreferences.",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Remove unused routes dashboard and logs for now.",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Updated Readme to include information for how to get started using the app.",
+        "author": "Nicknakin",
+        "pr": 15,
+        "first_contribution": true
+      },
+      {
+        "type": "internal",
+        "text": "Add current timestamp when syncing.",
+        "author": "kaiserbh",
+        "pr": 16,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.2.8",
+    "date": "2023-10-11",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Added BackupPreferences and SourcePreferences.",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.2.7",
+    "date": "2023-08-12",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "BaseUrl fix.",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Keep the dist folder.",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Make it async. Copying to clipboard from baseUrl doesn't seem to work.",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.2.6",
+    "date": "2023-08-03",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Sqlite init error.",
+        "author": "kaiserbh",
+        "pr": 14,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.2.5",
+    "date": "2023-07-14",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Removed unused param, deviceId.",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.2.4",
+    "date": "2023-07-07",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Default port in readme to 8282.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Goreleaser.",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Removed devices.",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Removed the internal logic.",
+        "author": "",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.2.3",
+    "date": "2023-05-08",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Don't need to sync manga that only exists on the client.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.2.2",
+    "date": "2023-04-28",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "SyncData.",
+        "author": "kaiserbh",
+        "pr": 8,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.2.1",
+    "date": "2023-04-26",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Added tracking information.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.2.0",
+    "date": "2023-04-23",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Granular sync!",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Added discord for support/community.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.1.9",
+    "date": "2023-04-21",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Updated to use granular sync.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.1.8",
+    "date": "2023-04-18",
+    "entries": [
+      {
+        "type": "internal",
+        "text": "Logo and readme.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.1.7",
+    "date": "2023-04-18",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Goreleaser tag.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Change to syncyomi.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Don't force user to use 8 character.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.1.6",
+    "date": "2023-04-18",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Added gzip uncompress.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Always update sync time regardless.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Change to american.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.1.5",
+    "date": "2023-04-17",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Logs settings.",
+        "author": "kaiserbh",
+        "pr": 5,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added notification settings.",
+        "author": "kaiserbh",
+        "pr": 7,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "After onboarding login user.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Change update url.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "DEV-001: added Makefile and version testing.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Don't use deprecated stuff.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Makefile added docker build.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.1.1",
+    "date": "2023-04-15",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Ci.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Fix ci.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "0.1.0",
+    "date": "2023-04-14",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Added ci and docker images.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": true
+      },
+      {
+        "type": "feature",
+        "text": "Added config.toml file.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added configs.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added database and apikey/authkey.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added database.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added device routes, boilerplate.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added devices repo and services.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added encoder and the rest.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added frontend and got it to working state.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added gitignore.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added logger and config.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added mangaData.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added notifications.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added router guard.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added subscribers.go.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added sync.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added utils for database.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Added version.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Auth: added store.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Init.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Main.go working server.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Navbar: add logout.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Server and services.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Settings: added tabs.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Added manga data to server and services.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Api and config.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Default / that way it doesn't break nested routes.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "First time onboarding.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Fix baseUrl issues.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Make sure it's key instead of struct.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Make sure sync only contain 1 row for each apikey/users.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Router guard logic.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Settings: fix window.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Updated align center, add errors snackbar.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "docs",
+        "text": "Added OpenAPI.yaml.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "docs",
+        "text": "Fixed paths, since we already provided api in the base url we don't need it.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "docs",
+        "text": "Fixed.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "docs",
+        "text": "Refactored, as well added Device.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "docs",
+        "text": "Updated added sync routes.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "docs",
+        "text": "Updated to match openAPI specs.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Add empty dist to compile backend.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Add support for mobile.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Added device service and mangaData service to be used in sync service.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Added docker-compose and added config for postgresql option.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Added getting device by api key and Id for the devices table.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Added go sum and updated go.mod.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Added icons.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Added portal plugin.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Added vue portal.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Change org.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Change to org.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Changed to.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Clean up.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Config to tachisync for example baseUrl.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Don't omitempty on tachi manga data.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Fix build bug.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Fix devices database and omitempty models.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Forgot to remove time.sleep.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Initial commit.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Login store username.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Move the checking on login instead.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Moved stuff inside their own folder.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Omitempty for json.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Omitempty if there isn't anything.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Remove .idea.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Remove auth.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Remove debug logs.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Settings: added application.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Update checker still need to be finished.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Updated postgresql and sqlite db migrations.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Updated sync added route /data to sync data from devices.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Use pointer instead for time that way it can be nil and omitempty works.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Vuetify,ts.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "We don't need those hacky way with vue.",
+        "author": "kaiserbh",
+        "pr": 0,
+        "first_contribution": false
+      }
+    ]
   }
 ]
