@@ -98,9 +98,9 @@ export const statusRefetchInterval = (
   now: number,
 ): number | false => {
   if (loadFailed) return RETRY_POLL_MS;
-  if (!status) return false;
+  if (!status) return MINUTE_MS;
   if (status.last_status === "running" && !isStaleRun(status, now)) return FAST_POLL_MS;
-  if (!status.payload_due_at) return false;
+  if (!status.payload_due_at) return MINUTE_MS;
   const untilDue = Date.parse(status.payload_due_at) - now;
   return untilDue > 0 ? Math.min(untilDue, MINUTE_MS) : FAST_POLL_MS;
 };

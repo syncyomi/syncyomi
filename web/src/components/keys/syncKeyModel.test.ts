@@ -95,10 +95,10 @@ describe("statusRefetchInterval", () => {
     expect(statusRefetchInterval(running, false, NOW)).toBe(5_000);
   });
 
-  it("stops polling a run that went quiet", () => {
+  it("falls back to the slow check for a run that went quiet", () => {
     const stale = status({ last_status: "running", last_event_at: minutesAgo(31) });
 
-    expect(statusRefetchInterval(stale, false, NOW)).toBe(false);
+    expect(statusRefetchInterval(stale, false, NOW)).toBe(60_000);
   });
 
   it("waits for a due backup, at most a minute at a time", () => {
@@ -110,9 +110,9 @@ describe("statusRefetchInterval", () => {
     expect(statusRefetchInterval(status({ payload_due_at: minutesAgo(1) }), false, NOW)).toBe(5_000);
   });
 
-  it("does not poll a settled key", () => {
-    expect(statusRefetchInterval(status(), false, NOW)).toBe(false);
-    expect(statusRefetchInterval(null, false, NOW)).toBe(false);
+  it("checks a settled or unused key once a minute so a new sync shows up", () => {
+    expect(statusRefetchInterval(status(), false, NOW)).toBe(60_000);
+    expect(statusRefetchInterval(null, false, NOW)).toBe(60_000);
   });
 
   it("uses a 30-minute threshold for an unfinished sync", () => {
