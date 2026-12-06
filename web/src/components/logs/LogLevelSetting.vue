@@ -12,19 +12,11 @@
             >Detail level</FieldLabel
           >
           <Skeleton v-if="configResult.isLoading.value" class="h-11 w-full" />
-          <Alert v-else-if="configResult.isError.value">
-            <AlertTitle class="line-clamp-none"
-              >Could not load the current level.</AlertTitle
-            >
-            <AlertDescription class="mt-2">
-              <Button
-                class="min-h-11 px-4"
-                variant="outline"
-                @click="configResult.refetch()"
-                >Try again</Button
-              >
-            </AlertDescription>
-          </Alert>
+          <LoadError
+            v-else-if="configResult.isError.value"
+            message="Could not load the current level."
+            @retry="configResult.refetch()"
+          />
           <Select
             v-else
             :model-value="selected"
@@ -66,8 +58,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { APIClient } from "@/api/APIClient";
 import { CONFIG_KEY, configQuery } from "@/api/configQueries";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import {
@@ -78,6 +68,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import LoadError from "@/components/common/LoadError.vue";
 
 const LEVELS = [
   { value: "TRACE", label: "Trace (everything)", name: "Trace" },
