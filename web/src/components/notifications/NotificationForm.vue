@@ -1,6 +1,6 @@
 <template>
-  <form ref="formElement" class="flex min-h-0 flex-col" novalidate @submit.prevent="save">
-    <div class="grid min-h-0 flex-1 gap-5 overflow-y-auto px-4 pt-1 pb-5 sm:px-6">
+  <form ref="formElement" class="contents" novalidate @submit.prevent="save">
+    <div class="grid min-h-32 flex-1 gap-5 overflow-y-auto px-4 pt-1 pb-5 sm:px-6">
       <Field :data-invalid="errors.name ? 'true' : undefined">
         <FieldLabel :for="inputId('name')">Name</FieldLabel>
         <Input

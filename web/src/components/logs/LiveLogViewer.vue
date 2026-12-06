@@ -24,7 +24,7 @@
         <ToggleGroupItem
           v-for="option in LEVEL_OPTIONS"
           :key="option.value"
-          class="px-3.5 text-muted-foreground data-[state=on]:font-semibold data-[state=on]:text-accent-foreground"
+          class="px-3.5 text-muted-foreground data-[state=on]:font-semibold"
           :value="option.value"
         >
           {{ option.label }}

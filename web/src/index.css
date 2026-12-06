@@ -128,7 +128,7 @@
   min-height: 44px;
 }
 
-[data-slot="field"]:has(> [data-slot="checkbox"]) > [data-slot="field-label"] {
+[data-slot="field"]:has(> :is([data-slot="checkbox"], [data-slot="switch"])) > [data-slot="field-label"] {
   min-height: 44px;
   cursor: pointer;
 }

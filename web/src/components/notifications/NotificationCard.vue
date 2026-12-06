@@ -5,7 +5,7 @@
         <h2
           :id="titleId"
           ref="heading"
-          class="self-start justify-self-start rounded-sm text-base font-semibold break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          class="min-w-0 self-start justify-self-start rounded-sm text-base font-semibold break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           tabindex="-1"
         >
           {{ notification.name }}
@@ -15,7 +15,7 @@
         </CardDescription>
         <CardAction class="self-center">
           <Field class="gap-3" orientation="horizontal">
-            <FieldLabel class="min-h-11 font-normal text-muted-foreground" :for="switchId">
+            <FieldLabel class="font-normal text-muted-foreground" :for="switchId">
               {{ notification.enabled ? "On" : "Off" }}
             </FieldLabel>
             <Switch
