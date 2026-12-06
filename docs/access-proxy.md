@@ -34,6 +34,11 @@ them through as well if a monitor outside the proxy calls them.
 The examples assume SyncYomi is served at the root of `sync.example.com`. With a `baseUrl` such
 as `/syncyomi/`, put that prefix in front of every path below.
 
+Password managers open `/.well-known/change-password` to find the page for changing a password, and
+SyncYomi answers it with a redirect to the *Settings* page. Browsers ask for it at the root of the
+host, not under the `baseUrl` prefix, so a proxy that serves SyncYomi under a prefix needs a rule
+that sends that one path to SyncYomi as well.
+
 ### Cloudflare Access
 
 Create two self-hosted applications for the same hostname. The more specific path wins.
