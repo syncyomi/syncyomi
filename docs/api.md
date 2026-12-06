@@ -106,7 +106,7 @@ Every sync request (v1 and v2) and `POST /sync/event` may carry these headers. A
 | `GET /auth/passkeys`, `POST /auth/passkeys/register/begin`, `POST /auth/passkeys/register/finish`, `DELETE /auth/passkeys/{id}` | manage passkeys (session only). `register/begin` takes `{"name":…,"current_password":…}` and counts wrong passwords towards the limit; at most 10 passkeys (`409`) |
 | `GET /auth/onboard`, `POST /auth/onboard` | first-run admin user creation; the password follows the same rules (`400` otherwise) |
 | `GET /keys`, `POST /keys`, `DELETE /keys/{apikey}` | API key management (deleting a key removes everything stored under it) |
-| `GET /config`, `PATCH /config` | server configuration (session only). `GET` also returns `network_addresses`: up to three private IPv4 addresses of this computer that a phone on the same network could use, most likely first; always an array, empty inside a container or when none are found |
+| `GET /config`, `PATCH /config` | server configuration (session only). `GET` also returns `network_addresses`: up to three private IPv4 addresses of this computer that a phone on the same network could use, most likely first; always an array, empty inside a container or when none are found; and `database_type`, `sqlite` or `postgres` |
 | `GET /notification`, `POST /notification`, `POST /notification/test`, `PUT /notification/{id}`, `DELETE /notification/{id}` | notification targets; type `WEBHOOK` posts JSON to `webhook` and sends `token` as a bearer token when set, and a rejected URL answers `500 {"message": …}` |
 | `GET /logs/files`, `GET /logs/files/{file}` | log files |
 | `GET /updates/latest`, `GET /updates/check` | release check |

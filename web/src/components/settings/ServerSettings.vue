@@ -101,7 +101,7 @@ const builtOn = computed(() => {
 });
 
 interface ServerRow {
-  readonly kind: "version" | "built" | "address";
+  readonly kind: "version" | "built" | "address" | "database";
   readonly label: string;
   readonly value: string;
   readonly monospace: boolean;
@@ -120,6 +120,13 @@ const rows = computed((): ServerRow[] => {
       label: "Address",
       value: `${current.host}:${current.port} ${current.base_url}`,
       monospace: true,
+      extra: "",
+    },
+    {
+      kind: "database",
+      label: "Database",
+      value: current.database_type === "postgres" ? "PostgreSQL" : "SQLite",
+      monospace: false,
       extra: "",
     },
   ];
