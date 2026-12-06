@@ -59,6 +59,17 @@ const check = async (label: string) => {
   await flushPromises();
 };
 
+const QUIET_LABEL = "Deliver routine syncs quietly";
+
+const quietSwitch = (): HTMLElement => {
+  const found = [...dialog().querySelectorAll<HTMLElement>("[role='switch']")].find((candidate) => {
+    const label = dialog().querySelector(`label[for="${candidate.id}"]`);
+    return label?.textContent?.trim() === QUIET_LABEL;
+  });
+  if (!found) throw new Error(`No switch named ${QUIET_LABEL}`);
+  return found;
+};
+
 const errorFor = (label: string): string => {
   const id = field(label).getAttribute("aria-describedby") ?? "";
   return id
@@ -323,6 +334,52 @@ describe("NotificationDialog", () => {
     expect(notifications.update).toHaveBeenCalledWith(
       expect.objectContaining({ id: 7, events: ["SYNC_ERROR"] }),
     );
+  });
+
+  it("offers quiet delivery of routine syncs, off at first", async () => {
+    notifications.create.mockResolvedValue(undefined);
+    await mountDialog({ type: "WEBHOOK" });
+    await fill("Name", "Local hook");
+    await fill("URL", SECRET_URL);
+    await check("A sync succeeds");
+
+    expect(quietSwitch().getAttribute("aria-checked")).toBe("false");
+    const description = document.getElementById(quietSwitch().getAttribute("aria-describedby") ?? "");
+    expect(description?.textContent?.trim()).toBe("Started, completed and cancelled arrive without sound.");
+
+    findButton("Save", dialog()).click();
+    await flushPromises();
+
+    expect(notifications.create).toHaveBeenCalledWith(expect.objectContaining({ quiet_routine: false }));
+  });
+
+  it("saves quiet delivery when it is switched on", async () => {
+    notifications.create.mockResolvedValue(undefined);
+    await mountDialog({ type: "WEBHOOK" });
+    await fill("Name", "Local hook");
+    await fill("URL", SECRET_URL);
+    await check("A sync succeeds");
+
+    quietSwitch().click();
+    await flushPromises();
+    expect(quietSwitch().getAttribute("aria-checked")).toBe("true");
+    findButton("Save", dialog()).click();
+    await flushPromises();
+
+    expect(notifications.create).toHaveBeenCalledWith(expect.objectContaining({ quiet_routine: true }));
+  });
+
+  it("shows a saved quiet delivery as on and can switch it off", async () => {
+    notifications.update.mockResolvedValue(undefined);
+    await mountDialog({ notification: { ...saved, quiet_routine: true } });
+    expect(quietSwitch().getAttribute("aria-checked")).toBe("true");
+
+    quietSwitch().click();
+    await flushPromises();
+    findButton("Save", dialog()).click();
+    await flushPromises();
+
+    expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ id: 7, quiet_routine: false }));
   });
 
   it("deletes a saved destination after confirmation", async () => {

@@ -30,6 +30,7 @@ export interface Draft {
   api_key: string;
   channel: string;
   events: NotificationEvent[];
+  quiet_routine: boolean;
 }
 
 export const NOTIFICATION_TYPES = [
@@ -176,6 +177,7 @@ export const emptyDraft = (type: NotificationType): Draft => ({
   api_key: "",
   channel: "",
   events: [],
+  quiet_routine: false,
 });
 
 export const draftFrom = (notification: Notification): Draft => ({
@@ -188,6 +190,7 @@ export const draftFrom = (notification: Notification): Draft => ({
   api_key: notification.api_key ?? "",
   channel: notification.channel ?? "",
   events: [...(notification.events ?? [])],
+  quiet_routine: notification.quiet_routine ?? false,
 });
 
 export const toNotification = (draft: Draft): Notification => ({
