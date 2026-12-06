@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { confirmationProblem, newPasswordProblem, strengthAdvice } from "./passwordRules";
+import { NEW_PASSWORD_ATTRS, confirmationProblem, newPasswordProblem, strengthAdvice } from "./passwordRules";
 
 describe("newPasswordProblem", () => {
   it("asks for a password when empty", () => {
@@ -40,5 +40,18 @@ describe("strengthAdvice", () => {
     ["Strong", "Strong."],
   ] as const)("explains a %s password", (label, advice) => {
     expect(strengthAdvice(label)).toBe(advice);
+  });
+});
+
+describe("NEW_PASSWORD_ATTRS", () => {
+  it("states the minimum length the server enforces", () => {
+    expect(NEW_PASSWORD_ATTRS.minlength).toBe(8);
+    expect(newPasswordProblem("a".repeat(NEW_PASSWORD_ATTRS.minlength))).toBeNull();
+    expect(newPasswordProblem("a".repeat(NEW_PASSWORD_ATTRS.minlength - 1))).not.toBeNull();
+  });
+
+  it("limits generated passwords to a length every character width fits under the byte limit", () => {
+    expect(NEW_PASSWORD_ATTRS.passwordrules).toBe("minlength: 8; maxlength: 128;");
+    expect(newPasswordProblem("😀".repeat(128))).toBeNull();
   });
 });
