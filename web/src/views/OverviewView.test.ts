@@ -121,12 +121,23 @@ const section = (heading: string): HTMLElement => {
   return container;
 };
 
+const tileCard = (label: string): Element | null =>
+  [...document.querySelectorAll("[data-slot='card-description']")]
+    .find((description) => description.textContent?.trim() === label)
+    ?.closest("[data-slot='card']") ?? null;
+
 const tile = (label: string): string => {
-  const term = [...document.querySelectorAll("dt")].find((dt) => dt.textContent?.trim() === label);
-  return [...(term?.parentElement?.children ?? [])]
+  const copy = tileCard(label)?.cloneNode(true);
+  if (!(copy instanceof Element)) return "";
+  copy.querySelectorAll("[aria-hidden='true']").forEach((hidden) => hidden.remove());
+  return [...copy.querySelectorAll("[data-slot='card-header'] > *, [data-slot='card-footer']")]
     .map((part) => (part.textContent ?? "").replace(/\s+/g, " ").trim())
+    .filter(Boolean)
     .join(" ");
 };
+
+const tileBadge = (label: string): string =>
+  (tileCard(label)?.querySelector("[data-slot='card-action'][aria-hidden='true']")?.textContent ?? "").trim();
 
 describe("OverviewView", () => {
   beforeEach(() => {
@@ -348,6 +359,13 @@ describe("OverviewView", () => {
       expect(tile("Devices")).toBe("Devices 3 2 up to date · 1 behind");
       expect(tile("Libraries")).toBe("Libraries 9,140 manga across 2 keys in use");
       expect(tile("Server backups")).toBe("Server backups 100.0 MB across 2 keys · next in 14 minutes");
+    });
+
+    it("badges the devices tile with the devices that are behind, which its caption also says", async () => {
+      await mountPage();
+
+      expect(tileBadge("Devices")).toBe("1 behind");
+      expect(tileBadge("Libraries")).toBe("");
     });
 
     it("lists each key with its devices, manga and health, linking to it", async () => {

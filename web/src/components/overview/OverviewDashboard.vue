@@ -1,9 +1,11 @@
 <template>
   <AttentionBanner :items="attention" />
 
-  <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-    <OverviewTile v-for="tile in tiles" :key="tile.label" :tile="tile" />
-  </dl>
+  <ul class="grid grid-cols-2 gap-3 lg:grid-cols-4" role="list">
+    <li v-for="tile in tiles" :key="tile.label" class="flex min-w-0 flex-col">
+      <OverviewTile class="flex-1" :tile="tile" />
+    </li>
+  </ul>
 
   <div class="grid items-start gap-4 lg:grid-cols-2">
     <section :aria-labelledby="keysTitleId" :class="CARD_CLASS">
