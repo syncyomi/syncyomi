@@ -1,0 +1,80 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
+import { QueryClient } from "@tanstack/vue-query";
+import { bodyText, dialog, findButton, isDialogOpen, mountWithToaster } from "./testHarness";
+
+const { apikeys } = vi.hoisted(() => ({ apikeys: { create: vi.fn() } }));
+
+vi.mock("@/api/APIClient", () => ({ APIClient: { apikeys } }));
+
+import NewKeyDialog from "./NewKeyDialog.vue";
+
+const openDialog = async () => {
+  findButton("New API key").click();
+  await flushPromises();
+};
+
+const nameInput = (): HTMLInputElement => {
+  const label = [...dialog().querySelectorAll("label")].find((l) => l.textContent?.trim() === "Name");
+  const input = document.getElementById(label?.htmlFor ?? "");
+  if (!(input instanceof HTMLInputElement)) throw new Error("Name field is not labelled");
+  return input;
+};
+
+const submit = async (name: string) => {
+  const input = nameInput();
+  input.value = name;
+  input.dispatchEvent(new Event("input"));
+  await flushPromises();
+  findButton("Create key", dialog()).click();
+  await flushPromises();
+};
+
+describe("NewKeyDialog", () => {
+  beforeEach(() => {
+    document.body.replaceChildren();
+    apikeys.create.mockReset();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("asks for a name before creating a key", async () => {
+    mountWithToaster(NewKeyDialog);
+    await openDialog();
+
+    await submit("   ");
+
+    expect(apikeys.create).not.toHaveBeenCalled();
+    expect(nameInput().getAttribute("aria-invalid")).toBe("true");
+    const errorId = nameInput().getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(errorId)?.textContent).toBe("Enter a name for the key.");
+  });
+
+  it("creates the key, closes and refreshes the list", async () => {
+    apikeys.create.mockResolvedValue(undefined);
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    mountWithToaster(NewKeyDialog, {}, queryClient);
+    await openDialog();
+
+    await submit(" tablet ");
+
+    expect(apikeys.create).toHaveBeenCalledWith({ name: "tablet", scopes: [] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["apiKeys"] });
+    await vi.waitFor(() => expect(isDialogOpen()).toBe(false));
+    await vi.waitFor(() => expect(bodyText()).toContain('API key "tablet" created'));
+  });
+
+  it("stays open and explains when the key cannot be created", async () => {
+    apikeys.create.mockRejectedValue(new Error("boom"));
+    mountWithToaster(NewKeyDialog);
+    await openDialog();
+
+    await submit("tablet");
+
+    expect(isDialogOpen()).toBe(true);
+    expect(dialog().textContent).toContain("Could not create the key. Try again.");
+  });
+});
