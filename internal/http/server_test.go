@@ -30,6 +30,7 @@ func newRoutingTestServer() Server {
 		apiService:          &mockAPIKeyService{validKey: routingTestKey},
 		notificationService: &fakeNotificationService{},
 		syncService:         &mockSyncService{},
+		networkAddresses:    func() ([]string, error) { return []string{}, nil },
 	}
 }
 

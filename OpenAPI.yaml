@@ -1487,6 +1487,14 @@ components:
           type: string
         date:
           type: string
+        network_addresses:
+          type: array
+          maxItems: 3
+          items:
+            type: string
+          description: >-
+            Private IPv4 addresses of this computer that a phone on the same network could use, most likely
+            first. Empty inside a container or when none are found.
     ConfigUpdate:
       type: object
       properties:
