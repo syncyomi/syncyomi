@@ -77,7 +77,8 @@
               </tr>
             </tbody>
           </v-table>
-          <div role="status" aria-live="polite">
+          <span class="d-sr-only" role="status">{{ payloadAnnouncement }}</span>
+          <div>
             <template v-if="payloadPendingNote">
               <v-divider />
               <div class="d-flex ga-2 px-4 py-2 text-caption text-medium-emphasis">
@@ -434,6 +435,13 @@ const payloadPendingNote = computed(() => {
 const payloadIntervalMinutes = computed(() => {
   const seconds = status.value?.payload_interval_seconds;
   return seconds ? Math.round(seconds / 60) : null;
+});
+
+const payloadAnnouncement = computed(() => {
+  if (!payloadPendingNote.value) return "";
+  return payloadIsRebuilding.value
+    ? "Updating the stored payload"
+    : "A stored payload update is pending";
 });
 
 const payloadPendingExplanation = computed(() => {
