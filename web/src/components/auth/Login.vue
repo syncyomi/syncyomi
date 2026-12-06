@@ -1,180 +1,158 @@
 <template>
-  <v-container class="fill-height d-flex align-center flex-wrap">
-    <v-row class="align-center justify-center">
-      <v-col md="8" sm="12">
-        <h1 class="text-center text-uppercase text-display-large">SYNCYOMI</h1>
-        <v-sheet
-          class="pa-4 mx-auto mt-5"
-          elevation="5"
-          max-width="600"
-          rounded="lg"
-          width="100%"
-        >
-          <v-container>
-            <v-form v-model="valid" @submit.prevent="submit()">
-              <v-row>
-                <v-col cols="12">
-                  <v-text-field
-                    v-model="username"
-                    :rules="[rules.required]"
-                    dense
-                    label="Username"
-                    prepend-inner-icon="mdi-account"
-                    rounded
-                    variant="outlined"
-                  ></v-text-field>
-                </v-col>
-                <v-col cols="12">
-                  <v-text-field
-                    v-model="password"
-                    :rules="[rules.required]"
-                    dense
-                    label="Password"
-                    prepend-inner-icon="mdi-lock"
-                    rounded
-                    type="password"
-                    variant="outlined"
-                  ></v-text-field>
-                </v-col>
-              </v-row>
+  <AuthCard title="Sign in">
+    <template v-if="passkeysEnabled">
+      <Button
+        :aria-disabled="passkeyMutation.isPending.value ? 'true' : undefined"
+        class="min-h-11 w-full aria-disabled:opacity-60"
+        type="button"
+        variant="outline"
+        @click="signInWithPasskeyOnce"
+      >
+        <KeyRoundIcon aria-hidden="true" />
+        {{ passkeyMutation.isPending.value ? "Waiting for the passkey…" : "Use a passkey" }}
+      </Button>
+      <div aria-hidden="true" class="flex items-center gap-3 text-[13px] text-muted-foreground">
+        <span class="h-px flex-1 bg-border" />
+        or with your password
+        <span class="h-px flex-1 bg-border" />
+      </div>
+    </template>
 
-              <v-divider class="mb-4"></v-divider>
+    <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
+      <div class="flex flex-col gap-1.5">
+        <Label :for="usernameId">Username</Label>
+        <Input
+          :id="usernameId"
+          ref="usernameInput"
+          v-model="username"
+          :aria-describedby="usernameError ? usernameErrorId : undefined"
+          :aria-invalid="usernameError ? 'true' : undefined"
+          autocapitalize="none"
+          autocomplete="username"
+          class="h-11"
+          spellcheck="false"
+        />
+        <p v-if="usernameError" :id="usernameErrorId" class="text-sm text-destructive">{{ usernameError }}</p>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <Label :for="passwordId">Password</Label>
+        <SecretInput
+          :id="passwordId"
+          ref="passwordInput"
+          v-model="password"
+          :aria-describedby="passwordError ? passwordErrorId : undefined"
+          :aria-invalid="passwordError ? 'true' : undefined"
+          autocomplete="current-password"
+          :monospace="false"
+          noun="password"
+        />
+        <p v-if="passwordError" :id="passwordErrorId" class="text-sm text-destructive">{{ passwordError }}</p>
+      </div>
 
-              <div class="text-end">
-                <v-btn
-                  block
-                  class="text-uppercase"
-                  color="green"
-                  rounded
-                  type="submit"
-                  variant="flat"
-                >
-                  Login
-                </v-btn>
-              </div>
-            </v-form>
+      <p v-if="message" class="text-sm text-destructive" role="alert">{{ message }}</p>
 
-            <template v-if="passkeysEnabled">
-              <div class="d-flex align-center my-4">
-                <v-divider></v-divider>
-                <span class="mx-3 text-medium-emphasis">or</span>
-                <v-divider></v-divider>
-              </div>
+      <Button
+        :aria-disabled="mutation.isPending.value ? 'true' : undefined"
+        class="min-h-11 w-full aria-disabled:opacity-60"
+        type="submit"
+      >
+        {{ mutation.isPending.value ? "Signing in…" : "Sign in" }}
+      </Button>
+    </form>
 
-              <v-btn
-                :loading="passkeyMutation.isPending.value"
-                block
-                class="text-uppercase"
-                color="primary"
-                prepend-icon="mdi-fingerprint"
-                rounded
-                variant="outlined"
-                @click="signInWithPasskeyOnce"
-              >
-                Sign in with passkey
-              </v-btn>
-            </template>
-          </v-container>
-        </v-sheet>
-
-        <v-snackbar
-          v-model="snackbar"
-          color="red"
-          timeout="5000"
-          variant="outlined"
-        >
-          {{ message }}
-          <template #actions>
-            <v-btn color="orange" variant="text" @click="snackbar = false">
-              Close
-            </v-btn>
-          </template>
-        </v-snackbar>
-      </v-col>
-    </v-row>
-  </v-container>
+    <p class="text-[13px] text-muted-foreground">
+      Forgot the password? Run <span class="font-mono whitespace-nowrap text-foreground">syncyomi reset-password</span>
+      on the server.
+    </p>
+  </AuthCard>
 </template>
 
 <script lang="ts" setup>
+import { computed, nextTick, onMounted, ref, useId, useTemplateRef } from "vue";
 import { useRouter } from "vue-router";
-import { onMounted, ref } from "vue";
 import { useMutation } from "@tanstack/vue-query";
+import { KeyRoundIcon } from "@lucide/vue";
 import { APIClient } from "@/api/APIClient";
+import { focusElement } from "@/lib/focus";
 import { useAuthStore } from "@/store/auth/authStore";
 import { passkeysAvailable, signInWithPasskey } from "@/utils/passkeys";
-import {
-  LOGIN_FAILED_MESSAGE,
-  loginErrorMessage,
-  passkeyErrorMessage,
-} from "./loginError";
-
-interface LoginFormFields {
-  username: string;
-  password: string;
-}
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import SecretInput from "@/components/common/SecretInput.vue";
+import AuthCard from "./AuthCard.vue";
+import { loginErrorMessage, passkeyErrorMessage } from "./loginError";
 
 const router = useRouter();
-const valid = ref<boolean>(false);
-const username = ref<string>("");
-const password = ref<string>("");
-const snackbar = ref<boolean>(false);
-const message = ref<string>(LOGIN_FAILED_MESSAGE);
 const store = useAuthStore();
+const usernameId = useId();
+const usernameErrorId = useId();
+const passwordId = useId();
+const passwordErrorId = useId();
+const usernameInput = useTemplateRef<InstanceType<typeof Input>>("usernameInput");
+const passwordInput = useTemplateRef<InstanceType<typeof SecretInput>>("passwordInput");
 
-const rules = {
-  required: (value: string) => !!value || "Required.",
-};
+const username = ref("");
+const password = ref("");
+const attempted = ref(false);
+const message = ref("");
+const passkeysEnabled = ref(false);
+
+const usernameError = computed(() => (attempted.value && !username.value.trim() ? "Enter your username." : ""));
+const passwordError = computed(() => (attempted.value && !password.value ? "Enter your password." : ""));
 
 const mutation = useMutation({
   gcTime: 0,
-  mutationFn: async (values: LoginFormFields) => {
-    await APIClient.auth.login(values.username, values.password);
-  },
-  onSuccess: (_, variables: LoginFormFields) => {
-    store.login(variables.username);
-    router.push("/");
+  mutationFn: (values: { username: string; password: string }) =>
+    APIClient.auth.login(values.username, values.password),
+  onSuccess: async (_, values) => {
+    store.login(values.username);
+    await router.push("/");
   },
   onError: (error) => {
     message.value = loginErrorMessage(error);
-    snackbar.value = true;
-  },
-  onSettled: (): void => {
-    mutation.reset();
+    passwordInput.value?.select();
   },
 });
 
-const passkeysEnabled = ref<boolean>(false);
-
 const passkeyMutation = useMutation({
   mutationFn: signInWithPasskey,
-  onSuccess: (signedInUser: string) => {
+  onSuccess: async (signedInUser: string) => {
     store.login(signedInUser);
-    router.push("/");
+    await router.push("/");
   },
   onError: (error) => {
     message.value = passkeyErrorMessage(error);
-    snackbar.value = true;
   },
 });
 
 const signInWithPasskeyOnce = () => {
   if (passkeyMutation.isPending.value) return;
+  message.value = "";
   passkeyMutation.mutate();
 };
 
-const submit = () => {
-  if (!valid.value) return;
-  mutation.mutate({
-    username: username.value,
-    password: password.value,
-  });
+const submit = async () => {
+  if (mutation.isPending.value) return;
+  message.value = "";
+  attempted.value = true;
+  await nextTick();
+  if (usernameError.value) {
+    focusElement(usernameInput.value?.$el);
+    return;
+  }
+  if (passwordError.value) {
+    passwordInput.value?.focus();
+    return;
+  }
+  mutation.mutate({ username: username.value, password: password.value });
 };
 
 onMounted(async () => {
   try {
-    const canOnboard = await APIClient.auth.canOnboard();
-    if (canOnboard) {
+    if (await APIClient.auth.canOnboard()) {
       await router.push({ name: "Onboard" });
+      return;
     }
   } catch (error) {
     console.error("Error checking onboarding availability:", error);
@@ -188,5 +166,3 @@ onMounted(async () => {
   }
 });
 </script>
-
-<style scoped></style>

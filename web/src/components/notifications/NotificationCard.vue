@@ -43,7 +43,7 @@
       <Button
         :aria-disabled="sendTest.isPending.value ? 'true' : undefined"
         :aria-label="`Send a test to ${notification.name}`"
-        class="min-h-11 px-3 text-primary aria-disabled:opacity-60"
+        class="min-h-11 px-3 text-link aria-disabled:opacity-60"
         variant="ghost"
         @click="sendTest.isPending.value || sendTest.mutate()"
       >

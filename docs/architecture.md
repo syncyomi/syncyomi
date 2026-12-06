@@ -13,7 +13,7 @@ flowchart LR
         SVC[Services\ninternal/sync, internal/api, ...]
         DB[(SQLite or PostgreSQL\ninternal/database)]
         NOTIF[Notifications\nDiscord, Telegram, ntfy, Notifiarr, custom webhook]
-        WEB[Web UI\nVue + Vuetify, embedded]
+        WEB[Web UI\nVue + shadcn-vue, embedded]
     end
     SY -- "X-API-Token" --> HTTP
     SUWA -- "X-API-Token" --> HTTP

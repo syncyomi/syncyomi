@@ -45,7 +45,7 @@
         </span>
         <Button
           :aria-label="`Download ${file.filename}`"
-          class="min-h-11 px-3 text-primary"
+          class="min-h-11 px-3 text-link"
           variant="ghost"
           @click="download(file.filename)"
         >
