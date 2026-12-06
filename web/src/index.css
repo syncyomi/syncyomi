@@ -173,7 +173,7 @@
   min-height: 2.75rem;
 }
 
-[data-variant="outline"]:not([data-slot="item"]):not(:hover),
+[data-variant="outline"]:not([data-slot="item"]):not(:hover):not([data-state="on"]),
 .dark [data-slot="input"],
 .dark [data-slot="input-group"]:has(> [data-slot="input-group-control"]),
 .dark [data-slot="select-trigger"] {
