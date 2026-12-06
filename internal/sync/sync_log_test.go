@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	gosync "sync"
 	"testing"
+	"time"
 
 	"github.com/SyncYomi/SyncYomi/internal/backup"
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
@@ -330,7 +332,7 @@ func TestSyncLog_EachTerminalEventWritesARow(t *testing.T) {
 	tests := []struct {
 		event       string
 		message     string
-		wantStatus  string
+		wantStatus  domain.SyncLogStatus
 		wantMessage string
 	}{
 		{"SYNC_SUCCESS", "", domain.SyncLogStatusSuccess, ""},
@@ -341,7 +343,7 @@ func TestSyncLog_EachTerminalEventWritesARow(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.event, func(t *testing.T) {
 			svc, _ := newTestService(t)
-			svc.ObserveSyncRequest("key1", device("A"))
+			svc.ObserveSyncRequest("key1", device("A"))()
 
 			report(t, svc, "A", tc.event, tc.message)
 
@@ -355,12 +357,14 @@ func TestSyncLog_EachTerminalEventWritesARow(t *testing.T) {
 
 func TestSyncLog_TerminalEventWithoutASessionWritesAnEmptyRow(t *testing.T) {
 	svc, _ := newTestService(t)
+	sync2(t, svc, "A", 0, true, library(nil, mangaOf(1, "/a", 1, true)))
+	report(t, svc, "A", "SYNC_SUCCESS", "")
 
 	report(t, svc, "A", "SYNC_FAILED", "no network")
 
 	entries := syncLog(t, svc)
-	if len(entries) != 1 {
-		t.Fatalf("log = %+v, want one row", entries)
+	if len(entries) != 2 {
+		t.Fatalf("log = %+v, want the first sync and the failure", entries)
 	}
 	got := entries[0]
 	if got.Status != domain.SyncLogStatusFailed || got.Message != "no network" || got.UploadedItems != 0 || got.Changes != (domain.SyncChanges{}) {
@@ -407,6 +411,115 @@ func TestSyncLog_OldMethodSyncsAreNotRecorded(t *testing.T) {
 	}
 }
 
+func TestSyncLog_AnEventOnlyFailureOfAnOldMethodDeviceIsNotRecorded(t *testing.T) {
+	svc, _ := newTestService(t)
+	ctx := context.Background()
+	blob, err := backup.Encode(library(nil, mangaOf(1, "/m", 1, true)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PutContent(ctx, "key1", device("old"), "", blob); err != nil {
+		t.Fatal(err)
+	}
+	svc.RecordContentAccess(ctx, "key1", device("old"), true, ProtocolV1)
+	svc.Flush()
+
+	report(t, svc, "old", "SYNC_STARTED", "")
+	report(t, svc, "old", "SYNC_FAILED", "no network")
+
+	if entries := syncLog(t, svc); len(entries) != 0 {
+		t.Errorf("log = %+v, want nothing for a device on the old method", entries)
+	}
+}
+
+func TestSyncLog_AnEventOnlyFailureOfAnUnknownDeviceIsNotRecorded(t *testing.T) {
+	svc, _ := newTestService(t)
+
+	report(t, svc, "never-seen", "SYNC_STARTED", "")
+	report(t, svc, "never-seen", "SYNC_FAILED", "no network")
+
+	if entries := syncLog(t, svc); len(entries) != 0 {
+		t.Errorf("log = %+v, want nothing while the device's method is unknown", entries)
+	}
+}
+
+func TestSyncLog_ADeletionTheStoreRejectsIsNotCounted(t *testing.T) {
+	svc, _ := newTestService(t)
+	ahead := chapterOf("/c1", 1, false)
+	ahead.LastModifiedAt = time.Now().Add(time.Hour).Unix()
+	sync2(t, svc, "A", 0, true, library(nil, mangaOf(1, "/a", 1, true, ahead, chapterOf("/c2", 1, false))))
+	report(t, svc, "A", "SYNC_SUCCESS", "")
+	mangaKey := backup.MangaKey(1, "/a")
+
+	applied, err := svc.DeleteItems(context.Background(), "key1", device("B"), []merge.Tombstone{
+		{Kind: merge.KindChapter, Key: backup.ChapterKey(mangaKey, "/c1"), At: time.Now().Add(2 * time.Hour).Unix()},
+		{Kind: merge.KindChapter, Key: backup.ChapterKey(mangaKey, "/c2")},
+	})
+	if err != nil || applied != 1 {
+		t.Fatalf("DeleteItems() = %d, %v, want the store to apply only /c2", applied, err)
+	}
+
+	want := domain.SyncChanges{ChaptersRemoved: 1}
+	if got := finishedSync(t, svc, "B").Changes; got != want {
+		t.Errorf("changes = %+v, want %+v", got, want)
+	}
+}
+
+func TestService_CloseStopsTheSweeperAndIsSafeTwice(t *testing.T) {
+	svc, _ := newTestService(t)
+	sync2(t, svc, "A", 0, true, library(nil, mangaOf(1, "/a", 1, true)))
+
+	svc.Close()
+
+	select {
+	case <-svc.sweepDone:
+	default:
+		t.Fatal("the session sweeper is still running after Close")
+	}
+	svc.Close()
+	if entries := syncLog(t, svc); len(entries) != 1 {
+		t.Errorf("log = %+v, want the open sync recorded once", entries)
+	}
+}
+
+func TestSyncLog_PartsArrivingConcurrentlyMakeOneRow(t *testing.T) {
+	svc, _ := newTestService(t)
+	const count = 8
+	all := make([]*pb.BackupManga, 0, 64)
+	for i := range 64 {
+		all = append(all, mangaOf(1, fmt.Sprintf("/m%02d", i), 1, true, chapterOf("/c1", 1, false)))
+	}
+	report(t, svc, "A", "SYNC_STARTED", "")
+
+	var wg gosync.WaitGroup
+	for index := range count {
+		wg.Go(func() {
+			part := Part{Index: index, Count: count}
+			var body []*pb.BackupManga
+			for _, m := range all {
+				if part.contains(backup.MangaKey(m.Source, m.Url)) {
+					body = append(body, m)
+				}
+			}
+			finished := svc.ObserveSyncRequest("key1", device("A"))
+			defer finished()
+			if _, err := svc.Merge(context.Background(), MergeRequest{APIKey: "key1", Device: device("A"), Full: true, Part: &part, Backup: library(nil, body...)}); err != nil {
+				t.Errorf("part %s: %v", part, err)
+			}
+			svc.sessions.expireIdle()
+			_ = svc.sessions.openSyncs("key1")
+		})
+	}
+	wg.Wait()
+	report(t, svc, "A", "SYNC_SUCCESS", "")
+
+	entries := syncLog(t, svc)
+	want := domain.SyncChanges{MangaAdded: 64, ChaptersAdded: 64}
+	if len(entries) != 1 || entries[0].Changes != want || entries[0].UploadedItems != 128 {
+		t.Errorf("log = %+v, want one row adding %+v", entries, want)
+	}
+}
+
 type failingSyncLog struct{ calls int }
 
 func (f *failingSyncLog) InsertSyncLog(context.Context, string, domain.SyncLogEntry) error {
@@ -443,6 +556,7 @@ func TestSyncLog_AFullQueueStillRecordsTheSync(t *testing.T) {
 		svc.bookkeep(context.Background(), func(context.Context) {})
 	}
 
+	svc.sessions.merged("key1", device("A"), mergeObservation{uploadedItems: 1})
 	svc.sessions.finish("key1", device("A"), domain.SyncLogStatusSuccess, "")
 	close(release)
 
@@ -470,7 +584,7 @@ func BenchmarkCountChanges_100kChaptersMarkedRead(b *testing.B) {
 	}
 
 	for b.Loop() {
-		if got := countChanges(view, applied, 0); got.ChaptersRead != chapters {
+		if got := countChanges(view, applied.Writes, nil); got.ChaptersRead != chapters {
 			b.Fatalf("chapters read = %d, want %d", got.ChaptersRead, chapters)
 		}
 	}

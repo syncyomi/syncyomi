@@ -62,14 +62,19 @@ type mockSyncService struct {
 	status      *domain.SyncStatus
 	restoreEtag *string
 
-	observed []domain.DeviceInfo
-	logKey   string
-	logQuery domain.SyncLogQuery
-	logPage  *domain.SyncLogPage
+	mergePanics      bool
+	observed         []domain.DeviceInfo
+	observedFinished int
+	logKey           string
+	logQuery         domain.SyncLogQuery
+	logPage          *domain.SyncLogPage
 }
 
 func (m *mockSyncService) Merge(ctx context.Context, req sync.MergeRequest) (*sync.MergeResponse, error) {
 	m.mergeReq = &req
+	if m.mergePanics {
+		panic("merge panicked")
+	}
 	if m.mergeErr != nil {
 		return nil, m.mergeErr
 	}
@@ -173,8 +178,9 @@ func (m *mockSyncService) Flush() {}
 
 func (m *mockSyncService) Close() {}
 
-func (m *mockSyncService) ObserveSyncRequest(apiKey string, dev domain.DeviceInfo) {
+func (m *mockSyncService) ObserveSyncRequest(apiKey string, dev domain.DeviceInfo) func() {
 	m.observed = append(m.observed, dev)
+	return func() { m.observedFinished++ }
 }
 
 func (m *mockSyncService) ListSyncLog(ctx context.Context, apiKey string, query domain.SyncLogQuery) (*domain.SyncLogPage, error) {

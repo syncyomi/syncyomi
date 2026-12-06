@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/SyncYomi/SyncYomi/internal/backup"
@@ -17,6 +18,7 @@ type syncLogWriter interface {
 }
 
 func (s *service) sweepSessions() {
+	defer close(s.sweepDone)
 	ticker := time.NewTicker(sessionSweepInterval)
 	defer ticker.Stop()
 	for {
@@ -31,12 +33,13 @@ func (s *service) sweepSessions() {
 
 func (s *service) Close() {
 	s.closeOnce.Do(func() { close(s.stopSweep) })
+	<-s.sweepDone
 	s.sessions.closeAll()
 	s.bg.Wait()
 }
 
-func (s *service) ObserveSyncRequest(apiKey string, dev domain.DeviceInfo) {
-	s.sessions.request(apiKey, dev)
+func (s *service) ObserveSyncRequest(apiKey string, dev domain.DeviceInfo) (finished func()) {
+	return s.sessions.request(apiKey, dev)
 }
 
 func (s *service) ListSyncLog(ctx context.Context, apiKey string, query domain.SyncLogQuery) (*domain.SyncLogPage, error) {
@@ -76,21 +79,45 @@ func (s *service) recordClosedSync(closed closedSync) {
 func (s *service) writeSyncLog(ctx context.Context, closed closedSync) {
 	entry := closed.entry
 	if !closed.sawRequest {
-		if stored := s.storedDevice(ctx, closed.apiKey, entry.DeviceID); stored != nil {
-			if stored.Protocol == ProtocolV1 {
-				return
-			}
-			entry.Protocol = stored.Protocol
+		stored := s.storedDevice(ctx, closed.apiKey, entry.DeviceID)
+		if stored == nil || stored.Protocol != ProtocolV2 {
+			return
 		}
+		entry.Protocol = ProtocolV2
 	}
 	if err := s.syncLog.InsertSyncLog(ctx, closed.apiKey, entry); err != nil {
 		s.log.Debug().Err(err).Str("device", entry.DeviceID).Msg("could not record the sync in the history")
 	}
 }
 
-func countChanges(view *storeView, applied *merge.Result, appliedTombstones int) domain.SyncChanges {
+func (s *service) appliedTombstones(ctx context.Context, tx domain.SyncStoreReader, res *merge.Result, applied int) []merge.Tombstone {
+	if applied == len(res.Tombstones) {
+		return res.Tombstones
+	}
+	if applied == 0 {
+		return nil
+	}
+	keys := map[merge.Kind][]string{}
+	for _, tb := range res.Tombstones {
+		keys[tb.Kind] = append(keys[tb.Kind], tb.Key)
+	}
+	stored, err := tx.ItemsByKeys(ctx, keys)
+	if err != nil {
+		s.log.Debug().Err(err).Msg("could not tell which deletions were applied; the sync history leaves them out")
+		return nil
+	}
+	deletedNow := make(map[itemID]bool, len(stored))
+	for _, it := range stored {
+		deletedNow[itemID{it.Kind, it.Key}] = it.Deleted && it.Seq == tx.Seq()
+	}
+	return slices.DeleteFunc(slices.Clone(res.Tombstones), func(tb merge.Tombstone) bool {
+		return !deletedNow[itemID{tb.Kind, tb.Key}]
+	})
+}
+
+func countChanges(view *storeView, writes []*merge.Item, tombstones []merge.Tombstone) domain.SyncChanges {
 	var changes domain.SyncChanges
-	for _, it := range applied.Writes {
+	for _, it := range writes {
 		stored := view.Get(it.Kind, it.Key)
 		isNew := stored == nil || stored.Deleted
 		switch it.Kind {
@@ -113,11 +140,7 @@ func countChanges(view *storeView, applied *merge.Result, appliedTombstones int)
 		}
 	}
 
-	everyTombstoneApplied := appliedTombstones == len(applied.Tombstones)
-	for _, tb := range applied.Tombstones {
-		if !everyTombstoneApplied && !isNewerThanStored(view, tb) {
-			continue
-		}
+	for _, tb := range tombstones {
 		switch tb.Kind {
 		case merge.KindManga:
 			changes.MangaRemoved++
@@ -149,11 +172,6 @@ func becameRead(stored, applied *merge.Item) bool {
 	}
 	wasRead, err := backup.IsReadChapterPayload(stored.Payload)
 	return err == nil && !wasRead
-}
-
-func isNewerThanStored(view *storeView, tb merge.Tombstone) bool {
-	stored := view.Get(tb.Kind, tb.Key)
-	return tb.At == 0 || stored == nil || stored.ModifiedAt <= tb.At
 }
 
 type itemID struct {

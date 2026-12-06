@@ -207,6 +207,9 @@ func TestSyncHandler_v2RequestsAreObservedAndOldMethodRequestsAreNot(t *testing.
 			if len(mock.observed) != len(tc.want) || (len(tc.want) == 1 && mock.observed[0] != tc.want[0]) {
 				t.Errorf("observed = %+v, want %+v", mock.observed, tc.want)
 			}
+			if mock.observedFinished != len(tc.want) {
+				t.Errorf("finished observations = %d, want %d: a request must end when its handler returns", mock.observedFinished, len(tc.want))
+			}
 		})
 	}
 }
@@ -222,5 +225,21 @@ func TestSyncHandler_mergeReportsTheBytesItReceived(t *testing.T) {
 
 	if mock.mergeReq == nil || mock.mergeReq.BodyBytes != int64(len(body)) {
 		t.Errorf("merge request = %+v, want %d body bytes", mock.mergeReq, len(body))
+	}
+}
+
+func TestSyncHandler_aPanickingRequestStillEndsItsObservation(t *testing.T) {
+	mock := &mockSyncService{mergePanics: true}
+	req := httptest.NewRequest(http.MethodPost, "/v2/merge", bytes.NewReader(encodedBackup(t, "/m")))
+	req.Header.Set("X-API-Token", "key1")
+	req.Header.Set("X-Device-ID", "dev-1")
+
+	func() {
+		defer func() { _ = recover() }()
+		newRouter(mock, 0).ServeHTTP(httptest.NewRecorder(), req)
+	}()
+
+	if len(mock.observed) != 1 || mock.observedFinished != 1 {
+		t.Errorf("observed %d, finished %d, want the one request ended despite the panic", len(mock.observed), mock.observedFinished)
 	}
 }

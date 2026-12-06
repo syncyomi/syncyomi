@@ -2,7 +2,6 @@ package http
 
 import (
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -12,20 +11,11 @@ import (
 	"github.com/go-chi/render"
 )
 
-type countingBody struct {
-	io.ReadCloser
-	n int64
-}
-
-func (c *countingBody) Read(p []byte) (int, error) {
-	n, err := c.ReadCloser.Read(p)
-	c.n += int64(n)
-	return n, err
-}
-
-type syncLogQueryError struct{ problem string }
-
-func (e *syncLogQueryError) Error() string { return e.problem }
+var (
+	errSyncLogLimit  = errors.New("limit must be a number from 1 to " + strconv.Itoa(domain.SyncLogMaxPageSize))
+	errSyncLogBefore = errors.New("before must be an entry id")
+	errSyncLogFilter = errors.New("filter must be all, changes or failed")
+)
 
 func parseSyncLogQuery(values url.Values) (domain.SyncLogQuery, error) {
 	query := domain.SyncLogQuery{Limit: domain.SyncLogDefaultPageSize, Filter: domain.SyncLogFilterAll}
@@ -33,7 +23,7 @@ func parseSyncLogQuery(values url.Values) (domain.SyncLogQuery, error) {
 	if raw := values.Get("limit"); raw != "" {
 		limit, err := strconv.Atoi(raw)
 		if err != nil || limit < 1 || limit > domain.SyncLogMaxPageSize {
-			return query, &syncLogQueryError{"limit must be a number from 1 to " + strconv.Itoa(domain.SyncLogMaxPageSize)}
+			return query, errSyncLogLimit
 		}
 		query.Limit = limit
 	}
@@ -41,7 +31,7 @@ func parseSyncLogQuery(values url.Values) (domain.SyncLogQuery, error) {
 	if raw := values.Get("before"); raw != "" {
 		before, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || before < 1 {
-			return query, &syncLogQueryError{"before must be an entry id"}
+			return query, errSyncLogBefore
 		}
 		query.Before = before
 	}
@@ -51,7 +41,7 @@ func parseSyncLogQuery(values url.Values) (domain.SyncLogQuery, error) {
 	case domain.SyncLogFilterAll, domain.SyncLogFilterChanges, domain.SyncLogFilterFailed:
 		query.Filter = filter
 	default:
-		return query, &syncLogQueryError{"filter must be all, changes or failed"}
+		return query, errSyncLogFilter
 	}
 
 	return query, nil

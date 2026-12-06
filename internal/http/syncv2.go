@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"net/http"
 	"strconv"
@@ -27,6 +28,17 @@ const (
 	headerDeletedCategories = "X-Sync-Deleted-Categories"
 	maxDeviceIDLen          = 128
 )
+
+type countingBody struct {
+	io.ReadCloser
+	n int64
+}
+
+func (c *countingBody) Read(p []byte) (int, error) {
+	n, err := c.ReadCloser.Read(p)
+	c.n += int64(n)
+	return n, err
+}
 
 type deletionsRequest struct {
 	Items             []deletionItem `json:"items"`
@@ -71,7 +83,7 @@ func (u *unixSeconds) UnmarshalJSON(data []byte) error {
 }
 
 func (h syncHandler) capabilities(w http.ResponseWriter, r *http.Request) {
-	h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), deviceFromRequest(r))
+	defer h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), deviceFromRequest(r))()
 	parts, err := h.syncService.SuggestedParts(r.Context(), r.Header.Get("X-API-Token"))
 	if err != nil {
 		if clientGone(err) {
@@ -103,7 +115,7 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), dev)
+	defer h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), dev)()
 
 	cursor, err := parseCursor(r.Header.Get(headerCursor))
 	if err != nil {
@@ -208,7 +220,7 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 		bad("missing or invalid " + headerDeviceID)
 		return
 	}
-	h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), dev)
+	defer h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), dev)()
 
 	data, ok := h.readBody(w, r)
 	if !ok {
@@ -274,7 +286,7 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h syncHandler) snapshot(w http.ResponseWriter, r *http.Request) {
-	h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), deviceFromRequest(r))
+	defer h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), deviceFromRequest(r))()
 	cursor, err := parseCursor(r.Header.Get(headerCursor))
 	if err != nil {
 		h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "invalid " + headerCursor}, http.StatusBadRequest)

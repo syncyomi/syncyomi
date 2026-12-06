@@ -67,7 +67,7 @@ var phone = domain.DeviceInfo{ID: "phone-1", Name: "Pixel"}
 func TestSessionTracker_OpensOnTheFirstRequest(t *testing.T) {
 	tracker, clock, _ := newTestTracker()
 
-	tracker.request("key1", phone)
+	tracker.request("key1", phone)()
 
 	open := tracker.openSyncs("key1")
 	if len(open) != 1 {
@@ -85,7 +85,7 @@ func TestSessionTracker_OpensOnTheStartEventAndRequestsJoinIt(t *testing.T) {
 
 	tracker.started("key1", phone)
 	clock.Advance(3 * time.Second)
-	tracker.request("key1", phone)
+	tracker.request("key1", phone)()
 	clock.Advance(2 * time.Second)
 	tracker.finish("key1", phone, domain.SyncLogStatusSuccess, "")
 
@@ -122,7 +122,7 @@ func TestSessionTracker_AccumulatesPartsArrivingConcurrently(t *testing.T) {
 	var wg gosync.WaitGroup
 	for range parts {
 		wg.Go(func() {
-			tracker.request("key1", phone)
+			tracker.request("key1", phone)()
 			tracker.merged("key1", phone, mergeObservation{full: true, uploadedItems: 10, sentItems: 1, bytesReceived: 7, changes: domain.SyncChanges{ChaptersAdded: 9, MangaAdded: 1}})
 			_ = tracker.openSyncs("key1")
 		})
@@ -140,7 +140,7 @@ func TestSessionTracker_AccumulatesPartsArrivingConcurrently(t *testing.T) {
 func TestSessionTracker_ClosesOnEachTerminalEvent(t *testing.T) {
 	long := strings.Repeat("é", domain.SyncLogMaxMessageRunes+20)
 	tests := []struct {
-		status      string
+		status      domain.SyncLogStatus
 		message     string
 		wantMessage string
 	}{
@@ -150,9 +150,9 @@ func TestSessionTracker_ClosesOnEachTerminalEvent(t *testing.T) {
 		{domain.SyncLogStatusCancelled, "ignored", ""},
 	}
 	for _, tc := range tests {
-		t.Run(tc.status, func(t *testing.T) {
+		t.Run(string(tc.status), func(t *testing.T) {
 			tracker, _, log := newTestTracker()
-			tracker.request("key1", phone)
+			tracker.request("key1", phone)()
 
 			tracker.finish("key1", phone, tc.status, tc.message)
 
@@ -181,12 +181,12 @@ func TestSessionTracker_TerminalEventWithoutASessionStillCloses(t *testing.T) {
 
 func TestSessionTracker_IdleSessionsCloseAsUnreported(t *testing.T) {
 	tracker, clock, log := newTestTracker()
-	tracker.request("key1", phone)
+	tracker.request("key1", phone)()
 	clock.Advance(30 * time.Second)
 	tracker.merged("key1", phone, mergeObservation{uploadedItems: 1})
 	lastActive := clock.Now()
 
-	clock.Advance(sessionIdleTimeout - time.Second)
+	clock.Advance(idleLimitWithoutStart - time.Second)
 	tracker.expireIdle()
 	if closed := log.all(); len(closed) != 0 {
 		t.Fatalf("closed before the timeout: %+v", closed)
@@ -206,11 +206,11 @@ func TestSessionTracker_IdleSessionsCloseAsUnreported(t *testing.T) {
 
 func TestSessionTracker_ActivityPostponesTheTimeout(t *testing.T) {
 	tracker, clock, log := newTestTracker()
-	tracker.request("key1", phone)
+	tracker.request("key1", phone)()
 
-	clock.Advance(sessionIdleTimeout - time.Second)
-	tracker.request("key1", phone)
-	clock.Advance(sessionIdleTimeout - time.Second)
+	clock.Advance(idleLimitWithoutStart - time.Second)
+	tracker.request("key1", phone)()
+	clock.Advance(idleLimitWithoutStart - time.Second)
 	tracker.expireIdle()
 
 	if closed := log.all(); len(closed) != 0 {
@@ -252,9 +252,9 @@ func TestSessionTracker_StartEventAfterTheFirstRequestJoinsTheSession(t *testing
 
 func TestSessionTracker_CloseAllFlushesEveryKeyAsUnreported(t *testing.T) {
 	tracker, clock, log := newTestTracker()
-	tracker.request("key1", phone)
+	tracker.merged("key1", phone, mergeObservation{uploadedItems: 1})
 	clock.Advance(time.Second)
-	tracker.request("key1", domain.DeviceInfo{ID: "tablet"})
+	tracker.merged("key1", domain.DeviceInfo{ID: "tablet"}, mergeObservation{uploadedItems: 1})
 	clock.Advance(time.Second)
 	tracker.started("key2", phone)
 
@@ -281,12 +281,12 @@ func TestSessionTracker_CloseAllFlushesEveryKeyAsUnreported(t *testing.T) {
 func TestSessionTracker_CapsOpenSessionsPerKeyDroppingTheOldest(t *testing.T) {
 	tracker, clock, log := newTestTracker()
 	for i := range maxOpenSessionsPerKey {
-		tracker.request("key1", domain.DeviceInfo{ID: fmt.Sprintf("device-%02d", i)})
+		tracker.merged("key1", domain.DeviceInfo{ID: fmt.Sprintf("device-%02d", i)}, mergeObservation{uploadedItems: 1})
 		clock.Advance(time.Second)
 	}
-	tracker.request("key2", phone)
+	tracker.request("key2", phone)()
 
-	tracker.request("key1", domain.DeviceInfo{ID: "one-more"})
+	tracker.request("key1", domain.DeviceInfo{ID: "one-more"})()
 
 	got := log.only(t)
 	if got.entry.DeviceID != "device-00" || got.entry.Status != domain.SyncLogStatusUnreported {
@@ -304,7 +304,7 @@ func TestSessionTracker_CapsOpenSessionsPerKeyDroppingTheOldest(t *testing.T) {
 func TestSessionTracker_IgnoresADeviceWithoutAnIdentity(t *testing.T) {
 	tracker, _, log := newTestTracker()
 
-	tracker.request("key1", domain.DeviceInfo{})
+	tracker.request("key1", domain.DeviceInfo{})()
 	tracker.started("key1", domain.DeviceInfo{})
 	tracker.finish("key1", domain.DeviceInfo{}, domain.SyncLogStatusSuccess, "")
 
@@ -364,7 +364,7 @@ func TestSessionTracker_IgnoresAnOverlongDeviceIdentity(t *testing.T) {
 	tracker, _, log := newTestTracker()
 	huge := domain.DeviceInfo{ID: strings.Repeat("x", maxSessionDeviceKeyBytes+1)}
 
-	tracker.request("key1", huge)
+	tracker.request("key1", huge)()
 	tracker.started("key1", huge)
 	tracker.merged("key1", huge, mergeObservation{uploadedItems: 1})
 	tracker.finish("key1", huge, domain.SyncLogStatusSuccess, "")
@@ -378,7 +378,7 @@ func TestSessionTracker_CleansTheReportedDeviceName(t *testing.T) {
 	tracker, _, log := newTestTracker()
 	named := domain.DeviceInfo{ID: "phone-1", Name: "Pix\x00el‮ " + strings.Repeat("n", 200)}
 
-	tracker.request("key1", named)
+	tracker.request("key1", named)()
 	open := tracker.openSyncs("key1")
 	tracker.finish("key1", named, domain.SyncLogStatusSuccess, "")
 
@@ -407,11 +407,138 @@ func TestSessionTracker_RepeatedStartEventBeforeAnyRequestIsOneSync(t *testing.T
 func TestSessionTracker_IgnoresRequestsWithoutAnAPIKey(t *testing.T) {
 	tracker, _, log := newTestTracker()
 
-	tracker.request("", phone)
+	tracker.request("", phone)()
 	tracker.started("", phone)
 	tracker.finish("", phone, domain.SyncLogStatusSuccess, "")
 
 	if len(tracker.openSyncs("")) != 0 || len(log.all()) != 0 {
 		t.Errorf("a request without an api key opened or closed a session")
+	}
+}
+
+func TestSessionTracker_ARequestInFlightNeverExpires(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+	startedAt := clock.Now()
+
+	uploaded := tracker.request("key1", phone)
+	for range 5 {
+		clock.Advance(time.Minute)
+		tracker.expireIdle()
+	}
+	tracker.merged("key1", phone, mergeObservation{uploadedItems: 9})
+	uploaded()
+	tracker.finish("key1", phone, domain.SyncLogStatusSuccess, "")
+
+	got := log.only(t).entry
+	if got.Status != domain.SyncLogStatusSuccess || got.UploadedItems != 9 || !got.StartedAt.Equal(startedAt) || got.DurationMS != (5*time.Minute).Milliseconds() {
+		t.Errorf("entry = %+v, want one successful row for the whole 5 minute upload", got)
+	}
+}
+
+func TestSessionTracker_IdleTimeRunsFromTheEndOfTheLastRequest(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+	merging := tracker.request("key1", phone)
+	tracker.merged("key1", phone, mergeObservation{uploadedItems: 1})
+	clock.Advance(10 * time.Minute)
+	merging()
+	endedAt := clock.Now()
+
+	clock.Advance(idleLimitWithoutStart - time.Second)
+	tracker.expireIdle()
+	if closed := log.all(); len(closed) != 0 {
+		t.Fatalf("closed %v after the request ended, before the limit: %+v", idleLimitWithoutStart-time.Second, closed)
+	}
+
+	clock.Advance(time.Second)
+	tracker.expireIdle()
+
+	got := log.only(t).entry
+	if got.Status != domain.SyncLogStatusUnreported || !got.FinishedAt.Equal(endedAt) {
+		t.Errorf("entry = %+v, want unreported and finished when the last request ended", got)
+	}
+}
+
+func TestSessionTracker_AReportedStartWaitsThirtyMinutes(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+	tracker.started("key1", phone)
+
+	clock.Advance(idleLimitAfterStart - time.Second)
+	tracker.expireIdle()
+	if closed := log.all(); len(closed) != 0 {
+		t.Fatalf("closed before 30 minutes of silence: %+v", closed)
+	}
+
+	clock.Advance(time.Second)
+	tracker.expireIdle()
+
+	if got := log.only(t).entry; got.Status != domain.SyncLogStatusUnreported {
+		t.Errorf("entry = %+v, want unreported after 30 minutes", got)
+	}
+}
+
+func TestSessionTracker_AFinishedRequestOfAClosedSyncChangesNothing(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+	late := tracker.request("key1", phone)
+	tracker.finish("key1", phone, domain.SyncLogStatusCancelled, "")
+	tracker.merged("key1", phone, mergeObservation{uploadedItems: 1})
+	clock.Advance(time.Minute)
+
+	late()
+	late()
+	clock.Advance(idleLimitWithoutStart)
+	tracker.expireIdle()
+
+	closed := log.all()
+	if len(closed) != 2 || closed[1].entry.UploadedItems != 1 || closed[1].entry.Status != domain.SyncLogStatusUnreported {
+		t.Errorf("closed = %+v, want the cancelled sync and then the next one expiring on its own clock", closed)
+	}
+}
+
+func TestSessionTracker_ASyncThatNeverMergedOrStartedLeavesNoRow(t *testing.T) {
+	closes := map[string]func(*sessionTracker, *fakeClock){
+		"idle":     func(tr *sessionTracker, clock *fakeClock) { clock.Advance(idleLimitWithoutStart); tr.expireIdle() },
+		"shutdown": func(tr *sessionTracker, _ *fakeClock) { tr.closeAll() },
+	}
+	for name, closeIt := range closes {
+		t.Run(name, func(t *testing.T) {
+			tracker, clock, log := newTestTracker()
+			tracker.request("key1", phone)()
+
+			closeIt(tracker, clock)
+
+			if len(log.all()) != 0 || len(tracker.openSyncs("key1")) != 0 {
+				t.Errorf("closed = %+v, open = %+v, want the probe forgotten without a row", log.all(), tracker.openSyncs("key1"))
+			}
+		})
+	}
+}
+
+func TestSessionTracker_AFreshDeviceIDPerRequestWritesNothing(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+	tracker.merged("key1", phone, mergeObservation{uploadedItems: 3})
+
+	for i := range 10 * maxOpenSessionsPerKey {
+		tracker.request("key1", domain.DeviceInfo{ID: fmt.Sprintf("random-%d", i)})()
+		clock.Advance(time.Millisecond)
+	}
+	clock.Advance(idleLimitWithoutStart)
+	tracker.expireIdle()
+
+	got := log.only(t).entry
+	if got.DeviceID != "phone-1" || got.UploadedItems != 3 {
+		t.Errorf("closed = %+v, want only the real sync", got)
+	}
+}
+
+func TestSessionTracker_StoresADeviceIDAsValidText(t *testing.T) {
+	tracker, _, log := newTestTracker()
+	broken := domain.DeviceInfo{ID: "pix\xffel-\xc3"}
+
+	tracker.merged("key1", broken, mergeObservation{uploadedItems: 1})
+	open := tracker.openSyncs("key1")
+	tracker.finish("key1", broken, domain.SyncLogStatusSuccess, "")
+
+	if got := log.only(t).entry; got.DeviceID != "pixel-" || open[0].DeviceID != "pixel-" || got.UploadedItems != 1 {
+		t.Errorf("device id = %q closed, %q open, want the invalid bytes removed from one sync", got.DeviceID, open[0].DeviceID)
 	}
 }

@@ -33,7 +33,7 @@ type Service interface {
 	GetStatus(ctx context.Context, apiKey string) (*domain.SyncStatus, error)
 	DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error)
 	SuggestedParts(ctx context.Context, apiKey string) (int, error)
-	ObserveSyncRequest(apiKey string, dev domain.DeviceInfo)
+	ObserveSyncRequest(apiKey string, dev domain.DeviceInfo) (finished func())
 	ListSyncLog(ctx context.Context, apiKey string, query domain.SyncLogQuery) (*domain.SyncLogPage, error)
 	Flush()
 	Close()
@@ -59,6 +59,7 @@ func NewService(log logger.Logger, repo domain.SyncRepo, store domain.SyncStore,
 		bookkeeping:         make(chan func(), bookkeepingQueue),
 		syncLog:             repo,
 		stopSweep:           make(chan struct{}),
+		sweepDone:           make(chan struct{}),
 	}
 	s.sessions = newSessionTracker(func() time.Time { return time.Now().UTC() }, s.recordClosedSync)
 	s.scheduleImport = newImporter(importDelay, s.runImport).schedule
@@ -85,6 +86,7 @@ type service struct {
 	sessions            *sessionTracker
 	syncLog             syncLogWriter
 	stopSweep           chan struct{}
+	sweepDone           chan struct{}
 	closeOnce           gosync.Once
 }
 

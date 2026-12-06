@@ -4,6 +4,7 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,7 +12,7 @@ import (
 	"github.com/rs/zerolog"
 )
 
-func logEntry(device, status string, changes domain.SyncChanges) domain.SyncLogEntry {
+func logEntry(device string, status domain.SyncLogStatus, changes domain.SyncChanges) domain.SyncLogEntry {
 	started := time.Date(2026, 12, 7, 14, 25, 0, 0, time.UTC)
 	return domain.SyncLogEntry{
 		DeviceID: device, DeviceName: "Reported " + device, Protocol: "v2", Kind: domain.SyncLogKindDelta, Status: status,
@@ -42,7 +43,7 @@ func listLog(t *testing.T, repo SyncRepo, apiKey string, query domain.SyncLogQue
 func statuses(page *domain.SyncLogPage) []string {
 	out := make([]string, 0, len(page.Entries))
 	for _, e := range page.Entries {
-		out = append(out, e.Status)
+		out = append(out, string(e.Status))
 	}
 	return out
 }
@@ -268,5 +269,85 @@ func assertSyncLogUsableAfterMigration(t *testing.T, db *DB) {
 	page := listLog(t, repo, "key1", domain.SyncLogQuery{Filter: domain.SyncLogFilterChanges})
 	if len(page.Entries) != 1 || page.Entries[0].Changes.MangaAdded != 1 {
 		t.Errorf("entries after migration = %+v, want the inserted row", page.Entries)
+	}
+}
+
+func TestSyncRepo_SyncLogOfADeletedKeyIsNotWritten(t *testing.T) {
+	forEachDriver(t, func(t *testing.T, db *DB) {
+		insertTestAPIKey(t, db, "key1")
+		repo := SyncRepo{log: zerolog.Nop(), db: db}
+		apiRepo := APIRepo{log: zerolog.Nop(), db: db}
+		if err := apiRepo.Delete(context.Background(), "key1"); err != nil {
+			t.Fatal(err)
+		}
+
+		err := repo.InsertSyncLog(context.Background(), "key1", logEntry("d1", domain.SyncLogStatusUnreported, domain.SyncChanges{}))
+
+		if err != nil {
+			t.Errorf("InsertSyncLog() for a deleted key error = %v, want it skipped quietly", err)
+		}
+		if n := countRows(t, db, "sync_log", "key1"); n != 0 {
+			t.Errorf("rows for the deleted key = %d, want 0", n)
+		}
+	})
+}
+
+func TestSyncRepo_SyncLogPagingIsStableWhileSyncsArrive(t *testing.T) {
+	forEachDriver(t, func(t *testing.T, db *DB) {
+		insertTestAPIKey(t, db, "key1")
+		repo := SyncRepo{log: zerolog.Nop(), db: db}
+		for i := range 4 {
+			entry := logEntry("d1", domain.SyncLogStatusSuccess, domain.SyncChanges{})
+			entry.UploadedItems = i
+			insertLog(t, repo, "key1", entry)
+		}
+		first := listLog(t, repo, "key1", domain.SyncLogQuery{Limit: 2})
+
+		arrived := logEntry("d1", domain.SyncLogStatusSuccess, domain.SyncChanges{})
+		arrived.UploadedItems = 99
+		insertLog(t, repo, "key1", arrived)
+		second := listLog(t, repo, "key1", domain.SyncLogQuery{Limit: 2, Before: *first.NextBefore})
+
+		got := []int{first.Entries[0].UploadedItems, first.Entries[1].UploadedItems, second.Entries[0].UploadedItems, second.Entries[1].UploadedItems}
+		if fmt.Sprint(got) != "[3 2 1 0]" || second.NextBefore != nil {
+			t.Errorf("pages = %v next %v, want 3 2 then 1 0 with nothing repeated or skipped", got, second.NextBefore)
+		}
+	})
+}
+
+func sqliteObjectSQL(t *testing.T, db *DB, table string) []string {
+	t.Helper()
+	rows, err := db.handler.Query(`SELECT sql FROM sqlite_master WHERE tbl_name = $1 AND sql IS NOT NULL ORDER BY name`, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var ddl string
+		if err := rows.Scan(&ddl); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, strings.Join(strings.Fields(ddl), " "))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestSQLiteMigratedSyncLogMatchesTheFreshSchema(t *testing.T) {
+	fresh := sqliteObjectSQL(t, newTestDB(t), "sync_log")
+	migrated := newTestDB(t)
+	mustExec(t, migrated, `DROP TABLE sync_log`)
+	mustExec(t, migrated, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-1))
+
+	if err := migrated.migrateSQLite(); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	got := sqliteObjectSQL(t, migrated, "sync_log")
+	if len(fresh) != 2 || fmt.Sprint(got) != fmt.Sprint(fresh) {
+		t.Errorf("migrated sync_log =\n%v\nfresh schema =\n%v\nwant the same table and index", got, fresh)
 	}
 }

@@ -2,16 +2,24 @@ package domain
 
 import "time"
 
+type SyncLogKind string
+
 const (
-	SyncLogKindFull  = "full"
-	SyncLogKindDelta = "delta"
+	SyncLogKindFull  SyncLogKind = "full"
+	SyncLogKindDelta SyncLogKind = "delta"
+)
 
-	SyncLogStatusSuccess    = "success"
-	SyncLogStatusFailed     = "failed"
-	SyncLogStatusError      = "error"
-	SyncLogStatusCancelled  = "cancelled"
-	SyncLogStatusUnreported = "unreported"
+type SyncLogStatus string
 
+const (
+	SyncLogStatusSuccess    SyncLogStatus = "success"
+	SyncLogStatusFailed     SyncLogStatus = "failed"
+	SyncLogStatusError      SyncLogStatus = "error"
+	SyncLogStatusCancelled  SyncLogStatus = "cancelled"
+	SyncLogStatusUnreported SyncLogStatus = "unreported"
+)
+
+const (
 	SyncLogLimit           = 200
 	SyncLogMaxMessageRunes = 500
 	SyncLogDefaultPageSize = 25
@@ -61,20 +69,20 @@ func (c SyncChanges) Plus(o SyncChanges) SyncChanges {
 }
 
 type SyncLogEntry struct {
-	ID            int64       `json:"id"`
-	DeviceID      string      `json:"device_id"`
-	DeviceName    string      `json:"device_name"`
-	Protocol      string      `json:"protocol"`
-	Kind          string      `json:"kind"`
-	Status        string      `json:"status"`
-	Message       string      `json:"message"`
-	StartedAt     time.Time   `json:"started_at"`
-	FinishedAt    time.Time   `json:"finished_at"`
-	DurationMS    int64       `json:"duration_ms"`
-	UploadedItems int         `json:"uploaded_items"`
-	SentItems     int         `json:"sent_items"`
-	BytesReceived int64       `json:"bytes_received"`
-	Changes       SyncChanges `json:"changes"`
+	ID            int64         `json:"id"`
+	DeviceID      string        `json:"device_id"`
+	DeviceName    string        `json:"device_name"`
+	Protocol      string        `json:"protocol"`
+	Kind          SyncLogKind   `json:"kind"`
+	Status        SyncLogStatus `json:"status"`
+	Message       string        `json:"message"`
+	StartedAt     time.Time     `json:"started_at"`
+	FinishedAt    time.Time     `json:"finished_at"`
+	DurationMS    int64         `json:"duration_ms"`
+	UploadedItems int           `json:"uploaded_items"`
+	SentItems     int           `json:"sent_items"`
+	BytesReceived int64         `json:"bytes_received"`
+	Changes       SyncChanges   `json:"changes"`
 }
 
 type SyncLogQuery struct {
@@ -92,7 +100,7 @@ type OpenSync struct {
 	DeviceID      string
 	DeviceName    string
 	Protocol      string
-	Kind          string
+	Kind          SyncLogKind
 	StartedAt     time.Time
 	LastActiveAt  time.Time
 	UploadedItems int

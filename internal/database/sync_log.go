@@ -33,12 +33,11 @@ func (r SyncRepo) InsertSyncLog(ctx context.Context, apiKey string, entry domain
 	}
 	defer r.rollback(tx)
 
-	_, err = r.db.squirrel.
-		Insert("sync_log").
-		Columns("user_api_key", "device_id", "device_name", "protocol", "kind", "status", "message", "started_at", "finished_at", "duration_ms", "uploaded_items", "sent_items", "bytes_received", "changes").
-		Values(apiKey, entry.DeviceID, entry.DeviceName, entry.Protocol, entry.Kind, entry.Status, entry.Message, entry.StartedAt.UTC(), entry.FinishedAt.UTC(), entry.DurationMS, entry.UploadedItems, entry.SentItems, entry.BytesReceived, changes).
-		RunWith(tx).
-		ExecContext(ctx)
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO sync_log (user_api_key, device_id, device_name, protocol, kind, status, message, started_at, finished_at, duration_ms, uploaded_items, sent_items, bytes_received, changes)
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+		WHERE EXISTS (SELECT 1 FROM api_key WHERE key = $1)`,
+		apiKey, entry.DeviceID, entry.DeviceName, entry.Protocol, string(entry.Kind), string(entry.Status), entry.Message, entry.StartedAt.UTC(), entry.FinishedAt.UTC(), entry.DurationMS, entry.UploadedItems, entry.SentItems, entry.BytesReceived, changes)
 	if err != nil {
 		return errors.Wrap(err, "error recording sync log")
 	}
@@ -63,7 +62,7 @@ func syncLogFilterClause(filter domain.SyncLogFilter) sq.Sqlizer {
 	case domain.SyncLogFilterChanges:
 		return sq.NotEq{"l.changes": noSyncChanges}
 	case domain.SyncLogFilterFailed:
-		return sq.Eq{"l.status": []string{domain.SyncLogStatusFailed, domain.SyncLogStatusError}}
+		return sq.Eq{"l.status": []string{string(domain.SyncLogStatusFailed), string(domain.SyncLogStatusError)}}
 	default:
 		return nil
 	}

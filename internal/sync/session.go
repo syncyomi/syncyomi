@@ -12,14 +12,19 @@ import (
 )
 
 const (
-	sessionIdleTimeout    = 2 * time.Minute
+	idleLimitWithoutStart = 2 * time.Minute
+	idleLimitAfterStart   = 30 * time.Minute
 	maxOpenSessionsPerKey = 50
 
 	maxSessionDeviceKeyBytes = 128
 )
 
+func sessionDeviceKey(dev domain.DeviceInfo) string {
+	return strings.ToValidUTF8(dev.Key(), "")
+}
+
 func isTrackable(apiKey string, dev domain.DeviceInfo) bool {
-	key := dev.Key()
+	key := sessionDeviceKey(dev)
 	return apiKey != "" && key != "" && len(key) <= maxSessionDeviceKeyBytes
 }
 
@@ -44,6 +49,8 @@ type syncSession struct {
 	lastActiveAt  time.Time
 	startReported bool
 	sawRequest    bool
+	hasMerged     bool
+	inFlight      int
 	full          bool
 	uploadedItems int
 	sentItems     int
@@ -51,7 +58,7 @@ type syncSession struct {
 	changes       domain.SyncChanges
 }
 
-func (s *syncSession) kind() string {
+func (s *syncSession) kind() domain.SyncLogKind {
 	if s.full {
 		return domain.SyncLogKindFull
 	}
@@ -65,7 +72,25 @@ func (s *syncSession) protocol() string {
 	return ""
 }
 
-func (s *syncSession) close(apiKey, status, message string, finishedAt time.Time) closedSync {
+func (s *syncSession) idleLimit() time.Duration {
+	if s.startReported {
+		return idleLimitAfterStart
+	}
+	return idleLimitWithoutStart
+}
+
+func (s *syncSession) isIdle(now time.Time) bool {
+	return s.inFlight == 0 && now.Sub(s.lastActiveAt) >= s.idleLimit()
+}
+
+func (s *syncSession) abandon(apiKey string) []closedSync {
+	if !s.hasMerged && !s.startReported {
+		return nil
+	}
+	return []closedSync{s.close(apiKey, domain.SyncLogStatusUnreported, "", s.lastActiveAt)}
+}
+
+func (s *syncSession) close(apiKey string, status domain.SyncLogStatus, message string, finishedAt time.Time) closedSync {
 	return closedSync{
 		apiKey:     apiKey,
 		sawRequest: s.sawRequest,
@@ -110,12 +135,13 @@ func (t *sessionTracker) touchLocked(apiKey string, dev domain.DeviceInfo, now t
 		sessions = map[string]*syncSession{}
 		t.open[apiKey] = sessions
 	}
-	session := sessions[dev.Key()]
+	device := sessionDeviceKey(dev)
+	session := sessions[device]
 	var evicted []closedSync
 	if session == nil {
-		evicted = t.makeRoomLocked(apiKey, now)
-		session = &syncSession{deviceID: dev.Key(), startedAt: now}
-		sessions[dev.Key()] = session
+		evicted = t.makeRoomLocked(apiKey)
+		session = &syncSession{deviceID: device, startedAt: now}
+		sessions[device] = session
 	}
 	session.lastActiveAt = now
 	if name := domain.CleanDeviceLabel(dev.Name); name != "" {
@@ -124,7 +150,7 @@ func (t *sessionTracker) touchLocked(apiKey string, dev domain.DeviceInfo, now t
 	return session, evicted
 }
 
-func (t *sessionTracker) makeRoomLocked(apiKey string, now time.Time) []closedSync {
+func (t *sessionTracker) makeRoomLocked(apiKey string) []closedSync {
 	sessions := t.open[apiKey]
 	var evicted []closedSync
 	for len(sessions) >= maxOpenSessionsPerKey {
@@ -134,7 +160,7 @@ func (t *sessionTracker) makeRoomLocked(apiKey string, now time.Time) []closedSy
 				oldest = key
 			}
 		}
-		evicted = append(evicted, sessions[oldest].close(apiKey, domain.SyncLogStatusUnreported, "", sessions[oldest].lastActiveAt))
+		evicted = append(evicted, sessions[oldest].abandon(apiKey)...)
 		delete(sessions, oldest)
 	}
 	return evicted
@@ -151,13 +177,31 @@ func (t *sessionTracker) observe(apiKey string, dev domain.DeviceInfo, update fu
 	t.emit(evicted)
 }
 
-func (t *sessionTracker) request(apiKey string, dev domain.DeviceInfo) {
-	t.observe(apiKey, dev, func(s *syncSession) { s.sawRequest = true })
+func (t *sessionTracker) request(apiKey string, dev domain.DeviceInfo) (finished func()) {
+	var session *syncSession
+	t.observe(apiKey, dev, func(s *syncSession) {
+		s.sawRequest = true
+		s.inFlight++
+		session = s
+	})
+	if session == nil {
+		return func() {}
+	}
+	var once gosync.Once
+	return func() {
+		once.Do(func() {
+			t.mu.Lock()
+			defer t.mu.Unlock()
+			session.inFlight--
+			session.lastActiveAt = t.now()
+		})
+	}
 }
 
 func (t *sessionTracker) merged(apiKey string, dev domain.DeviceInfo, o mergeObservation) {
 	t.observe(apiKey, dev, func(s *syncSession) {
 		s.sawRequest = true
+		s.hasMerged = true
 		s.full = s.full || o.full
 		s.uploadedItems += o.uploadedItems
 		s.sentItems += o.sentItems
@@ -174,9 +218,10 @@ func (t *sessionTracker) started(apiKey string, dev domain.DeviceInfo) {
 	t.mu.Lock()
 	now := t.now()
 	var closed []closedSync
-	if previous := t.open[apiKey][dev.Key()]; previous != nil && previous.startReported && previous.sawRequest {
-		closed = append(closed, previous.close(apiKey, domain.SyncLogStatusUnreported, "", previous.lastActiveAt))
-		delete(t.open[apiKey], dev.Key())
+	device := sessionDeviceKey(dev)
+	if previous := t.open[apiKey][device]; previous != nil && previous.startReported && previous.sawRequest {
+		closed = previous.abandon(apiKey)
+		delete(t.open[apiKey], device)
 	}
 	session, evicted := t.touchLocked(apiKey, dev, now)
 	session.startReported = true
@@ -184,20 +229,21 @@ func (t *sessionTracker) started(apiKey string, dev domain.DeviceInfo) {
 	t.emit(append(closed, evicted...))
 }
 
-func (t *sessionTracker) finish(apiKey string, dev domain.DeviceInfo, status, message string) {
+func (t *sessionTracker) finish(apiKey string, dev domain.DeviceInfo, status domain.SyncLogStatus, message string) {
 	if !isTrackable(apiKey, dev) {
 		return
 	}
 	t.mu.Lock()
 	now := t.now()
-	session := t.open[apiKey][dev.Key()]
+	device := sessionDeviceKey(dev)
+	session := t.open[apiKey][device]
 	if session == nil {
-		session = &syncSession{deviceID: dev.Key(), startedAt: now}
+		session = &syncSession{deviceID: device, startedAt: now}
 	}
 	if name := domain.CleanDeviceLabel(dev.Name); name != "" {
 		session.deviceName = name
 	}
-	t.removeLocked(apiKey, dev.Key())
+	t.removeLocked(apiKey, device)
 	closed := session.close(apiKey, status, failureMessage(status, message), now)
 	t.mu.Unlock()
 	t.onClosed(closed)
@@ -210,7 +256,7 @@ func (t *sessionTracker) removeLocked(apiKey, device string) {
 	}
 }
 
-func failureMessage(status, message string) string {
+func failureMessage(status domain.SyncLogStatus, message string) string {
 	if status != domain.SyncLogStatusFailed && status != domain.SyncLogStatusError {
 		return ""
 	}
@@ -222,7 +268,7 @@ func failureMessage(status, message string) string {
 }
 
 func (t *sessionTracker) expireIdle() {
-	t.closeWhere(func(s *syncSession, now time.Time) bool { return now.Sub(s.lastActiveAt) >= sessionIdleTimeout })
+	t.closeWhere(func(s *syncSession, now time.Time) bool { return s.isIdle(now) })
 }
 
 func (t *sessionTracker) closeAll() {
@@ -236,7 +282,7 @@ func (t *sessionTracker) closeWhere(due func(s *syncSession, now time.Time) bool
 	for apiKey, sessions := range t.open {
 		for device, s := range sessions {
 			if due(s, now) {
-				closed = append(closed, s.close(apiKey, domain.SyncLogStatusUnreported, "", s.lastActiveAt))
+				closed = append(closed, s.abandon(apiKey)...)
 				t.removeLocked(apiKey, device)
 			}
 		}
