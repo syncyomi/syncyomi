@@ -19,7 +19,7 @@ type: feature
 Sign in with a passkey: your fingerprint, face or a security key.
 ```
 
-- `type` is one of `feature`, `fix`, `docs` or `internal`. Nothing else is allowed in the front matter.
+- `type` is one of `feature`, `fix`, `docs` or `internal`. It is required. The only other front matter key is the optional `author` (see below).
 - The text is one paragraph of plain text, 1 to 300 characters: no headings, lists, quotes, tables or blank lines, and no links, addresses, mentions or HTML (`<`, `@`, `://`, `[text](url)`), also not inside backticks. Other inline code in single backticks is fine. Emoji made of several joined symbols are rejected; plain ones work.
 - Say what the person running the server gets or no longer suffers from. Leave out class names, internal endpoints and PR numbers.
 
@@ -38,4 +38,15 @@ Entries of type `internal` stay in the history but are left out of the Markdown 
 
 ## Author and PR number
 
-Leave them out. When the release PR is prepared, the `change-notes` workflow looks up the commit that added each file, takes the PR number from the squash commit title and the author from GitHub, then moves the entries into `internal/changelog/releases.json` and deletes the files. Do not edit `releases.json` by hand, and do not rename a change file after it is merged: the credit follows the commit that added it.
+Leave them out. When the release PR is prepared, the `change-notes` workflow looks up the commit that added each file, takes the PR number from the squash commit title, and credits the GitHub account that opened the PR. Co-author lines and bot or agent accounts are never credited. Then it moves the entries into `internal/changelog/releases.json` and deletes the files. Do not edit `releases.json` by hand, and do not rename a change file after it is merged: the credit follows the commit that added it.
+
+When a bot or agent account opened the PR, or it was opened on someone's behalf, name the person responsible with an `author` line (a leading `@` is fine):
+
+```markdown
+---
+type: feature
+author: your-github-username
+---
+```
+
+It must be a plain GitHub username, and it wins over the account that opened the PR.
