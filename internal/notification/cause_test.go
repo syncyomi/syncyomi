@@ -15,7 +15,7 @@ type failureCase struct {
 func failureCases(t *testing.T) []failureCase {
 	t.Helper()
 
-	raw, err := os.ReadFile("testdata/failure_causes.json")
+	raw, err := os.ReadFile("../../web/src/components/keys/syncFailure.cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}

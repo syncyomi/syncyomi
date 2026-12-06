@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { explainFailure } from "./syncFailure";
-import sharedCases from "../../../../internal/notification/testdata/failure_causes.json";
+import sharedCases from "./syncFailure.cases.json";
 
 const TOO_LARGE = "The upload is larger than the server's limit. Raise syncMaxBodySizeMB on the server.";
 const PARTS_TOO_LARGE =
