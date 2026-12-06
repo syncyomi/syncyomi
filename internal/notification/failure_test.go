@@ -3,20 +3,26 @@ package notification
 import (
 	"bytes"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
+	"unicode"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/rs/zerolog"
 )
 
 type senderFixture struct {
-	name    string
-	secrets []string
-	build   func(log zerolog.Logger, serverURL string) domain.NotificationSender
+	name             string
+	notificationName string
+	secrets          []string
+	build            func(log zerolog.Logger, serverURL string) domain.NotificationSender
 }
 
 func senderFixtures() []senderFixture {
@@ -24,8 +30,9 @@ func senderFixtures() []senderFixture {
 
 	return []senderFixture{
 		{
-			name:    "telegram",
-			secrets: []string{"123456:ABCtelegramSecretToken"},
+			name:             "telegram",
+			notificationName: "tg",
+			secrets:          []string{"123456:ABCtelegramSecretToken"},
 			build: func(log zerolog.Logger, serverURL string) domain.NotificationSender {
 				sender := NewTelegramSender(log, domain.Notification{
 					Name:    "tg",
@@ -41,8 +48,9 @@ func senderFixtures() []senderFixture {
 			},
 		},
 		{
-			name:    "discord",
-			secrets: []string{"discordSecretToken_xyz-123", "1122334455667788"},
+			name:             "discord",
+			notificationName: "dc",
+			secrets:          []string{"discordSecretToken_xyz-123", "1122334455667788"},
 			build: func(log zerolog.Logger, serverURL string) domain.NotificationSender {
 				return NewDiscordSender(log, domain.Notification{
 					Name:    "dc",
@@ -54,8 +62,9 @@ func senderFixtures() []senderFixture {
 			},
 		},
 		{
-			name:    "webhook",
-			secrets: []string{"private-hook-path-9f3a", "querySecretValue", "bearerSecretToken"},
+			name:             "webhook",
+			notificationName: "hook",
+			secrets:          []string{"private-hook-path-9f3a", "querySecretValue", "bearerSecretToken"},
 			build: func(log zerolog.Logger, serverURL string) domain.NotificationSender {
 				return NewWebhookSender(log, domain.Notification{
 					Name:    "hook",
@@ -68,8 +77,9 @@ func senderFixtures() []senderFixture {
 			},
 		},
 		{
-			name:    "ntfy",
-			secrets: []string{"my-private-topic-77", "ntfy-secret-sub"},
+			name:             "ntfy",
+			notificationName: "ntfy",
+			secrets:          []string{"my-private-topic-77", "ntfy-secret-sub"},
 			build: func(log zerolog.Logger, serverURL string) domain.NotificationSender {
 				return NewNtfySender(log, domain.Notification{
 					Name:    "ntfy",
@@ -81,8 +91,9 @@ func senderFixtures() []senderFixture {
 			},
 		},
 		{
-			name:    "notifiarr",
-			secrets: []string{"notifiarrApiKey-0123456789"},
+			name:             "notifiarr",
+			notificationName: "nf",
+			secrets:          []string{"notifiarrApiKey-0123456789"},
 			build: func(log zerolog.Logger, serverURL string) domain.NotificationSender {
 				sender := NewNotifiarrSender(log, domain.Notification{
 					Name:    "nf",
@@ -91,7 +102,7 @@ func senderFixtures() []senderFixture {
 					Events:  events,
 					APIKey:  "notifiarrApiKey-0123456789",
 				}).(*notifiarrSender)
-				sender.baseUrl = serverURL + "/api/v1/notification/syncyomi"
+				sender.baseURL = serverURL + "/api/v1/notification/syncyomi"
 
 				return sender
 			},
@@ -264,32 +275,140 @@ func TestSenders_SuccessfulDeliveryDoesNotLogSecrets(t *testing.T) {
 	}
 }
 
-func TestSenders_InvalidURLDoesNotLeakSecrets(t *testing.T) {
-	const secret = "invalid-url-secret-77"
-	raw := "http://exa mple.com/" + secret
-
-	for _, typ := range []domain.NotificationType{domain.NotificationTypeDiscord, domain.NotificationTypeNtfy, domain.NotificationTypeWebhook} {
-		t.Run(string(typ), func(t *testing.T) {
+func TestSenders_InvalidAddressDoesNotQuoteItsParseError(t *testing.T) {
+	for _, fx := range senderFixtures() {
+		t.Run(fx.name, func(t *testing.T) {
 			log, logs := capturedLogger(t)
-			settings := domain.Notification{Name: "bad", Type: typ, Enabled: true, Webhook: raw}
-			var sender domain.NotificationSender
-			switch typ {
-			case domain.NotificationTypeDiscord:
-				sender = NewDiscordSender(log, settings)
-			case domain.NotificationTypeNtfy:
-				sender = NewNtfySender(log, settings)
-			default:
-				sender = NewWebhookSender(log, settings)
-			}
+			sender := fx.build(log, "http://127.0.0.1:secretport")
 
 			err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
 
 			if err == nil {
-				t.Fatal("Send: got nil error, want an invalid url error")
+				t.Fatal("Send: got nil error, want an invalid address error")
 			}
-			assertNoSecrets(t, "returned error", err.Error(), []string{secret})
-			assertNoSecrets(t, "log output", logs.String(), []string{secret})
+			assertNoSecrets(t, "returned error", err.Error(), []string{"secretport"})
+			assertNoSecrets(t, "log output", logs.String(), []string{"secretport"})
+			if !strings.Contains(err.Error(), "not a valid URL") {
+				t.Errorf("returned error %q does not say the address is not a valid URL", err)
+			}
 		})
+	}
+}
+
+func TestSenders_MalformedRedirectDoesNotLeakSecrets(t *testing.T) {
+	for _, fx := range senderFixtures() {
+		t.Run(fx.name, func(t *testing.T) {
+			log, logs := capturedLogger(t)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Location", "http://redirect.invalid/%zz"+r.URL.RequestURI()+"?k="+r.Header.Get("X-Api-Key")+"&a="+r.Header.Get("Authorization"))
+				w.WriteHeader(http.StatusFound)
+			}))
+			t.Cleanup(srv.Close)
+			sender := fx.build(log, srv.URL)
+
+			err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
+
+			if err == nil {
+				t.Fatal("Send: got nil error, want a redirect error")
+			}
+			assertNoSecrets(t, "returned error", err.Error(), fx.secrets)
+			assertNoSecrets(t, "log output", logs.String(), fx.secrets)
+			if !strings.Contains(err.Error(), "Location") {
+				t.Errorf("returned error %q does not name the redirect problem", err)
+			}
+		})
+	}
+}
+
+func TestSenders_ResponseSummaryDropsControlCharacters(t *testing.T) {
+	for _, fx := range senderFixtures() {
+		t.Run(fx.name, func(t *testing.T) {
+			log, logs := capturedLogger(t)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusBadGateway)
+				io.WriteString(w, "bad\x1b[31m\x00\x07 gateway\r\nnext\tline")
+			}))
+			t.Cleanup(srv.Close)
+			sender := fx.build(log, srv.URL)
+
+			err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
+
+			if err == nil {
+				t.Fatal("Send: got nil error, want a bad status error")
+			}
+			for _, r := range err.Error() {
+				if unicode.IsControl(r) {
+					t.Fatalf("returned error %q holds control character %U", err, r)
+				}
+			}
+			if strings.Contains(logs.String(), `\u001b`) || strings.Contains(logs.String(), `\u0000`) {
+				t.Errorf("log output holds escaped control characters:\n%s", logs)
+			}
+			if !strings.Contains(err.Error(), "gateway next line") {
+				t.Errorf("returned error %q lost the readable text", err)
+			}
+		})
+	}
+}
+
+func TestTelegramSender_ScrubsTheSecretPartOfTheToken(t *testing.T) {
+	log, logs := capturedLogger(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, "unauthorized ABCtelegramSecretToken")
+	}))
+	t.Cleanup(srv.Close)
+	sender := senderFixtures()[0].build(log, srv.URL)
+
+	err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
+
+	if err == nil {
+		t.Fatal("Send: got nil error, want a bad status error")
+	}
+	assertNoSecrets(t, "returned error", err.Error(), []string{"ABCtelegramSecretToken"})
+	assertNoSecrets(t, "log output", logs.String(), []string{"ABCtelegramSecretToken"})
+}
+
+func TestSenders_ResponseSummaryKeepsCommonPathWords(t *testing.T) {
+	log, _ := capturedLogger(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		io.WriteString(w, "invalid webhooks request for api caller")
+	}))
+	t.Cleanup(srv.Close)
+	sender := senderFixtures()[1].build(log, srv.URL)
+
+	err := sender.Send(domain.NotificationEventSyncSuccess, testPayload())
+
+	if err == nil || !strings.Contains(err.Error(), "invalid webhooks request for api caller") {
+		t.Fatalf("Send: got %v, want the response text kept", err)
+	}
+}
+
+func TestWebhookSender_ReusesTheConnectionAfterALargeErrorBody(t *testing.T) {
+	log, _ := capturedLogger(t)
+	var connections atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		io.WriteString(w, strings.Repeat("x", 20000))
+	}))
+	srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			connections.Add(1)
+		}
+	}
+	srv.Start()
+	t.Cleanup(srv.Close)
+	sender := senderFixtures()[2].build(log, srv.URL)
+
+	for range 2 {
+		if err := sender.Send(domain.NotificationEventSyncSuccess, testPayload()); err == nil {
+			t.Fatal("Send: got nil error, want a bad status error")
+		}
+	}
+
+	if got := connections.Load(); got != 1 {
+		t.Errorf("connections: got %d, want 1 reused connection", got)
 	}
 }
 
@@ -305,16 +424,14 @@ func TestSenders_LogNotificationNameAndSender(t *testing.T) {
 			if !strings.Contains(logs.String(), `"sender":"`+fx.name+`"`) {
 				t.Errorf("log output does not name the sender %q:\n%s", fx.name, logs)
 			}
-			if !strings.Contains(logs.String(), `"name":"`) {
-				t.Errorf("log output does not carry the notification name:\n%s", logs)
+			if !strings.Contains(logs.String(), `"name":"`+fx.notificationName+`"`) {
+				t.Errorf("log output does not carry the notification name %q:\n%s", fx.notificationName, logs)
 			}
 		})
 	}
 }
 
 func TestServiceTest_ReturnedErrorDoesNotLeakSecrets(t *testing.T) {
-	t.Parallel()
-
 	const secret = "service-test-secret-path"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -327,6 +444,7 @@ func TestServiceTest_ReturnedErrorDoesNotLeakSecrets(t *testing.T) {
 	}
 	target.Path = "/" + secret
 	s := newTestService(&fakeNotificationRepo{})
+	started := time.Now()
 
 	err = s.Test(t.Context(), domain.Notification{
 		Name:    "hook",
@@ -334,6 +452,9 @@ func TestServiceTest_ReturnedErrorDoesNotLeakSecrets(t *testing.T) {
 		Webhook: target.String(),
 	})
 
+	if elapsed := time.Since(started); elapsed > 3*time.Second {
+		t.Errorf("Test took %v, want the pause between events to be injectable", elapsed)
+	}
 	if err == nil {
 		t.Fatal("Test: got nil error, want a bad status error")
 	}

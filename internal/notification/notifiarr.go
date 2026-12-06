@@ -25,14 +25,14 @@ type notifiarrMessageData struct {
 type notifiarrSender struct {
 	log      zerolog.Logger
 	Settings domain.Notification
-	baseUrl  string
+	baseURL  string
 }
 
 func NewNotifiarrSender(log zerolog.Logger, settings domain.Notification) domain.NotificationSender {
 	return &notifiarrSender{
 		log:      log.With().Str("sender", "notifiarr").Str("name", settings.Name).Logger(),
 		Settings: settings,
-		baseUrl:  "https://notifiarr.com/api/v1/notification/syncyomi",
+		baseURL:  "https://notifiarr.com/api/v1/notification/syncyomi",
 	}
 }
 
@@ -49,9 +49,9 @@ func (s *notifiarrSender) Send(event domain.NotificationEvent, payload domain.No
 		return d.fail("could not marshal data", err, "")
 	}
 
-	req, err := http.NewRequest(http.MethodPost, s.baseUrl, bytes.NewBuffer(jsonData))
+	req, err := http.NewRequest(http.MethodPost, s.baseURL, bytes.NewBuffer(jsonData))
 	if err != nil {
-		return d.fail("could not create request", err, "")
+		return d.invalidAddress()
 	}
 
 	req.Header.Set("Content-Type", "application/json")

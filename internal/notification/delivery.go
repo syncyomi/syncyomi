@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
@@ -16,6 +17,8 @@ import (
 
 const (
 	maxResponseRead    = 4096
+	maxResponseDrain   = 65536
+	longSegmentLength  = 16
 	maxResponseSummary = 200
 	minSecretLength    = 4
 	redactedMarker     = "[redacted]"
@@ -70,8 +73,11 @@ func urlSecrets(raw string) []string {
 
 	secrets = append(secrets, parsed.Path, parsed.EscapedPath(), strings.Trim(parsed.Path, "/"), parsed.RawQuery)
 
-	for segment := range strings.SplitSeq(parsed.Path, "/") {
-		secrets = append(secrets, segment)
+	segments := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	for i, segment := range segments {
+		if i == len(segments)-1 || looksLikeSecret(segment) {
+			secrets = append(secrets, segment)
+		}
 	}
 
 	for _, values := range parsed.Query() {
@@ -88,6 +94,28 @@ func urlSecrets(raw string) []string {
 	return secrets
 }
 
+func looksLikeSecret(segment string) bool {
+	return len(segment) >= longSegmentLength || strings.ContainsFunc(segment, unicode.IsDigit)
+}
+
+func tokenSecrets(token string) []string {
+	secrets := []string{token}
+	if _, after, found := strings.Cut(token, ":"); found {
+		secrets = append(secrets, after)
+	}
+
+	return secrets
+}
+
+type scrubbedError struct {
+	text  string
+	cause error
+}
+
+func (e *scrubbedError) Error() string { return e.text }
+
+func (e *scrubbedError) Unwrap() error { return e.cause }
+
 func transportCause(err error) error {
 	var urlErr *url.Error
 	if !errors.As(err, &urlErr) {
@@ -103,33 +131,51 @@ func transportCause(err error) error {
 }
 
 func (d delivery) fail(action string, err error, host string) error {
-	cause := transportCause(err)
-	if cause == nil {
-		cause = errors.New("%s", d.scrub.Replace(err.Error()))
+	cause := err
+	if inner := transportCause(err); inner != nil {
+		cause = inner
 	}
 
-	event := d.log.Error().Err(cause)
+	scrubbed := &scrubbedError{text: d.scrub.Replace(cause.Error()), cause: cause}
+
+	event := d.log.Error().Err(scrubbed)
 	if host == "" {
 		event.Msg(action)
-		return errors.Wrap(cause, "%s", action)
+		return errors.Wrap(scrubbed, "%s", action)
 	}
 
 	event.Str("host", host).Msg(action)
 
-	return errors.Wrap(cause, "%s to %s", action, host)
+	return errors.Wrap(scrubbed, "%s to %s", action, host)
+}
+
+func (d delivery) invalidAddress() error {
+	d.log.Error().Msg("request address is not a valid URL")
+
+	return errors.New("could not create request: the address is not a valid URL")
 }
 
 func (d delivery) summarize(body io.Reader) string {
 	raw, _ := io.ReadAll(io.LimitReader(body, maxResponseRead))
+	_, _ = io.Copy(io.Discard, io.LimitReader(body, maxResponseDrain))
 
 	text := strings.ToValidUTF8(string(raw), "")
-	text = strings.Join(strings.Fields(d.scrub.Replace(text)), " ")
+	text = strings.Map(dropControl, d.scrub.Replace(text))
+	text = strings.Join(strings.Fields(text), " ")
 
 	if utf8.RuneCountInString(text) > maxResponseSummary {
 		text = string([]rune(text)[:maxResponseSummary]) + "..."
 	}
 
 	return text
+}
+
+func dropControl(r rune) rune {
+	if unicode.IsControl(r) && !unicode.IsSpace(r) {
+		return -1
+	}
+
+	return r
 }
 
 func (d delivery) response(res *http.Response) string {

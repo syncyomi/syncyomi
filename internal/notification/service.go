@@ -22,16 +22,18 @@ type Service interface {
 }
 
 type service struct {
-	log     zerolog.Logger
-	repo    domain.NotificationRepo
-	senders []domain.NotificationSender
+	log       zerolog.Logger
+	repo      domain.NotificationRepo
+	senders   []domain.NotificationSender
+	testPause time.Duration
 }
 
 func NewService(log logger.Logger, repo domain.NotificationRepo) Service {
 	s := &service{
-		log:     log.With().Str("module", "notification").Logger(),
-		repo:    repo,
-		senders: []domain.NotificationSender{},
+		log:       log.With().Str("module", "notification").Logger(),
+		repo:      repo,
+		senders:   []domain.NotificationSender{},
+		testPause: time.Second,
 	}
 
 	s.registerSenders()
@@ -259,7 +261,7 @@ func (s *service) Test(ctx context.Context, notification domain.Notification) er
 			return agent.Send(e.Event, e)
 		})
 
-		time.Sleep(1 * time.Second)
+		time.Sleep(s.testPause)
 	}
 
 	if err := g.Wait(); err != nil {

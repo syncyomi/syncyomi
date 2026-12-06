@@ -66,7 +66,7 @@ func (a *discordSender) Send(event domain.NotificationEvent, payload domain.Noti
 
 	req, err := http.NewRequest(http.MethodPost, a.Settings.Webhook, bytes.NewBuffer(jsonData))
 	if err != nil {
-		return d.fail("could not create request", err, "")
+		return d.invalidAddress()
 	}
 
 	req.Header.Set("Content-Type", "application/json")

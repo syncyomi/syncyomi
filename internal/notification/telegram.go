@@ -33,7 +33,7 @@ func NewTelegramSender(log zerolog.Logger, settings domain.Notification) domain.
 }
 
 func (s *telegramSender) Send(event domain.NotificationEvent, payload domain.NotificationPayload) error {
-	d := newDelivery(s.log, event, s.Settings.Token)
+	d := newDelivery(s.log, event, tokenSecrets(s.Settings.Token)...)
 
 	m := TelegramMessage{
 		ChatID:    s.Settings.Channel,
@@ -50,7 +50,7 @@ func (s *telegramSender) Send(event domain.NotificationEvent, payload domain.Not
 
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewBuffer(jsonData))
 	if err != nil {
-		return d.fail("could not create request", err, "")
+		return d.invalidAddress()
 	}
 
 	req.Header.Set("Content-Type", "application/json")

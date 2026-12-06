@@ -27,7 +27,7 @@ func (s *ntfySender) Send(event domain.NotificationEvent, payload domain.Notific
 
 	req, err := http.NewRequest(http.MethodPost, s.Settings.Webhook, bytes.NewBufferString(payload.Message))
 	if err != nil {
-		return d.fail("could not create request", err, "")
+		return d.invalidAddress()
 	}
 
 	req.Header.Set("X-Title", payload.Subject)

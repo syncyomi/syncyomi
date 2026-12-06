@@ -49,7 +49,7 @@ func (s *webhookSender) Send(event domain.NotificationEvent, payload domain.Noti
 
 	req, err := http.NewRequest(http.MethodPost, s.Settings.Webhook, bytes.NewReader(body))
 	if err != nil {
-		return d.fail("could not create request", err, "")
+		return d.invalidAddress()
 	}
 
 	req.Header.Set("Content-Type", "application/json")
