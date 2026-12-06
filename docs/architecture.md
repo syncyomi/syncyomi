@@ -103,7 +103,7 @@ when its client disconnects, so a retry with the old cursor finds the same conte
 | `sync_status` | last successful upload, last reported event and message |
 | `sync_log` | the sync history: one row per finished v2 sync with what it changed, the newest 200 per key |
 
-The sync service also keeps one open sync per device in memory while that device is syncing (opened by `SYNC_STARTED` or its first v2 request, closed by its closing event, two minutes of silence or shutdown) and writes it to `sync_log` when it closes. This is observation only: no request reads it, and the protocol still keeps no state between requests or parts.
+The sync service also keeps one open sync per device in memory while that device is syncing (opened by `SYNC_STARTED` or its first v2 request, closed by its closing event, silence (30 minutes after a reported start, two minutes otherwise, never while a request runs) or shutdown) and writes it to `sync_log` when it closes. This is observation only: no request reads it, and the protocol still keeps no state between requests or parts.
 
 ### Why the merge moved to the server
 

@@ -87,7 +87,7 @@ reads them: the table is observation only.
 | Column | Meaning |
 |---|---|
 | `device_id`, `device_name` | the device and the name it reported at the time |
-| `protocol` | `v2`; empty when the device only reported an event |
+| `protocol` | `v2` |
 | `kind` | `full` when any request of the sync was a full sync or a part, else `delta` |
 | `status` | `success`, `failed`, `error`, `cancelled`, or `unreported` when the device never reported the end |
 | `message` | the device's message for `failed` and `error`, at most 500 characters |

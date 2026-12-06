@@ -1235,8 +1235,10 @@ paths:
       description: |
         One entry per sync, newest first, kept for the newest 200 syncs of the key. An entry
         opens with the device's `SYNC_STARTED` event or its first v2 request and closes with
-        its `SYNC_SUCCESS`, `SYNC_FAILED`, `SYNC_ERROR` or `SYNC_CANCELLED` event, after two
-        minutes without a request (`unreported`), or when the server stops. This is
+        its `SYNC_SUCCESS`, `SYNC_FAILED`, `SYNC_ERROR` or `SYNC_CANCELLED` event, after a
+        silence of 30 minutes when it reported a start or two minutes when it did not
+        (`unreported`), or when the server stops. A request in progress is never silence, and
+        a device that neither merged nor reported a start leaves no entry. This is
         observation only: the sync protocol still keeps no state between requests. Syncs made
         with the deprecated v1 protocol are not listed.
       operationId: listSyncLog
@@ -1859,7 +1861,7 @@ components:
           description: The name a user gave the device when set, else the name the device reported at the time
         protocol:
           type: string
-          description: "`v2`; empty when the device reported an event without making a sync request"
+          description: "`v2`"
         kind:
           type: string
           enum: [full, delta]
