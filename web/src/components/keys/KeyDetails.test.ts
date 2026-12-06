@@ -421,16 +421,68 @@ describe("KeyDetails", () => {
     );
   });
 
-  it("shows the date of each backup next to how long ago it was", async () => {
+  it("names each backup by the day and time it was saved", async () => {
+    const today = new Date(Date.now() - 60_000).toISOString();
     sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
     sync.devices.mockResolvedValue([]);
     sync.history.mockResolvedValue([
-      { id: 10, etag: "seq=12", size: 1024, created_at: "2026-08-30T15:04:27Z" },
+      { id: 11, etag: "seq=13", size: 1024, created_at: today },
+      { id: 10, etag: "uuid=abc", size: 1024, created_at: "2026-08-30T15:04:27Z" },
     ]);
 
     await mountDetails();
 
-    expect(rows("Backups")[0]?.textContent).toMatch(/\d{1,2} August 2026 at \d{2}:\d{2}/);
+    const [newest, older] = rows("Backups");
+    expect(newest?.querySelector("time")?.textContent).toMatch(/^(Today|Yesterday) at \d{2}:\d{2}$/);
+    expect(newest?.querySelector("time")?.getAttribute("datetime")).toBe(today);
+    expect(newest?.textContent).toContain("1.0 KB · from the server");
+    expect(older?.querySelector("time")?.textContent).toMatch(/^\d{1,2} August 2026 at \d{2}:\d{2}$/);
+    expect(older?.textContent).toContain("1.0 KB · from a device");
+  });
+
+  it("lists backups underneath the devices", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([device({ id: 7, device_id: "a", device_name: "Pixel 9", cursor: 58 })]);
+    sync.history.mockResolvedValue([]);
+
+    await mountDetails();
+
+    const devices = section("Devices");
+    const backups = section("Backups");
+    expect(devices.compareDocumentPosition(backups) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(devices.contains(backups)).toBe(false);
+  });
+
+  it("shows how close the next backup is while one is scheduled", async () => {
+    const due = new Date(Date.now() + 7.5 * 60_000).toISOString();
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: due }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+
+    const { wrapper } = await mountDetails();
+
+    const bar = document.querySelector("[role='progressbar']");
+    expect(bar?.getAttribute("aria-label")).toBe("Time until the next backup");
+    expect(Number(bar?.getAttribute("aria-valuenow"))).toBeCloseTo(50, 0);
+    expect(tile("Server backup")).toContain("next in 8 minutes");
+    wrapper.unmount();
+  });
+
+  it("shows no progress when no backup is scheduled or the interval is unknown", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+    const idle = await mountDetails();
+    expect(document.querySelector("[role='progressbar']")).toBeNull();
+    idle.wrapper.unmount();
+
+    document.body.replaceChildren();
+    const due = new Date(Date.now() + 5 * 60_000).toISOString();
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: due, payload_interval_seconds: undefined }));
+    const unknown = await mountDetails();
+    expect(tile("Server backup")).toContain("next in 5 minutes");
+    expect(document.querySelector("[role='progressbar']")).toBeNull();
+    unknown.wrapper.unmount();
   });
 
   it("shows placeholders in the summary until the status has loaded", async () => {

@@ -1,8 +1,8 @@
 <template>
-  <div class="flex flex-col border-t border-border px-4 pt-4 pb-2 sm:px-5">
+  <div class="flex flex-col border-t border-border px-4 pt-4 pb-1 sm:px-6">
     <h3
       ref="heading"
-      class="self-start rounded-sm text-[0.9375rem] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      class="mb-1 self-start rounded-sm text-sm leading-snug font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       tabindex="-1"
     >
       Devices
@@ -19,11 +19,11 @@
     <ItemGroup v-else>
       <template v-for="({ device, name, detail, states }, index) in rows" :key="device.id">
         <ItemSeparator v-if="index > 0" />
-        <Item class="px-0" role="listitem" size="sm">
+        <Item class="gap-x-4 gap-y-2 px-0" role="listitem" size="sm">
           <ItemMedia variant="icon">
             <SmartphoneIcon aria-hidden="true" />
           </ItemMedia>
-          <ItemContent class="min-w-0 basis-48">
+          <ItemContent class="min-w-0 basis-60">
             <ItemTitle class="w-full wrap-anywhere">{{ name }}</ItemTitle>
             <ItemDescription class="line-clamp-none break-words">
               <template v-if="appLine(device)">{{ appLine(device) }} · </template>Last seen
@@ -36,11 +36,11 @@
             </p>
             <p v-else-if="detail" class="text-sm text-muted-foreground">{{ detail.text }}</p>
           </ItemContent>
-          <ItemActions class="flex-wrap gap-1">
+          <ItemActions class="flex-wrap gap-1 sm:gap-2">
             <template v-for="state in states" :key="state.label">
               <Popover v-if="state.title">
                 <PopoverTrigger as-child>
-                  <Button class="gap-1 px-1.5" variant="ghost">
+                  <Button class="min-h-11 gap-1 px-1.5" variant="ghost">
                     <Badge as="span" :variant="state.tone">{{ state.label }}</Badge>
                     <InfoIcon aria-hidden="true" class="size-4 text-muted-foreground" />
                     <span class="sr-only"> on {{ name }}</span>
@@ -48,12 +48,12 @@
                 </PopoverTrigger>
                 <PopoverContent align="start" class="text-sm">{{ state.title }}</PopoverContent>
               </Popover>
-              <Badge v-else class="mx-1.5" :variant="state.tone">{{ state.label }}</Badge>
+              <Badge v-else :variant="state.tone">{{ state.label }}</Badge>
             </template>
             <Button
               :ref="(button) => rememberRenameButton(device.id, button)"
               :aria-label="`Rename ${name}`"
-              class="px-3"
+              class="min-h-11 px-3 sm:px-4"
               variant="ghost"
               @click="askToRename(device)"
             >
@@ -62,7 +62,7 @@
             <Button
               :ref="(button) => rememberButton(device.id, button)"
               :aria-label="`Forget ${name}`"
-              class="px-3 text-muted-foreground"
+              class="min-h-11 px-3 sm:px-4"
               variant="ghost"
               @click="askToForget(device, $event)"
             >

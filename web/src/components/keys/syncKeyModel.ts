@@ -1,4 +1,4 @@
-import { format, formatDistanceStrict } from "date-fns";
+import { format, formatDistanceStrict, isSameDay, subDays } from "date-fns";
 import { countOf, formatCount } from "@/utils/count";
 import type { BadgeVariants } from "@/components/ui/badge";
 import { updateHint } from "./deviceUpdateHint";
@@ -66,6 +66,13 @@ export const formatBytes = (bytes: number): string => {
 
 export const formatBackupTime = (iso: string): string =>
   format(new Date(iso), "d MMMM yyyy 'at' HH:mm");
+
+export const backupTimeLabel = (iso: string, now: number): string => {
+  const date = new Date(iso);
+  if (isSameDay(date, now)) return format(date, "'Today at' HH:mm");
+  if (isSameDay(date, subDays(now, 1))) return format(date, "'Yesterday at' HH:mm");
+  return formatBackupTime(iso);
+};
 
 export const maskKey = (key: string): string => `${MASK} ${key.slice(-4)}`;
 
@@ -278,6 +285,13 @@ export const backupSchedule = (
     isFirstPending: dueTime !== null && !status?.data_size,
     intervalMinutes: seconds ? Math.round(seconds / 60) : null,
   };
+};
+
+export const nextBackupProgress = (status: SyncStatus | null | undefined, now: number): number | null => {
+  const dueAt = status?.payload_due_at ? Date.parse(status.payload_due_at) : Number.NaN;
+  const intervalMs = (status?.payload_interval_seconds ?? 0) * 1000;
+  if (!Number.isFinite(dueAt) || intervalMs <= 0) return null;
+  return Math.min(1, Math.max(0, 1 - (dueAt - now) / intervalMs));
 };
 
 export const backupIntro = (status: SyncStatus | null | undefined): string => {
