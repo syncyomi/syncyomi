@@ -1530,6 +1530,15 @@ components:
           type: string
           format: date-time
           nullable: true
+        payload_due_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the stored payload is next rebuilt, or when the running rebuild started. Null while the stored payload is current.
+        payload_interval_seconds:
+          type: integer
+          format: int64
+          description: Shortest time between two rebuilds of the stored payload
     SyncDevice:
       type: object
       properties:
