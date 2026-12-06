@@ -63,7 +63,7 @@ describe("LogFiles", () => {
     expect(row?.textContent).toContain("2 minutes ago");
     expect(bodyText()).toContain("Files rotate at 50 MB and the last 3 are kept.");
     expect(bodyText()).toContain(
-      "Check a log file before you share it. API keys written as apikey=… are hidden in downloads, but notification addresses and tokens can still appear.",
+      "Downloads hide API keys, tokens, passwords and notification addresses. Still check a file before you share it: the live view above and files read straight from disk are not filtered.",
     );
     expect(bodyText()).toContain("/config/logs/syncyomi.log");
   });

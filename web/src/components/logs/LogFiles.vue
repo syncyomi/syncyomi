@@ -6,8 +6,8 @@
     <div class="px-4 pt-4 pb-2">
       <h2 :id="headingId" class="text-[15px] font-semibold">Log files</h2>
       <p class="mt-0.5 text-[13px] text-muted-foreground">
-        Check a log file before you share it. API keys written as apikey=… are hidden in downloads,
-        but notification addresses and tokens can still appear.
+        Downloads hide API keys, tokens, passwords and notification addresses. Still check a file
+        before you share it: the live view above and files read straight from disk are not filtered.
       </p>
       <p v-if="logPath" class="mt-0.5 text-[13px] text-muted-foreground">
         Written to <span class="font-mono break-all">{{ logPath }}</span>
