@@ -1106,7 +1106,7 @@ paths:
         '401':
           description: Unauthorized
         '404':
-          description: Nothing known about this API key yet
+          description: Nothing known about this API key yet and no sync is in progress
         '500':
           description: Internal server error
   /sync/admin/{apikey}/devices:
@@ -1875,7 +1875,17 @@ components:
           format: date-time
     SyncProgress:
       type: object
-      required: [device_id, device_name, kind, stage, parts, bytes, bytes_received, uploaded_items, sent_items, started_at, last_activity_at]
+      required:
+        - device_id
+        - device_name
+        - kind
+        - stage
+        - parts
+        - upload
+        - bytes_received
+        - uploaded_items
+        - sent_items
+        - started_at
       properties:
         device_id:
           type: string
@@ -1903,9 +1913,9 @@ components:
               description: Distinct parts answered so far
             total:
               type: integer
-        bytes:
+        upload:
           type: object
-          description: The uploads in flight
+          description: The merge requests in flight
           required: [received, expected]
           properties:
             received:
@@ -1918,15 +1928,12 @@ components:
         bytes_received:
           type: integer
           format: int64
-          description: Everything received since the sync opened
+          description: Bytes of the uploads merged so far, the figure the sync history records
         uploaded_items:
           type: integer
         sent_items:
           type: integer
         started_at:
-          type: string
-          format: date-time
-        last_activity_at:
           type: string
           format: date-time
     SyncLogPage:

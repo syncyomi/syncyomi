@@ -87,7 +87,7 @@ Every sync request (v1 and v2) and `POST /sync/event` may carry these headers. A
 
 | Endpoint | Returns |
 |---|---|
-| `GET /sync/admin/{apikey}/status` | last upload, last event/status/device/message, stored payload size, and `syncing`, the number of syncs in progress — `404` if nothing is known yet |
+| `GET /sync/admin/{apikey}/status` | last upload, last event/status/device/message, stored payload size, and `syncing`, the number of syncs in progress — `404` if nothing is known yet and no sync is in progress |
 | `GET /sync/admin/{apikey}/devices` | devices seen for the key, newest first. Each has `id`, `device_id`, `device_name` (what the device reports), `display_name` (the name a user gave it, empty when unset), `app_name`, `app_version` (empty until the device sends them), `last_seen`, `last_event`, `last_status`, `last_message`, `protocol`, `cursor` and `created_at` |
 | `PATCH /sync/admin/{apikey}/devices/{id}` | rename a device: `{"name":"Kitchen tablet"}`, `Content-Type: application/json`. The name is trimmed and at most 64 characters without control characters; an empty name clears it. Sync requests never change `display_name`, even when the device later reports another `device_name`. Returns the updated device (`200`), `400` malformed JSON / missing `name` / name too long or with control characters / non-numeric id, `401`, `404` no such device for the key, `413` body over 4 KiB |
 | `DELETE /sync/admin/{apikey}/devices/{id}` | forget a device (`204`, `404` no such device for the key); `{id}` is the `id` of the list entry, not the `device_id` |
@@ -113,16 +113,16 @@ An entry opens with the device's `SYNC_STARTED` event or its first v2 request (c
 
 ### Sync progress
 
-Each sync in progress has `device_id`, `device_name` (the name a user gave the device when set, else the name it reported), `kind` (`full` or `delta`), `stage`, `parts`, `bytes`, `bytes_received`, `uploaded_items`, `sent_items`, `started_at` and `last_activity_at`:
+Each sync in progress has `device_id`, `device_name` (the name a user gave the device when set, else the name it reported), `kind` (`full` or `delta`), `stage`, `parts`, `upload`, `bytes_received`, `uploaded_items`, `sent_items` and `started_at`:
 
 ```json
 { "device_id": "b7e1…", "device_name": "Galaxy Tab S9", "kind": "full", "stage": "receiving",
-  "parts": { "done": 2, "total": 8 }, "bytes": { "received": 27262976, "expected": 73400320 },
+  "parts": { "done": 2, "total": 8 }, "upload": { "received": 27262976, "expected": 73400320 },
   "bytes_received": 41943040, "uploaded_items": 1200, "sent_items": 3,
-  "started_at": "2026-12-07T14:25:00Z", "last_activity_at": "2026-12-07T14:25:12Z" }
+  "started_at": "2026-12-07T14:25:00Z" }
 ```
 
-`stage` is `receiving` while a merge request's body arrives, `merging` while the server applies it, `sending` while the answer goes back, and `waiting` between requests. When several parts are in flight at once it is the furthest of their stages. `parts` is `null` unless the sync uses `X-Sync-Part`; `done` counts the distinct parts answered so far. `bytes` covers the uploads in flight: `received` so far and `expected` from their `Content-Length`, `0` when a length is unknown. `bytes_received` is everything received since the sync opened.
+`stage` is `receiving` while a merge request's body arrives, `merging` while the server applies it, `sending` while the answer goes back, and `waiting` between requests. When several parts are in flight at once it is the furthest of their stages. `parts` is `null` unless the sync uses `X-Sync-Part`; `done` counts the distinct parts answered so far. `upload` covers the merge requests in flight: `received` so far and `expected` from their `Content-Length`, `0` when a length is unknown. `bytes_received` counts only uploads the server has merged, the figure the sync history records when the sync ends.
 
 Progress lives in memory only: it is lost when the server restarts, and a sync opens and closes as described for the sync history. A device that has been quiet for two minutes is left out until its next request. Syncs made with the v1 protocol are not listed. The route is cheap enough to poll every second.
 
