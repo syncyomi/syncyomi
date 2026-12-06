@@ -3,6 +3,7 @@ package changelog
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -220,5 +221,62 @@ func TestCompile_RejectsABadVersionOrDate(t *testing.T) {
 				t.Error("got no error, want one")
 			}
 		})
+	}
+}
+
+func TestCompile_AnEntryIsTheSameWhateverItsAuthor(t *testing.T) {
+	first, err := Compile([]Pending{pending(TypeFix, "One.", "", 7)}, nil, "1.9.0", "2026-12-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := Compile([]Pending{pending(TypeFix, "One.", "alice", 7)}, first, "1.9.0", "2026-12-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(got[0].Entries) != 1 {
+		t.Errorf("got %d entries, want 1: %+v", len(got[0].Entries), got[0].Entries)
+	}
+}
+
+func TestCompile_OrdersEntriesByTypeThenPullRequestThenText(t *testing.T) {
+	got, err := Compile([]Pending{
+		pending(TypeInternal, "i", "", 1),
+		pending(TypeDocs, "d", "", 2),
+		pending(TypeFix, "f9", "", 9),
+		pending(TypeFeature, "b", "", 5),
+		pending(TypeFeature, "a", "", 5),
+		pending(TypeFeature, "c", "", 3),
+		pending(TypeFix, "f2", "", 2),
+	}, nil, "1.9.0", "2026-12-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var texts []string
+	for _, e := range got[0].Entries {
+		texts = append(texts, e.Text)
+	}
+	want := []string{"c", "a", "b", "f2", "f9", "d", "i"}
+	if !slices.Equal(texts, want) {
+		t.Errorf("order: got %v, want %v", texts, want)
+	}
+}
+
+func TestCompile_TreatsEarlierContributorsAsKnown(t *testing.T) {
+	var known string
+	for login := range earlierContributors() {
+		known = login
+		break
+	}
+
+	got, err := Compile([]Pending{pending(TypeFix, "a", strings.ToUpper(known), 5)}, nil, "1.9.0", "2026-12-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got[0].Entries[0].FirstContribution {
+		t.Errorf("%s contributed before 1.8.0 and must not be a first contribution", known)
 	}
 }

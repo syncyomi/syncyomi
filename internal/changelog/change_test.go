@@ -20,6 +20,8 @@ func TestParseChange_AcceptsValidFiles(t *testing.T) {
 		{"wrapped paragraph joins into one line", "---\ntype: fix\n---\nFirst half\nsecond half.\n", Change{TypeFix, "First half second half."}},
 		{"exactly the maximum length", "---\ntype: fix\n---\n" + strings.Repeat("a", MaxTextLength), Change{TypeFix, strings.Repeat("a", MaxTextLength)}},
 		{"length counts characters not bytes", "---\ntype: fix\n---\n" + strings.Repeat("é", MaxTextLength), Change{TypeFix, strings.Repeat("é", MaxTextLength)}},
+		{"inline code", "---\ntype: fix\n---\nSet `webauthnOrigin` in config.toml.\n", Change{TypeFix, "Set `webauthnOrigin` in config.toml."}},
+		{"byte order mark before the front matter", "\uFEFF---\ntype: fix\n---\nText.\n", Change{TypeFix, "Text."}},
 		{"blank line inside the front matter", "---\n\ntype: fix\n---\nText.\n", Change{TypeFix, "Text."}},
 	}
 
@@ -59,6 +61,18 @@ func TestParseChange_RejectsInvalidFilesNamingFileAndProblem(t *testing.T) {
 		{"star list", "---\ntype: fix\n---\n* item\n", "headings or lists"},
 		{"numbered list", "---\ntype: fix\n---\n1. item\n", "headings or lists"},
 		{"list on a later line", "---\ntype: fix\n---\nIntro\n- item\n", "headings or lists"},
+		{"quote", "---\ntype: fix\n---\n> quoted\n", "quotes or tables"},
+		{"table row", "---\ntype: fix\n---\n| a | b |\n", "quotes or tables"},
+		{"quote on a later line", "---\ntype: fix\n---\nIntro\n> quoted\n", "quotes or tables"},
+		{"html", "---\ntype: fix\n---\nUse <b>bold</b>.\n", `contains "<"`},
+		{"mention", "---\ntype: fix\n---\nThanks @someone.\n", `contains "@"`},
+		{"link", "---\ntype: fix\n---\nSee [the docs](https://example.com).\n", `contains "]("`},
+		{"image", "---\ntype: fix\n---\n![alt](x.png)\n", `contains "!["`},
+		{"code fence", "---\ntype: fix\n---\nRun ```this``` now.\n", "code fence"},
+		{"control character", "---\ntype: fix\n---\nBell\x07here.\n", "control character U+0007"},
+		{"tab", "---\ntype: fix\n---\nTab\there.\n", "control character U+0009"},
+		{"bidi override", "---\ntype: fix\n---\nEvil\u202Etext.\n", "format character U+202E"},
+		{"zero width space", "---\ntype: fix\n---\nZero\u200Bwidth.\n", "format character U+200B"},
 		{"one character too long", "---\ntype: fix\n---\n" + strings.Repeat("a", MaxTextLength+1), "at most 300"},
 	}
 

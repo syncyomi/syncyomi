@@ -1,17 +1,17 @@
 package changelog
 
 import (
+	"errors"
 	"fmt"
-	"regexp"
 	"strings"
-	"unicode/utf8"
 )
 
 const MaxTextLength = 300
 
-const frontMatterFence = "---"
-
-var markdownBlockStart = regexp.MustCompile(`^(#|[-*+]\s|\d+[.)]\s)`)
+const (
+	frontMatterFence = "---"
+	byteOrderMark    = "\uFEFF"
+)
 
 type Change struct {
 	Type ChangeType
@@ -27,6 +27,7 @@ func ParseChange(name string, content []byte) (Change, error) {
 }
 
 func parseChange(content string) (Change, error) {
+	content = strings.TrimPrefix(content, byteOrderMark)
 	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
 	if strings.TrimSpace(lines[0]) != frontMatterFence {
 		return Change{}, fmt.Errorf("the file must start with a %q front matter block", frontMatterFence)
@@ -76,7 +77,7 @@ func parseFrontMatter(lines []string) (ChangeType, error) {
 	}
 
 	if changeType == "" {
-		return "", fmt.Errorf("missing type in the front matter (feature, fix, docs or internal)")
+		return "", errors.New("missing type in the front matter (feature, fix, docs or internal)")
 	}
 	if !changeType.valid() {
 		return "", fmt.Errorf("unknown type %q (feature, fix, docs or internal)", changeType)
@@ -87,24 +88,24 @@ func parseFrontMatter(lines []string) (ChangeType, error) {
 func parseBody(lines []string) (string, error) {
 	body := strings.TrimSpace(strings.Join(lines, "\n"))
 	if body == "" {
-		return "", fmt.Errorf("the text is empty")
+		return "", errors.New("the text is empty")
 	}
 
 	paragraph := strings.Split(body, "\n")
 	for i, line := range paragraph {
 		line = strings.TrimSpace(line)
 		if line == "" {
-			return "", fmt.Errorf("the text must be one paragraph, found a blank line")
+			return "", errors.New("the text must be one paragraph, found a blank line")
 		}
-		if markdownBlockStart.MatchString(line) {
-			return "", fmt.Errorf("the text must be plain, without headings or lists")
+		if err := validateLineStart(line); err != nil {
+			return "", err
 		}
 		paragraph[i] = line
 	}
 
 	text := strings.Join(paragraph, " ")
-	if length := utf8.RuneCountInString(text); length > MaxTextLength {
-		return "", fmt.Errorf("the text is %d characters, at most %d are allowed", length, MaxTextLength)
+	if err := validateText(text); err != nil {
+		return "", err
 	}
 	return text, nil
 }

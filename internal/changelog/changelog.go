@@ -9,6 +9,7 @@ import (
 	"io"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -21,6 +22,14 @@ const (
 	TypeDocs     ChangeType = "docs"
 	TypeInternal ChangeType = "internal"
 )
+
+func (t ChangeType) valid() bool {
+	switch t {
+	case TypeFeature, TypeFix, TypeDocs, TypeInternal:
+		return true
+	}
+	return false
+}
 
 type Entry struct {
 	Type              ChangeType `json:"type"`
@@ -43,9 +52,28 @@ var embeddedReleases = sync.OnceValues(func() ([]Release, error) {
 	return ParseReleases(releasesJSON)
 })
 
-var versionPattern = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)$`)
+var (
+	versionPattern = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)$`)
+	loginPattern   = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$`)
+)
 
 type version [3]int
+
+func CheckVersion(s string) error {
+	_, err := parseVersion(s)
+	return err
+}
+
+func CheckDate(s string) error {
+	if _, err := time.Parse(time.DateOnly, s); err != nil {
+		return fmt.Errorf("date %q is not YYYY-MM-DD", s)
+	}
+	return nil
+}
+
+func ValidLogin(s string) bool {
+	return loginPattern.MatchString(s)
+}
 
 func parseVersion(s string) (version, error) {
 	match := versionPattern.FindStringSubmatch(s)
@@ -70,14 +98,6 @@ func (v version) compare(other version) int {
 		}
 	}
 	return 0
-}
-
-func (t ChangeType) valid() bool {
-	switch t {
-	case TypeFeature, TypeFix, TypeDocs, TypeInternal:
-		return true
-	}
-	return false
 }
 
 func Releases() ([]Release, error) {
@@ -118,15 +138,18 @@ func validateReleases(releases []Release) error {
 		}
 		previous = current
 
-		if _, err := time.Parse(time.DateOnly, release.Date); err != nil {
-			return fmt.Errorf("release %s: date %q is not YYYY-MM-DD", release.Version, release.Date)
+		if err := CheckDate(release.Date); err != nil {
+			return fmt.Errorf("release %s: %w", release.Version, err)
 		}
 		for _, entry := range release.Entries {
 			if !entry.Type.valid() {
 				return fmt.Errorf("release %s: unknown entry type %q", release.Version, entry.Type)
 			}
-			if entry.Text == "" {
-				return fmt.Errorf("release %s: an entry has no text", release.Version)
+			if err := validateEntryText(entry.Text); err != nil {
+				return fmt.Errorf("release %s: entry %q: %w", release.Version, entry.Text, err)
+			}
+			if entry.Author != "" && !ValidLogin(entry.Author) {
+				return fmt.Errorf("release %s: entry %q: author %q is not a GitHub login", release.Version, entry.Text, entry.Author)
 			}
 			if entry.PR < 0 {
 				return fmt.Errorf("release %s: entry %q has a negative pr", release.Version, entry.Text)
@@ -153,3 +176,16 @@ func MarshalReleases(releases []Release) ([]byte, error) {
 	}
 	return out.Bytes(), nil
 }
+
+//go:embed earlier-contributors.txt
+var earlierContributorsText string
+
+var earlierContributors = sync.OnceValue(func() map[string]bool {
+	logins := map[string]bool{}
+	for _, line := range strings.Split(earlierContributorsText, "\n") {
+		if login := strings.TrimSpace(line); login != "" {
+			logins[strings.ToLower(login)] = true
+		}
+	}
+	return logins
+})

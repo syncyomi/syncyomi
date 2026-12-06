@@ -28,11 +28,11 @@ func Notes(release Release) string {
 		}
 	}
 
+	if len(sections) == 0 {
+		return "No user-facing changes in this release.\n"
+	}
 	if thanks := thanksLine(release.Entries); thanks != "" {
 		sections = append(sections, thanks)
-	}
-	if len(sections) == 0 {
-		return ""
 	}
 	return strings.Join(sections, "\n\n") + "\n"
 }
@@ -56,7 +56,7 @@ func thanksLine(entries []Entry) string {
 	seen := map[string]bool{}
 	for _, entry := range entries {
 		key := strings.ToLower(entry.Author)
-		if entry.Author == "" || seen[key] {
+		if entry.Type == TypeInternal || entry.Author == "" || seen[key] {
 			continue
 		}
 		seen[key] = true

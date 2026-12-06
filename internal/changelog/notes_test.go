@@ -29,7 +29,7 @@ func TestNotes_GroupsEntriesAndOmitsInternalOnes(t *testing.T) {
 
 - A guide. (by @alice in #4)
 
-Thanks to @bob, @carol, @alice for this release.
+Thanks to @bob, @alice for this release.
 `
 	if got != want {
 		t.Errorf("notes:\ngot:\n%s\nwant:\n%s", got, want)
@@ -84,6 +84,25 @@ func TestNotes_HasNoThanksWithoutAKnownAuthor(t *testing.T) {
 	}
 	if want := "### Fixed\n\n- a\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestNotes_SaysSoWhenThereAreNoUserFacingChanges(t *testing.T) {
+	tests := []struct {
+		name    string
+		entries []Entry
+	}{
+		{"only internal entries", []Entry{{Type: TypeInternal, Text: "Plumbing.", Author: "carol", PR: 3}}},
+		{"no entries", nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Notes(Release{Version: "1.9.0", Entries: tc.entries})
+
+			if want := "No user-facing changes in this release.\n"; got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
 	}
 }
 

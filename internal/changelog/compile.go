@@ -1,10 +1,10 @@
 package changelog
 
 import (
-	"fmt"
+	"cmp"
+	"maps"
 	"slices"
 	"strings"
-	"time"
 )
 
 type Pending struct {
@@ -18,8 +18,8 @@ func Compile(pending []Pending, existing []Release, version, date string) ([]Rel
 	if err != nil {
 		return nil, err
 	}
-	if _, err := time.Parse(time.DateOnly, date); err != nil {
-		return nil, fmt.Errorf("date %q is not YYYY-MM-DD", date)
+	if err := CheckDate(date); err != nil {
+		return nil, err
 	}
 
 	releases := cloneReleases(existing)
@@ -37,17 +37,18 @@ func Compile(pending []Pending, existing []Release, version, date string) ([]Rel
 		}
 	}
 
+	slices.SortStableFunc(release.Entries, compareEntries)
 	markFirstContributions(releases, index, target)
 	sortNewestFirst(releases)
 	return releases, nil
 }
 
 func sameEntry(a, b Entry) bool {
-	return a.Type == b.Type && a.Text == b.Text && a.PR == b.PR && strings.EqualFold(a.Author, b.Author)
+	return a.Type == b.Type && a.Text == b.Text && a.PR == b.PR
 }
 
 func markFirstContributions(releases []Release, index int, target version) {
-	seen := map[string]bool{}
+	seen := maps.Clone(earlierContributors())
 	for i, release := range releases {
 		if i == index {
 			continue
@@ -64,6 +65,16 @@ func markFirstContributions(releases []Release, index int, target version) {
 	for i := range entries {
 		entries[i].FirstContribution = entries[i].Author != "" && !seen[strings.ToLower(entries[i].Author)]
 	}
+}
+
+var entryTypeOrder = map[ChangeType]int{TypeFeature: 0, TypeFix: 1, TypeDocs: 2, TypeInternal: 3}
+
+func compareEntries(a, b Entry) int {
+	return cmp.Or(
+		cmp.Compare(entryTypeOrder[a.Type], entryTypeOrder[b.Type]),
+		cmp.Compare(a.PR, b.PR),
+		strings.Compare(a.Text, b.Text),
+	)
 }
 
 func sortNewestFirst(releases []Release) {
