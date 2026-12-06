@@ -118,11 +118,11 @@ The same view shows which devices have synced with the key, when they were last 
 
 ## Notifications
 
-Notification targets are managed on the *Notifications* page. Every service gets the same facts, laid out for that service: a title (`Sync started`, `Sync completed`, `Sync failed`, `Sync error`, `Sync cancelled`, `Update available`, `Password changed`, `Passkey added`, `Login blocked`), a one-sentence summary such as `Pixel 9 finished syncing to phone.`, and, when known, the device, the API key, the app and the reason a sync failed. The device is shown by the name you gave it in the web UI, otherwise by the name it reports, and as `A device` when it has none.
+Notification targets are managed on the *Notifications* page. Each message has a title such as `Sync failed`, one sentence such as `Pixel 9 could not sync to phone.` and, when known, the device, the API key and the app. The device is shown by the name you gave it in the web UI, otherwise by the name it reports, and as `A device` when it has none.
 
-For a failed sync the message carries a short cause in plain words when the server recognises the app's error (the same causes the *Keys* page shows), and always the app's own message next to it.
+A failed sync also carries a short cause when the server recognises the app's error (the same causes the *Keys* page shows), next to the app's own message.
 
-*Send a test* sends two samples through the same path, a completed and a failed sync, with titles starting `Test: `.
+*Send a test* sends two samples, a completed and a failed sync, with titles starting `Test: `.
 
 ### Link back to the web UI
 
@@ -132,18 +132,24 @@ Set `publicUrl` in `config.toml` to the address you open SyncYomi at and restart
 
 | Service | Message |
 |---|---|
-| Discord | One embed posted as `SyncYomi`: the title (a link when `publicUrl` is set), the summary with the cause on a second line, inline fields *Device*, *Key* and *App*, the app's own message in a *Details* code block, a colour by outcome, the time of the event and a footer with the server version. Names are escaped so they show as typed, and mentions are switched off, so a device or key called `@everyone` pings nobody. Text is cut to Discord's limits with an ellipsis. |
-| Telegram | HTML: the title in bold, then the summary, the cause, a `Device: … · Key: …` line, the app's own message as code and an *Open SyncYomi* link when `publicUrl` is set. Everything is escaped and the message is cut to 4096 characters. |
-| ntfy | The title as the notification title and the summary, cause and app's own message as plain text (cut to 4096 bytes). Priority 4 for a failed sync, a sync error and a blocked login, 2 for a started, completed or cancelled sync, 3 otherwise. One tag by outcome (`white_check_mark`, `x`, `warning`, `arrows_counterclockwise`, `lock`, `arrow_up`). Tapping the notification opens the link when `publicUrl` is set. |
+| Discord | One embed posted as `SyncYomi`: title, sentence and cause, fields *Device*, *Key* and *App*, the app's own message under *Details*, a colour by outcome. Mentions are off, and a name that looks like a link or a mention is shown as code. |
+| Telegram | Bold title, sentence, cause, a `Device: … · Key: …` line, the app's own message as code and an *Open SyncYomi* link. Link previews are off, and a name that looks like a link, mention or hashtag is shown as code. |
+| ntfy | The title and the sentence, cause and app's own message as plain text. Priority 4 for a failed sync, a sync error and a blocked login, 2 for a started, completed or cancelled sync, 3 otherwise. One tag by outcome (`white_check_mark`, `x`, `warning`, `arrows_counterclockwise`, `lock`, `arrow_up`). Tapping the notification opens the link. |
 | Notifiarr | The same route and envelope as before (`{"event": …, "data": {…}}`). `data` holds `subject`, `message`, `event`, `timestamp` and the structured objects of the webhook schema below. |
 | Webhook | JSON, see below. |
 
+Long text is cut to each service's limit with an ellipsis.
+
 ### Delivery
 
-- Requests time out after 30 seconds.
-- When a service answers `429`, SyncYomi waits as long as the service asks (`Retry-After`, or `retry_after` in a Discord or Telegram answer), at most 30 seconds, and tries once more. A second `429` is logged as a warning and the message is dropped.
-- A failed send is logged as a warning with the service, the status and a short summary (up to 200 characters) of the answer. The target address, tokens and the message itself are never logged. *Send a test* reports the failure in the UI.
-- TLS certificates are verified for every service. A self-hosted ntfy server or webhook target with a self-signed certificate must use a certificate this computer trusts, or be reached over `http://`. Before, Discord, Telegram, ntfy and Notifiarr accepted any certificate.
+- Requests time out after 30 seconds, and a send still in progress is dropped when the server shuts down.
+- When a service answers `429`, SyncYomi waits as long as the service asks, between 1 and 30 seconds, and tries once more. A second `429` is logged as a warning and the message is dropped.
+- A failed send is logged as a warning with the service and the status, or the network error and the host. The path and query of the target address, tokens, the message and the service's answer are never logged. *Send a test* reports the status in the UI.
+- TLS certificates are verified for every service; before, Discord, Telegram, ntfy and Notifiarr accepted any certificate. For a self-hosted ntfy server or webhook target with a self-signed certificate, either reach it over `http://` or make this computer trust its certificate authority:
+  - add the CA certificate to the system store (on Debian or Ubuntu copy it to `/usr/local/share/ca-certificates/` and run `update-ca-certificates`), or
+  - set the `SSL_CERT_FILE` environment variable to a PEM bundle that contains it.
+
+  The Docker image is Alpine with `ca-certificates`: mount a bundle that holds the public CAs and yours and point `SSL_CERT_FILE` at it, for example `-v ./ca-bundle.pem:/certs/ca-bundle.pem -e SSL_CERT_FILE=/certs/ca-bundle.pem`.
 
 ### Webhook
 
@@ -177,7 +183,7 @@ Authorization: Bearer <token>        (only when a token is set)
 | `version` | always | schema version, `2`. Bodies without it are the older schema, which had only the next four fields |
 | `event` | always | `SYNC_STARTED`, `SYNC_SUCCESS`, `SYNC_FAILED`, `SYNC_ERROR`, `SYNC_CANCELLED`, `SERVER_UPDATE_AVAILABLE`, `PASSWORD_CHANGED`, `PASSKEY_ADDED` or `LOGIN_BLOCKED` |
 | `subject` | always | the title, plain text |
-| `message` | always | the summary, followed by the cause when one is known; plain text without markup |
+| `message` | always | the sentence, followed by the cause when one is known; plain text. It no longer contains `**bold**` markers, and for `SERVER_UPDATE_AVAILABLE` it is a sentence, not the bare version: read `update.new_version` instead |
 | `timestamp` | always | RFC 3339 in UTC |
 | `protocol` | sync events, when known | `v1` or `v2`, the sync protocol the device last used |
 | `key` | sync events, when the key has a name | `name` of the API key |
