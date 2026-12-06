@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { flushPromises, mount, VueWrapper } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
+import { QueryClient } from "@tanstack/vue-query";
 import { createPinia, setActivePinia } from "pinia";
-import { VueQueryPlugin } from "@tanstack/vue-query";
-import { vuetify } from "@/test/setup";
 import { ApiError } from "@/api/ApiError";
+import { useAuthStore } from "@/store/auth/authStore";
+import { bodyText, mountWithProviders } from "@/test/mountWithProviders";
 
 const { onboardMock, loginMock, pushMock } = vi.hoisted(() => ({
   onboardMock: vi.fn(),
@@ -17,33 +18,40 @@ vi.mock("vue-router", () => ({ useRouter: () => ({ push: pushMock }) }));
 
 import OnBoard from "./OnBoard.vue";
 
-const VSnackbarStub = {
-  name: "VSnackbar",
-  props: ["modelValue"],
-  template: `<div v-if="modelValue"><slot /></div>`,
-};
-
-const mountOnboard = () => {
+const mountOnboard = async () => {
   const pinia = createPinia();
   setActivePinia(pinia);
-  return mount(OnBoard, {
-    attachTo: document.body,
-    global: {
-      plugins: [vuetify, pinia, VueQueryPlugin],
-      stubs: { VSnackbar: VSnackbarStub },
-    },
-  });
+  const mounted = mountWithProviders(OnBoard, {}, new QueryClient(), pinia);
+  await flushPromises();
+  return mounted;
 };
 
-const fillAndSubmit = async (wrapper: VueWrapper, password: string) => {
-  const [username, first, second] = wrapper.findAll("input");
-  await username.setValue("admin");
+const field = (label: string): HTMLInputElement => {
+  const element = [...document.querySelectorAll("label")].find(
+    (candidate) => candidate.textContent?.trim() === label,
+  );
+  const input = document.getElementById(element?.htmlFor ?? "");
+  if (!(input instanceof HTMLInputElement)) throw new Error(`No field labelled ${label}`);
+  return input;
+};
+
+const describedText = (input: HTMLElement): string =>
+  (input.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
+    .join(" ");
+
+const type = async (label: string, value: string) => {
+  field(label).value = value;
+  field(label).dispatchEvent(new Event("input"));
   await flushPromises();
-  await first.setValue(password);
-  await flushPromises();
-  await second.setValue(password);
-  await flushPromises();
-  await wrapper.find("form").trigger("submit");
+};
+
+const fillAndSubmit = async (password: string, repeat = password) => {
+  await type("Username", "admin");
+  await type("Password", password);
+  await type("Repeat password", repeat);
+  document.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
   await flushPromises();
 };
 
@@ -52,44 +60,74 @@ describe("OnBoard", () => {
     onboardMock.mockReset().mockResolvedValue(undefined);
     loginMock.mockReset().mockResolvedValue(undefined);
     pushMock.mockReset();
-    document.body.innerHTML = "";
+    document.body.replaceChildren();
   });
 
-  it("rejects a password of 7 characters", async () => {
-    const wrapper = mountOnboard();
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
-    await fillAndSubmit(wrapper, "1234567");
+  it("labels the fields for password managers", async () => {
+    await mountOnboard();
+
+    expect(field("Username").autocomplete).toBe("username");
+    expect(field("Password").autocomplete).toBe("new-password");
+    expect(field("Repeat password").autocomplete).toBe("new-password");
+  });
+
+  it("rejects a password of 7 characters next to the field", async () => {
+    await mountOnboard();
+
+    await fillAndSubmit("1234567");
 
     expect(onboardMock).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain("Min 8 characters");
-  });
-
-  it("accepts a password of 8 characters", async () => {
-    const wrapper = mountOnboard();
-
-    await fillAndSubmit(wrapper, "12345678");
-
-    expect(onboardMock).toHaveBeenCalledWith("admin", "12345678");
+    expect(describedText(field("Password"))).toContain("Use at least 8 characters.");
   });
 
   it("rejects a password over 1024 bytes", async () => {
-    const wrapper = mountOnboard();
+    await mountOnboard();
 
-    await fillAndSubmit(wrapper, "a".repeat(1025));
+    await fillAndSubmit("a".repeat(1025));
 
     expect(onboardMock).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain("Max 1024 bytes");
+    expect(describedText(field("Password"))).toContain("Use at most 1024 bytes.");
+  });
+
+  it("rejects a repeat that does not match", async () => {
+    await mountOnboard();
+
+    await fillAndSubmit("12345678", "12345679");
+
+    expect(onboardMock).not.toHaveBeenCalled();
+    expect(describedText(field("Repeat password"))).toContain("Passwords must match.");
+  });
+
+  it("creates the account, signs in and goes to the app", async () => {
+    await mountOnboard();
+
+    await fillAndSubmit("12345678");
+
+    expect(onboardMock).toHaveBeenCalledWith("admin", "12345678");
+    expect(loginMock).toHaveBeenCalledWith("admin", "12345678");
+    expect(useAuthStore().loggedInUser).toBe("admin");
+    expect(pushMock).toHaveBeenCalledWith("/");
   });
 
   it("shows the server's busy message instead of the cookie hint", async () => {
-    onboardMock.mockRejectedValue(
-      new ApiError("Server busy, try again shortly", 503),
-    );
-    const wrapper = mountOnboard();
+    onboardMock.mockRejectedValue(new ApiError("Server busy, try again shortly", 503));
+    await mountOnboard();
 
-    await fillAndSubmit(wrapper, "12345678");
+    await fillAndSubmit("12345678");
 
-    expect(wrapper.text()).toContain("Server busy, try again shortly");
-    expect(wrapper.text()).not.toContain("clear");
+    expect(document.querySelector("[role='alert']")?.textContent).toContain("Server busy, try again shortly");
+    expect(bodyText()).not.toContain("cookies");
+  });
+
+  it("shows how strong the password is", async () => {
+    await mountOnboard();
+
+    await type("Password", "Tr0ub4dor&3-horse-staple");
+
+    expect(describedText(field("Password"))).toContain("Strong.");
   });
 });

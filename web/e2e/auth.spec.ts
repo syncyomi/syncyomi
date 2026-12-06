@@ -9,7 +9,7 @@ async function login(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Username").fill(USER);
   await page.getByLabel("Password", { exact: true }).fill(PASS);
-  await page.getByRole("button", { name: /^login$/i }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/keys$/);
 }
 
@@ -26,7 +26,7 @@ async function fillPasswordForm(page: Page, current: string, next: string) {
     .getByRole("textbox", { name: "New password", exact: true })
     .fill(next);
   await page
-    .getByRole("textbox", { name: "Confirm new password", exact: true })
+    .getByRole("textbox", { name: "Repeat new password", exact: true })
     .fill(next);
   await page.getByRole("button", { name: /change password/i }).click();
 }
@@ -42,7 +42,7 @@ test.describe.serial("auth", () => {
 
     await page.getByLabel("Username").fill(USER);
     await page.getByLabel("Password", { exact: true }).fill(PASS);
-    await page.getByLabel("Confirm Password").fill(PASS);
+    await page.getByLabel("Repeat password", { exact: true }).fill(PASS);
     await page.getByRole("button", { name: /create account/i }).click();
 
     // Onboard awaits its login before navigating, so the session cookie is set
@@ -74,7 +74,7 @@ test.describe.serial("auth", () => {
     await page.goto("/login");
     await page.getByLabel("Username").fill(USER);
     await page.getByLabel("Password", { exact: true }).fill("wrong-password");
-    await page.getByRole("button", { name: /^login$/i }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
     await expect(page.getByText(/login failed/i)).toBeVisible();
     await expect(page).toHaveURL(/login/);
@@ -131,11 +131,11 @@ test.describe.serial("auth", () => {
 
     await page.getByLabel("Username").fill(USER);
     await page.getByLabel("Password", { exact: true }).fill(PASS);
-    await page.getByRole("button", { name: /^login$/i }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByText(/login failed/i)).toBeVisible();
 
     await page.getByLabel("Password", { exact: true }).fill(NEW_PASS);
-    await page.getByRole("button", { name: /^login$/i }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(/\/keys$/);
   });
 
@@ -144,7 +144,7 @@ test.describe.serial("auth", () => {
       await page.goto(`${PASSKEY_ORIGIN}/login`);
       await page.getByLabel("Username").fill(USER);
       await page.getByLabel("Password", { exact: true }).fill(NEW_PASS);
-      await page.getByRole("button", { name: /^login$/i }).click();
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await expect(page).toHaveURL(/\/keys$/);
     }
 
@@ -164,6 +164,7 @@ test.describe.serial("auth", () => {
     }
 
     async function addPasskey(page: Page, name: string, password: string) {
+      await page.getByRole("button", { name: "Add a passkey" }).click();
       await page.getByRole("textbox", { name: "Passkey name" }).fill(name);
       await page
         .getByRole("textbox", { name: "Password to confirm", exact: true })
@@ -198,7 +199,7 @@ test.describe.serial("auth", () => {
 
       await page.getByRole("button", { name: "Sign out" }).click();
       await expect(page).toHaveURL(/login/);
-      await page.getByRole("button", { name: "Sign in with passkey" }).click();
+      await page.getByRole("button", { name: "Use a passkey" }).click();
 
       await expect(page).toHaveURL(/\/keys$/);
     });
@@ -212,7 +213,7 @@ test.describe.serial("auth", () => {
       await page
         .getByRole("button", { name: "Remove passkey Work laptop" })
         .click();
-      await page.getByRole("button", { name: "Remove", exact: true }).click();
+      await page.getByRole("button", { name: "Remove passkey", exact: true }).click();
 
       await expect(page.getByText("Passkey removed.")).toBeVisible();
       await expect(page.getByText("No passkeys yet.")).toBeVisible();

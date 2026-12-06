@@ -1,155 +1,160 @@
 <template>
-  <v-container class="fill-height d-flex align-center flex-wrap">
-    <v-row class="align-center justify-center">
-      <v-col md="8" sm="12">
-        <h1 class="text-center text-uppercase">SyncYomi</h1>
-        <v-sheet
-          class="pa-4 mx-auto mt-5"
-          elevation="5"
-          max-width="600"
-          rounded="lg"
-          width="100%"
-        >
-          <v-container>
-            <v-form v-model="valid" @submit.prevent="submit()">
-              <v-row>
-                <v-col cols="12">
-                  <v-text-field
-                    v-model="username"
-                    :rules="[rules.required]"
-                    dense
-                    label="Username"
-                    prepend-inner-icon="mdi-account-outline"
-                    rounded
-                    variant="outlined"
-                  ></v-text-field>
-                </v-col>
-                <v-col cols="12">
-                  <v-text-field
-                    v-model="password"
-                    :rules="[rules.required, rules.min, rules.max]"
-                    dense
-                    label="Password"
-                    prepend-inner-icon="mdi-lock-outline"
-                    rounded
-                    type="password"
-                    variant="outlined"
-                  ></v-text-field>
-                </v-col>
+  <AuthCard title="Create your account">
+    <p class="-mt-2 text-muted-foreground">
+      This is the only account on this server. You sign in with it to manage keys and settings.
+    </p>
+    <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
+      <div class="flex flex-col gap-1.5">
+        <Label :for="usernameId">Username</Label>
+        <Input
+          :id="usernameId"
+          ref="usernameInput"
+          v-model="username"
+          :aria-describedby="errors.username ? errorId('username') : undefined"
+          :aria-invalid="errors.username ? 'true' : undefined"
+          autocapitalize="none"
+          autocomplete="username"
+          class="h-11"
+          spellcheck="false"
+        />
+        <p v-if="errors.username" :id="errorId('username')" class="text-sm text-destructive">
+          {{ errors.username }}
+        </p>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <Label :for="passwordId">Password</Label>
+        <SecretInput
+          :id="passwordId"
+          ref="passwordInput"
+          v-model="password"
+          :aria-describedby="passwordDescribedBy"
+          :aria-invalid="errors.password ? 'true' : undefined"
+          autocomplete="new-password"
+          :monospace="false"
+          noun="password"
+        />
+        <PasswordStrengthMeter v-if="password" :id="strengthId" :password="password" />
+        <span v-else :id="lengthHintId" class="text-[13px] text-muted-foreground">{{ LENGTH_HINT }}</span>
+        <p v-if="errors.password" :id="errorId('password')" class="text-sm text-destructive">
+          {{ errors.password }}
+        </p>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <Label :for="repeatId">Repeat password</Label>
+        <SecretInput
+          :id="repeatId"
+          ref="repeatInput"
+          v-model="repeat"
+          :aria-describedby="errors.repeat ? errorId('repeat') : undefined"
+          :aria-invalid="errors.repeat ? 'true' : undefined"
+          autocomplete="new-password"
+          :monospace="false"
+          noun="repeated password"
+        />
+        <p v-if="errors.repeat" :id="errorId('repeat')" class="text-sm text-destructive">
+          {{ errors.repeat }}
+        </p>
+      </div>
 
-                <v-col>
-                  <v-text-field
-                    v-model="passwordConfirm"
-                    :rules="[rules.required, rules.match]"
-                    dense
-                    label="Confirm Password"
-                    prepend-inner-icon="mdi-lock-outline"
-                    rounded
-                    type="password"
-                    variant="outlined"
-                  ></v-text-field>
-                </v-col>
-              </v-row>
+      <p v-if="message" class="text-sm text-destructive" role="alert">{{ message }}</p>
 
-              <v-divider class="mb-4"></v-divider>
-
-              <div class="text-end">
-                <v-btn
-                  block
-                  class="text-uppercase"
-                  color="primary"
-                  rounded
-                  type="submit"
-                  variant="flat"
-                  width="100%"
-                >
-                  Create account
-                </v-btn>
-              </div>
-            </v-form>
-          </v-container>
-        </v-sheet>
-        <v-snackbar
-          v-model="snackbar"
-          color="red"
-          multi-line
-          timeout="5000"
-          variant="outlined"
-        >
-          {{ message }}
-          <template #actions>
-            <v-btn color="orange" variant="text" @click="snackbar = false">
-              Close
-            </v-btn>
-          </template>
-        </v-snackbar>
-      </v-col>
-    </v-row>
-  </v-container>
+      <Button
+        :aria-disabled="mutation.isPending.value ? 'true' : undefined"
+        class="min-h-11 w-full aria-disabled:opacity-60"
+        type="submit"
+      >
+        {{ mutation.isPending.value ? "Creating account…" : "Create account" }}
+      </Button>
+    </form>
+  </AuthCard>
 </template>
 
 <script lang="ts" setup>
-import { ref } from "vue";
+import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
+import { useRouter } from "vue-router";
 import { useMutation } from "@tanstack/vue-query";
 import { APIClient } from "@/api/APIClient";
-import { useRouter } from "vue-router";
+import { focusElement } from "@/lib/focus";
 import { useAuthStore } from "@/store/auth/authStore";
-import { ONBOARD_FAILED_MESSAGE, onboardErrorMessage } from "./onboardError";
-import {
-  MAX_PASSWORD_BYTES,
-  MIN_PASSWORD_LENGTH,
-  passwordBytes,
-  passwordLength,
-} from "@/domain/passwordPolicy";
+import { LENGTH_HINT, confirmationProblem, newPasswordProblem } from "@/domain/passwordRules";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import PasswordStrengthMeter from "@/components/common/PasswordStrengthMeter.vue";
+import SecretInput from "@/components/common/SecretInput.vue";
+import AuthCard from "./AuthCard.vue";
+import { onboardErrorMessage } from "./onboardError";
 
-interface InputValues {
-  username: string;
-  password1: string;
-  password2: string;
-}
+type FieldKey = "username" | "password" | "repeat";
 
 const router = useRouter();
-const valid = ref<boolean>(false);
-const username = ref<string>("");
-const password = ref<string>("");
-const passwordConfirm = ref<string>("");
-const snackbar = ref<boolean>(false);
-const message = ref<string>(ONBOARD_FAILED_MESSAGE);
 const authStore = useAuthStore();
+const idPrefix = useId();
+const usernameId = useId();
+const passwordId = useId();
+const repeatId = useId();
+const strengthId = useId();
+const lengthHintId = useId();
+const usernameInput = useTemplateRef<InstanceType<typeof Input>>("usernameInput");
+const passwordInput = useTemplateRef<InstanceType<typeof SecretInput>>("passwordInput");
+const repeatInput = useTemplateRef<InstanceType<typeof SecretInput>>("repeatInput");
 
-const rules = {
-  required: (value: string) => !!value || "Required.",
-  min: (v: string) =>
-    passwordLength(v) >= MIN_PASSWORD_LENGTH ||
-    `Min ${MIN_PASSWORD_LENGTH} characters`,
-  max: (v: string) =>
-    passwordBytes(v) <= MAX_PASSWORD_BYTES || `Max ${MAX_PASSWORD_BYTES} bytes`,
-  match: (v: string) => v === password.value || "Passwords must match",
+const username = ref("");
+const password = ref("");
+const repeat = ref("");
+const attempted = ref(false);
+const message = ref("");
+
+const problems = (): Partial<Record<FieldKey, string>> => {
+  const found: Partial<Record<FieldKey, string>> = {};
+  if (!username.value.trim()) found.username = "Choose a username.";
+  const passwordProblem = newPasswordProblem(password.value);
+  if (passwordProblem) found.password = passwordProblem;
+  const repeatProblem = confirmationProblem(repeat.value, password.value);
+  if (repeatProblem) found.repeat = repeatProblem;
+  return found;
 };
 
+const errors = computed(() => (attempted.value ? problems() : {}));
+const errorId = (key: FieldKey) => `${idPrefix}-${key}-error`;
+
+const passwordDescribedBy = computed(() =>
+  [errors.value.password ? errorId("password") : "", password.value ? strengthId : lengthHintId]
+    .filter(Boolean)
+    .join(" "),
+);
+
 const mutation = useMutation({
-  mutationFn: async (values: InputValues) => {
-    await APIClient.auth.onboard(values.username, values.password1);
-  },
-  onSuccess: async (_, variables: InputValues) => {
-    authStore.login(variables.username);
-    await APIClient.auth.login(variables.username, variables.password1);
-    router.push("/");
+  mutationFn: (values: { username: string; password: string }) =>
+    APIClient.auth.onboard(values.username, values.password),
+  onSuccess: async (_, values) => {
+    authStore.login(values.username);
+    await APIClient.auth.login(values.username, values.password);
+    await router.push("/");
   },
   onError: (error) => {
     message.value = onboardErrorMessage(error);
-    snackbar.value = true;
   },
 });
 
-const submit = () => {
-  if (!valid.value) return;
-  mutation.mutate({
-    username: username.value,
-    password1: password.value,
-    password2: passwordConfirm.value,
-  });
+const submit = async () => {
+  if (mutation.isPending.value) return;
+  message.value = "";
+  attempted.value = true;
+  await nextTick();
+  const found = problems();
+  if (found.username) {
+    focusElement(usernameInput.value?.$el);
+    return;
+  }
+  if (found.password) {
+    passwordInput.value?.focus();
+    return;
+  }
+  if (found.repeat) {
+    repeatInput.value?.focus();
+    return;
+  }
+  mutation.mutate({ username: username.value.trim(), password: password.value });
 };
 </script>
-
-<style scoped></style>
