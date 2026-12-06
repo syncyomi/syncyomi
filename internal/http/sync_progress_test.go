@@ -2,8 +2,10 @@ package http
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -41,19 +43,19 @@ func TestSyncHandler_syncProgress(t *testing.T) {
 	started := time.Date(2026, 12, 7, 14, 25, 0, 0, time.UTC)
 	tablet := domain.SyncProgress{
 		DeviceID: "tab-1", DeviceName: "Galaxy Tab S9", Kind: domain.SyncLogKindFull, Stage: domain.SyncStageReceiving,
-		Parts: &domain.SyncProgressParts{Done: 2, Total: 8}, Bytes: domain.SyncProgressBytes{Received: 26 << 20, Expected: 70 << 20},
-		BytesReceived: 40 << 20, UploadedItems: 1200, SentItems: 3, StartedAt: started, LastActivityAt: started.Add(12 * time.Second),
+		Parts: &domain.SyncProgressParts{Done: 2, Total: 8}, Upload: domain.SyncProgressUpload{Received: 26 << 20, Expected: 70 << 20},
+		BytesReceived: 40 << 20, UploadedItems: 1200, SentItems: 3, StartedAt: started,
 	}
 	phone := domain.SyncProgress{
 		DeviceID: "phone-1", DeviceName: "Pixel", Kind: domain.SyncLogKindDelta, Stage: domain.SyncStageWaiting,
-		StartedAt: started.Add(time.Second), LastActivityAt: started.Add(2 * time.Second),
+		StartedAt: started.Add(time.Second),
 	}
 	const tabletJSON = `{"device_id":"tab-1","device_name":"Galaxy Tab S9","kind":"full","stage":"receiving","parts":{"done":2,"total":8},
-		"bytes":{"received":27262976,"expected":73400320},"bytes_received":41943040,"uploaded_items":1200,"sent_items":3,
-		"started_at":"2026-12-07T14:25:00Z","last_activity_at":"2026-12-07T14:25:12Z"}`
+		"upload":{"received":27262976,"expected":73400320},"bytes_received":41943040,"uploaded_items":1200,"sent_items":3,
+		"started_at":"2026-12-07T14:25:00Z"}`
 	const phoneJSON = `{"device_id":"phone-1","device_name":"Pixel","kind":"delta","stage":"waiting","parts":null,
-		"bytes":{"received":0,"expected":0},"bytes_received":0,"uploaded_items":0,"sent_items":0,
-		"started_at":"2026-12-07T14:25:01Z","last_activity_at":"2026-12-07T14:25:02Z"}`
+		"upload":{"received":0,"expected":0},"bytes_received":0,"uploaded_items":0,"sent_items":0,
+		"started_at":"2026-12-07T14:25:01Z"}`
 
 	tests := []struct {
 		name  string
@@ -142,29 +144,17 @@ func TestServer_HandlerSyncProgressNeedsASession(t *testing.T) {
 	})
 }
 
-func TestSyncV2_mergeTellsTheTrackerWhatIsBeingUploaded(t *testing.T) {
-	body := encodedBackup(t, "/m")
-	mock := &mockSyncService{mergeResp: &sync.MergeResponse{Backup: nil}}
-
-	partRequest(t, mock, map[string]string{"X-Sync-Full": "true", "X-Sync-Part": "2/4"})
-
-	want := sync.UploadInfo{Full: true, Part: &sync.Part{Index: 2, Count: 4}, ExpectedBytes: int64(len(body))}
-	got := mock.tracked
-	if got == nil || got.Full != want.Full || got.Part == nil || *got.Part != *want.Part || got.ExpectedBytes != want.ExpectedBytes {
-		t.Errorf("tracked upload = %+v, want %+v with part %+v", got, want, want.Part)
-	}
-	if mock.trackedDevice.ID != "d" {
-		t.Errorf("tracked device = %+v, want d", mock.trackedDevice)
-	}
-}
-
 type observedBody struct {
 	io.Reader
 	afterFirstRead func()
+	failAfter      error
 }
 
 func (b *observedBody) Read(p []byte) (int, error) {
-	n, err := b.Reader.Read(p[:min(len(p), 1<<10)])
+	if b.afterFirstRead == nil && b.failAfter != nil {
+		return 0, b.failAfter
+	}
+	n, err := b.Reader.Read(p[:min(len(p), 16)])
 	if b.afterFirstRead != nil {
 		b.afterFirstRead()
 		b.afterFirstRead = nil
@@ -172,19 +162,83 @@ func (b *observedBody) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func TestSyncV2_mergeShowsItsProgressWhileItRuns(t *testing.T) {
-	router, svc, _ := newRealSyncRouter(t)
-	ctx := context.Background()
-	body := encodedBackup(t, "/m")
-	var during []domain.SyncProgress
-	observed := &observedBody{Reader: bytes.NewReader(body), afterFirstRead: func() { during, _ = svc.SyncProgress(ctx, "key1") }}
-	req := httptest.NewRequest(http.MethodPost, "/v2/merge", observed)
-	req.ContentLength = int64(len(body))
+type observedWriter struct {
+	*httptest.ResponseRecorder
+	beforeWrite func()
+	writeErr    error
+}
+
+func (w *observedWriter) Write(p []byte) (int, error) {
+	if w.beforeWrite != nil {
+		w.beforeWrite()
+	}
+	if w.writeErr != nil {
+		return 0, w.writeErr
+	}
+	return w.ResponseRecorder.Write(p)
+}
+
+func partUpload(body io.Reader, part string) *http.Request {
+	req := httptest.NewRequest(http.MethodPost, "/v2/merge", body)
 	req.Header.Set("X-API-Token", "key1")
 	req.Header.Set("X-Device-ID", "phone")
 	req.Header.Set("X-Device-Name", "Pixel")
 	req.Header.Set("X-Sync-Full", "true")
-	req.Header.Set("X-Sync-Part", "0/1")
+	req.Header.Set("X-Sync-Part", part)
+	return req
+}
+
+func progressOf(t *testing.T, svc sync.Service) domain.SyncProgress {
+	t.Helper()
+	open, err := svc.SyncProgress(context.Background(), "key1")
+	if err != nil || len(open) != 1 {
+		t.Fatalf("SyncProgress() = %+v, %v, want the one open sync", open, err)
+	}
+	return open[0]
+}
+
+func TestSyncV2_mergeShowsEveryStageWhileItRuns(t *testing.T) {
+	router, svc, store := newRealSyncRouter(t)
+	body := encodedBackup(t, "/m")
+	var receiving, merging, sending domain.SyncProgress
+	upload := &observedBody{Reader: bytes.NewReader(body), afterFirstRead: func() { receiving = progressOf(t, svc) }}
+	store.armWith(func() { merging = progressOf(t, svc) })
+	rec := &observedWriter{ResponseRecorder: httptest.NewRecorder(), beforeWrite: func() { sending = progressOf(t, svc) }}
+	req := partUpload(upload, "0/1")
+	req.ContentLength = int64(len(body))
+
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (%s)", rec.Code, rec.Body.String())
+	}
+	if receiving.Stage != domain.SyncStageReceiving || receiving.Kind != domain.SyncLogKindFull || receiving.Upload.Expected != int64(len(body)) ||
+		receiving.Parts == nil || *receiving.Parts != (domain.SyncProgressParts{Total: 1}) {
+		t.Errorf("during the upload = %+v, want a full sync receiving its only part of %d bytes", receiving, len(body))
+	}
+	if merging.Stage != domain.SyncStageMerging || merging.Upload.Received != int64(len(body)) {
+		t.Errorf("during the merge = %+v, want merging with the whole body received", merging)
+	}
+	if sending.Stage != domain.SyncStageSending || sending.BytesReceived != int64(len(body)) {
+		t.Errorf("during the answer = %+v, want sending with the upload accepted", sending)
+	}
+	after := progressOf(t, svc)
+	if after.Stage != domain.SyncStageWaiting || *after.Parts != (domain.SyncProgressParts{Done: 1, Total: 1}) || after.Upload != (domain.SyncProgressUpload{}) {
+		t.Errorf("after the request = %+v parts %+v, want waiting with its part done and nothing in flight", after, after.Parts)
+	}
+}
+
+func TestSyncV2_aGzipUploadExpectsItsCompressedLength(t *testing.T) {
+	router, svc, _ := newRealSyncRouter(t)
+	var packed bytes.Buffer
+	gz := gzip.NewWriter(&packed)
+	_, _ = gz.Write(encodedBackup(t, "/m"))
+	_ = gz.Close()
+	size := int64(packed.Len())
+	var during domain.SyncProgress
+	req := partUpload(&observedBody{Reader: bytes.NewReader(packed.Bytes()), afterFirstRead: func() { during = progressOf(t, svc) }}, "0/1")
+	req.ContentLength = size
+	req.Header.Set("Content-Encoding", "gzip")
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -192,26 +246,40 @@ func TestSyncV2_mergeShowsItsProgressWhileItRuns(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (%s)", rec.Code, rec.Body.String())
 	}
-	if len(during) != 1 || during[0].Stage != domain.SyncStageReceiving || during[0].Kind != domain.SyncLogKindFull ||
-		during[0].Bytes.Expected != int64(len(body)) || during[0].Parts == nil || *during[0].Parts != (domain.SyncProgressParts{Total: 1}) {
-		t.Errorf("progress during the upload = %+v, want a full sync receiving its only part of %d bytes", during, len(body))
+	if during.Stage != domain.SyncStageReceiving || during.Upload.Expected != size {
+		t.Errorf("upload during the request = %+v (%s), want the %d compressed bytes expected", during.Upload, during.Stage, size)
 	}
-	after, err := svc.SyncProgress(ctx, "key1")
-	if err != nil || len(after) != 1 {
-		t.Fatalf("progress after the request = %+v, %v, want the open sync", after, err)
-	}
-	if got := after[0]; got.Stage != domain.SyncStageWaiting || *got.Parts != (domain.SyncProgressParts{Done: 1, Total: 1}) || got.BytesReceived != int64(len(body)) {
-		t.Errorf("progress after the request = %+v parts %+v, want waiting with its part done and %d bytes", got, got.Parts, len(body))
+	if after := progressOf(t, svc); after.BytesReceived != size {
+		t.Errorf("bytes received = %d, want the %d bytes that arrived", after.BytesReceived, size)
 	}
 }
 
-func TestSyncV2_aRejectedMergeDoesNotCountItsPart(t *testing.T) {
+func TestSyncV2_aChunkedUploadHasNoExpectedLength(t *testing.T) {
 	router, svc, _ := newRealSyncRouter(t)
-	req := httptest.NewRequest(http.MethodPost, "/v2/merge", strings.NewReader("not a backup"))
-	req.Header.Set("X-API-Token", "key1")
-	req.Header.Set("X-Device-ID", "phone")
-	req.Header.Set("X-Sync-Full", "true")
-	req.Header.Set("X-Sync-Part", "0/2")
+	var during domain.SyncProgress
+	req := partUpload(&observedBody{Reader: bytes.NewReader(encodedBackup(t, "/m")), afterFirstRead: func() { during = progressOf(t, svc) }}, "0/1")
+	req.ContentLength = -1
+	req.TransferEncoding = []string{"chunked"}
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (%s)", rec.Code, rec.Body.String())
+	}
+	if during.Stage != domain.SyncStageReceiving || during.Upload.Expected != 0 {
+		t.Errorf("upload during the request = %+v (%s), want an unknown length", during.Upload, during.Stage)
+	}
+	if after := progressOf(t, svc); after.BytesReceived != int64(len(encodedBackup(t, "/m"))) {
+		t.Errorf("bytes received = %d, want the whole chunked body", after.BytesReceived)
+	}
+}
+
+func TestSyncV2_aClientThatLeavesMidUploadIsDetached(t *testing.T) {
+	router, svc, _ := newRealSyncRouter(t)
+	upload := &observedBody{Reader: bytes.NewReader(encodedBackup(t, "/m")), afterFirstRead: func() {}, failAfter: io.ErrUnexpectedEOF}
+	req := partUpload(upload, "0/2")
+	req.ContentLength = 4096
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -219,9 +287,46 @@ func TestSyncV2_aRejectedMergeDoesNotCountItsPart(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
 	}
-	after, err := svc.SyncProgress(context.Background(), "key1")
-	if err != nil || len(after) != 1 || after[0].Stage != domain.SyncStageWaiting || *after[0].Parts != (domain.SyncProgressParts{Total: 2}) {
-		t.Errorf("progress = %+v, %v, want the sync waiting with no part done", after, err)
+	after := progressOf(t, svc)
+	if after.Stage != domain.SyncStageWaiting || after.Upload != (domain.SyncProgressUpload{}) || *after.Parts != (domain.SyncProgressParts{Total: 2}) || after.BytesReceived != 0 {
+		t.Errorf("progress = %+v parts %+v, want waiting with nothing in flight, no part done and no bytes accepted", after, after.Parts)
+	}
+}
+
+func TestSyncV2_aClientThatLeavesMidResponseDoesNotCountItsPart(t *testing.T) {
+	router, svc, _ := newRealSyncRouter(t)
+	rec := &observedWriter{ResponseRecorder: httptest.NewRecorder(), writeErr: errors.New("broken pipe")}
+
+	router.ServeHTTP(rec, partUpload(bytes.NewReader(encodedBackup(t, "/m")), "0/1"))
+
+	after := progressOf(t, svc)
+	if after.Stage != domain.SyncStageWaiting || *after.Parts != (domain.SyncProgressParts{Total: 1}) {
+		t.Errorf("progress = %+v parts %+v, want waiting with the unanswered part not counted", after, after.Parts)
+	}
+}
+
+func TestSyncV2_aRejectedMergeDoesNotCountItsPart(t *testing.T) {
+	router, svc, _ := newRealSyncRouter(t)
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, partUpload(strings.NewReader("not a backup"), "0/2"))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+	after := progressOf(t, svc)
+	if after.Stage != domain.SyncStageWaiting || *after.Parts != (domain.SyncProgressParts{Total: 2}) {
+		t.Errorf("progress = %+v, want the sync waiting with no part done", after)
+	}
+}
+
+func TestSyncV2_aBadHeaderStillEndsTheRequest(t *testing.T) {
+	mock := &mockSyncService{}
+
+	rec := partRequest(t, mock, map[string]string{"X-Sync-Part": "0/2"})
+
+	if rec.Code != http.StatusBadRequest || len(mock.observed) != 1 || mock.observedFinished != 1 {
+		t.Errorf("status %d, observed %d, finished %d, want a 400 whose one request was ended", rec.Code, len(mock.observed), mock.observedFinished)
 	}
 }
 

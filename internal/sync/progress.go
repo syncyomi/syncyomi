@@ -3,7 +3,11 @@ package sync
 import (
 	"cmp"
 	"context"
+	"database/sql"
+	"errors"
+	"runtime/debug"
 	"slices"
+	gosync "sync"
 	"sync/atomic"
 	"time"
 
@@ -20,14 +24,12 @@ type UploadInfo struct {
 }
 
 type sessionProgress struct {
-	active        map[*RequestProgress]struct{}
-	full          bool
-	partsTotal    int
-	partsDone     map[int]struct{}
-	finishedBytes int64
-	activeAt      time.Time
-	displayName   string
-	nameResolved  bool
+	active       map[*RequestProgress]struct{}
+	full         bool
+	partsTotal   int
+	partsDone    map[int]struct{}
+	displayName  string
+	nameResolved bool
 }
 
 type sessionSnapshot struct {
@@ -38,13 +40,16 @@ type sessionSnapshot struct {
 type RequestProgress struct {
 	tracker  *sessionTracker
 	log      zerolog.Logger
-	apiKey   string
-	device   string
+	session  *syncSession
+	finished func()
+	end      gosync.Once
 	upload   UploadInfo
 	received atomic.Int64
-	readAt   atomic.Int64
 	stage    domain.SyncStage
-	ended    bool
+}
+
+func UntrackedRequest(finished func()) *RequestProgress {
+	return &RequestProgress{finished: finished, stage: domain.SyncStageWaiting}
 }
 
 func stageRank(stage domain.SyncStage) int {
@@ -60,43 +65,17 @@ func stageRank(stage domain.SyncStage) int {
 	}
 }
 
-func (sp *sessionProgress) attach(p *RequestProgress) {
-	if sp.active == nil {
-		sp.active = map[*RequestProgress]struct{}{}
-	}
-	sp.active[p] = struct{}{}
-	sp.full = sp.full || p.upload.Full || p.upload.Part != nil
-	if part := p.upload.Part; part != nil && part.Count != sp.partsTotal {
-		sp.partsTotal, sp.partsDone = part.Count, map[int]struct{}{}
-	}
-}
-
-func (sp *sessionProgress) detach(p *RequestProgress, completed bool) {
-	if _, attached := sp.active[p]; !attached {
-		return
-	}
-	delete(sp.active, p)
-	sp.finishedBytes += p.received.Load()
-	if part := p.upload.Part; completed && part != nil && part.Count == sp.partsTotal {
-		sp.partsDone[part.Index] = struct{}{}
-	}
-}
-
 func (s *syncSession) snapshot() sessionSnapshot {
 	sp := &s.progress
 	out := domain.SyncProgress{
-		DeviceID:       s.deviceID,
-		DeviceName:     cmp.Or(sp.displayName, s.deviceName),
-		Kind:           domain.SyncLogKindDelta,
-		Stage:          domain.SyncStageWaiting,
-		BytesReceived:  sp.finishedBytes,
-		UploadedItems:  s.uploadedItems,
-		SentItems:      s.sentItems,
-		StartedAt:      s.startedAt,
-		LastActivityAt: s.lastActiveAt,
-	}
-	if sp.activeAt.After(out.LastActivityAt) {
-		out.LastActivityAt = sp.activeAt
+		DeviceID:      s.deviceID,
+		DeviceName:    cmp.Or(sp.displayName, s.deviceName),
+		Kind:          domain.SyncLogKindDelta,
+		Stage:         domain.SyncStageWaiting,
+		BytesReceived: s.bytesReceived,
+		UploadedItems: s.uploadedItems,
+		SentItems:     s.sentItems,
+		StartedAt:     s.startedAt,
 	}
 	if s.full || sp.full {
 		out.Kind = domain.SyncLogKindFull
@@ -109,19 +88,13 @@ func (s *syncSession) snapshot() sessionSnapshot {
 		if stageRank(p.stage) > stageRank(out.Stage) {
 			out.Stage = p.stage
 		}
-		out.Bytes.Received += p.received.Load()
-		out.Bytes.Expected += max(p.upload.ExpectedBytes, 0)
+		out.Upload.Received += p.received.Load()
+		out.Upload.Expected += max(p.upload.ExpectedBytes, 0)
 		lengthUnknown = lengthUnknown || p.upload.ExpectedBytes < 0
-		if readAt := p.readAt.Load(); readAt != 0 {
-			if at := time.Unix(0, readAt).UTC(); at.After(out.LastActivityAt) {
-				out.LastActivityAt = at
-			}
-		}
 	}
 	if lengthUnknown {
-		out.Bytes.Expected = 0
+		out.Upload.Expected = 0
 	}
-	out.BytesReceived += out.Bytes.Received
 	return sessionSnapshot{SyncProgress: out, nameResolved: sp.nameResolved}
 }
 
@@ -129,71 +102,92 @@ func (s *syncSession) isSyncing(now time.Time) bool {
 	return s.sawRequest && (s.inFlight > 0 || now.Sub(s.lastActiveAt) < progressQuietLimit)
 }
 
-func (t *sessionTracker) beginRequest(log zerolog.Logger, apiKey string, dev domain.DeviceInfo, upload UploadInfo) *RequestProgress {
-	if t == nil || !isTrackable(apiKey, dev) {
-		return nil
+func (t *sessionTracker) beginRequest(log zerolog.Logger, apiKey string, dev domain.DeviceInfo) *RequestProgress {
+	session, finished := t.openRequest(apiKey, dev)
+	if session == nil {
+		return UntrackedRequest(finished)
 	}
-	p := &RequestProgress{
-		tracker: t, log: log, apiKey: apiKey, device: sessionDeviceKey(dev), upload: upload, stage: domain.SyncStageReceiving,
-	}
-	p.update("begin", func(sp *sessionProgress) { sp.attach(p) })
-	return p
+	return &RequestProgress{tracker: t, log: log, session: session, finished: finished, stage: domain.SyncStageWaiting}
 }
 
-func (p *RequestProgress) guard(hook string) {
+func (p *RequestProgress) recoverHook() {
 	if recovered := recover(); recovered != nil {
-		p.log.Debug().Str("hook", hook).Interface("panic", recovered).Msg("sync progress reporting failed; the sync carries on")
+		p.log.Error().Str("stage", string(p.stage)).Interface("panic", recovered).Bytes("stack", debug.Stack()).
+			Msg("sync progress reporting panicked; the sync carries on")
 	}
 }
 
-func (p *RequestProgress) update(hook string, change func(*sessionProgress)) {
-	if p == nil {
+func (p *RequestProgress) update(change func(sp *sessionProgress, attached bool)) {
+	defer p.recoverHook()
+	if p.session == nil {
 		return
 	}
-	defer p.guard(hook)
-	t := p.tracker
-	now := t.now()
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	session := t.open[p.apiKey][p.device]
-	if session == nil || p.ended {
-		return
-	}
-	session.progress.activeAt = now
-	change(&session.progress)
+	p.tracker.mu.Lock()
+	defer p.tracker.mu.Unlock()
+	sp := &p.session.progress
+	_, attached := sp.active[p]
+	change(sp, attached)
 }
 
 func (p *RequestProgress) advance(stage domain.SyncStage) {
-	p.update(string(stage), func(sp *sessionProgress) {
-		p.stage = stage
-		sp.attach(p)
+	if p == nil {
+		return
+	}
+	p.update(func(_ *sessionProgress, attached bool) {
+		if attached {
+			p.stage = stage
+		}
+	})
+}
+
+func (p *RequestProgress) Receiving(upload UploadInfo) {
+	if p == nil {
+		return
+	}
+	p.update(func(sp *sessionProgress, _ bool) {
+		p.upload, p.stage = upload, domain.SyncStageReceiving
+		if sp.active == nil {
+			sp.active = map[*RequestProgress]struct{}{}
+		}
+		sp.active[p] = struct{}{}
+		sp.full = sp.full || upload.Full || upload.Part != nil
+		if upload.Part != nil && upload.Part.Count != sp.partsTotal {
+			sp.partsTotal, sp.partsDone = upload.Part.Count, map[int]struct{}{}
+		}
 	})
 }
 
 func (p *RequestProgress) Received(total int64) {
-	if p == nil {
-		return
+	if p != nil {
+		p.received.Store(total)
 	}
-	defer p.guard("received")
-	p.received.Store(total)
-	p.readAt.Store(p.tracker.now().UnixNano())
 }
 
 func (p *RequestProgress) Merging() { p.advance(domain.SyncStageMerging) }
 
 func (p *RequestProgress) Sending() { p.advance(domain.SyncStageSending) }
 
-func (p *RequestProgress) End(completed bool) {
-	p.update("end", func(sp *sessionProgress) {
-		sp.detach(p, completed)
-		p.ended = true
+func (p *RequestProgress) Answered() {
+	if p == nil {
+		return
+	}
+	p.update(func(sp *sessionProgress, attached bool) {
+		if part := p.upload.Part; attached && part != nil && part.Count == sp.partsTotal {
+			sp.partsDone[part.Index] = struct{}{}
+		}
 	})
 }
 
-func (t *sessionTracker) hasOpenSync(apiKey string) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return len(t.open[apiKey]) > 0
+func (p *RequestProgress) End() {
+	if p == nil {
+		return
+	}
+	p.end.Do(func() {
+		if p.finished != nil {
+			defer p.finished()
+		}
+		p.update(func(sp *sessionProgress, _ bool) { delete(sp.active, p) })
+	})
 }
 
 func (t *sessionTracker) progress(apiKey string) []sessionSnapshot {
@@ -235,26 +229,26 @@ func (t *sessionTracker) rememberDisplayNames(apiKey string, names map[string]st
 	}
 }
 
-func (s *service) TrackSyncRequest(apiKey string, dev domain.DeviceInfo, upload UploadInfo) *RequestProgress {
-	return s.sessions.beginRequest(s.log, apiKey, dev, upload)
+func (t *sessionTracker) forgetKey(apiKey string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.open, apiKey)
+}
+
+func (s *service) TrackSyncRequest(apiKey string, dev domain.DeviceInfo) *RequestProgress {
+	return s.sessions.beginRequest(s.log, apiKey, dev)
 }
 
 func (s *service) SyncProgress(ctx context.Context, apiKey string) ([]domain.SyncProgress, error) {
-	open := s.sessions.progress(apiKey)
-	if len(open) == 0 {
-		if s.sessions.hasOpenSync(apiKey) {
-			return []domain.SyncProgress{}, nil
-		}
-		keys, err := s.apiRepo.GetKeys(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if !slices.ContainsFunc(keys, func(k domain.APIKey) bool { return k.Key == apiKey }) {
+	if _, err := s.apiRepo.Get(ctx, apiKey); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			s.sessions.forgetKey(apiKey)
 			return nil, domain.ErrNotFound
 		}
-		return []domain.SyncProgress{}, nil
+		return nil, err
 	}
 
+	open := s.sessions.progress(apiKey)
 	if slices.ContainsFunc(open, func(o sessionSnapshot) bool { return !o.nameResolved }) {
 		s.resolveDisplayNames(ctx, apiKey, open)
 	}

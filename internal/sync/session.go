@@ -179,17 +179,21 @@ func (t *sessionTracker) observe(apiKey string, dev domain.DeviceInfo, update fu
 }
 
 func (t *sessionTracker) request(apiKey string, dev domain.DeviceInfo) (finished func()) {
-	var session *syncSession
+	_, finished = t.openRequest(apiKey, dev)
+	return finished
+}
+
+func (t *sessionTracker) openRequest(apiKey string, dev domain.DeviceInfo) (session *syncSession, finished func()) {
 	t.observe(apiKey, dev, func(s *syncSession) {
 		s.sawRequest = true
 		s.inFlight++
 		session = s
 	})
 	if session == nil {
-		return func() {}
+		return nil, func() {}
 	}
 	var once gosync.Once
-	return func() {
+	return session, func() {
 		once.Do(func() {
 			t.mu.Lock()
 			defer t.mu.Unlock()

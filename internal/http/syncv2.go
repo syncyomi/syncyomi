@@ -141,7 +141,8 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	defer h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), dev)()
+	progress := h.syncService.TrackSyncRequest(r.Header.Get("X-API-Token"), dev)
+	defer progress.End()
 
 	cursor, err := parseCursor(r.Header.Get(headerCursor))
 	if err != nil {
@@ -162,10 +163,7 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	progress := h.syncService.TrackSyncRequest(r.Header.Get("X-API-Token"), dev, sync.UploadInfo{Full: full, Part: part, ExpectedBytes: r.ContentLength})
-	completed := false
-	defer func() { progress.End(completed) }()
-
+	progress.Receiving(sync.UploadInfo{Full: full, Part: part, ExpectedBytes: r.ContentLength})
 	received := newCountingBody(r.Body, time.Now, progress.Received)
 	r.Body = received
 	data, ok := h.readBody(w, r)
@@ -192,7 +190,6 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		Backup:            b,
 		DeletedCategories: deleted,
 		BodyBytes:         received.n,
-		Progress:          progress,
 	})
 	if err != nil {
 		if errors.Is(err, sync.ErrMangaOutsidePart) {
@@ -214,6 +211,8 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		h.encoder.StatusInternalError(w)
 		return
 	}
+
+	progress.Sending()
 
 	out, err := backup.Encode(resp.Backup)
 	if err != nil {
@@ -240,7 +239,7 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		h.log.Debug().Err(err).Msg("failed to write merge response")
 		return
 	}
-	completed = true
+	progress.Answered()
 }
 
 func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {

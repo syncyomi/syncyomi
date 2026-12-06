@@ -145,9 +145,9 @@ func BenchmarkCountingBody_64MiBUpload(b *testing.B) {
 	b.Run("plain", func(b *testing.B) { read(b, func(r io.ReadCloser) io.Reader { return r }) })
 	b.Run("counted", func(b *testing.B) {
 		_, svc, _ := newRealSyncRouter(b)
-		dev := domain.DeviceInfo{ID: "phone"}
-		defer svc.ObserveSyncRequest("key1", dev)()
-		progress := svc.TrackSyncRequest("key1", dev, sync.UploadInfo{})
+		progress := svc.TrackSyncRequest("key1", domain.DeviceInfo{ID: "phone"})
+		defer progress.End()
+		progress.Receiving(sync.UploadInfo{})
 		if open, err := svc.SyncProgress(context.Background(), "key1"); err != nil || len(open) != 1 {
 			b.Fatalf("progress = %+v, %v, want the tracked request", open, err)
 		}

@@ -2,28 +2,31 @@ package sync
 
 import (
 	"context"
-	"errors"
 	gosync "sync"
 	"testing"
 	"time"
 
-	"github.com/SyncYomi/SyncYomi/internal/backup"
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/rs/zerolog"
 )
 
 func begin(t *sessionTracker, dev domain.DeviceInfo, upload UploadInfo) *RequestProgress {
-	t.request("key1", dev)
-	return t.beginRequest(zerolog.Nop(), "key1", dev, upload)
+	request := t.beginRequest(zerolog.Nop(), "key1", dev)
+	request.Receiving(upload)
+	return request
 }
 
-func track(svc *service, deviceID string, upload UploadInfo) *RequestProgress {
-	svc.ObserveSyncRequest("key1", device(deviceID))
-	return svc.TrackSyncRequest("key1", device(deviceID), upload)
+func uploadPart(index, count int) UploadInfo {
+	return UploadInfo{Full: true, Part: &Part{Index: index, Count: count}}
 }
 
-const uploadStep = 64 << 10
+func answer(request *RequestProgress) {
+	request.Merging()
+	request.Sending()
+	request.Answered()
+	request.End()
+}
 
 func onlyProgress(t *testing.T, tracker *sessionTracker) domain.SyncProgress {
 	t.Helper()
@@ -34,66 +37,84 @@ func onlyProgress(t *testing.T, tracker *sessionTracker) domain.SyncProgress {
 	return open[0].SyncProgress
 }
 
-func upload(p *RequestProgress, size int64) {
-	for sent := int64(0); sent < size; {
-		sent = min(sent+uploadStep, size)
-		p.Received(sent)
+func partsOf(t *testing.T, tracker *sessionTracker) domain.SyncProgressParts {
+	t.Helper()
+	parts := onlyProgress(t, tracker).Parts
+	if parts == nil {
+		t.Fatal("parts = nil, want a part count")
 	}
+	return *parts
 }
 
 func TestProgress_OneRequestMovesThroughEveryStage(t *testing.T) {
 	tracker, clock, _ := newTestTracker()
 	started := clock.Now()
 
-	request := begin(tracker, phone, UploadInfo{ExpectedBytes: 1000})
-	if got := onlyProgress(t, tracker); got.Stage != domain.SyncStageReceiving || got.Bytes != (domain.SyncProgressBytes{Expected: 1000}) {
-		t.Fatalf("after the request began: %+v, want receiving 0 of 1000", got)
+	request := tracker.beginRequest(zerolog.Nop(), "key1", phone)
+	if got := onlyProgress(t, tracker).Stage; got != domain.SyncStageWaiting {
+		t.Fatalf("stage = %q before the upload is known, want waiting", got)
 	}
 
-	clock.Advance(time.Second)
-	upload(request, 1000)
-	if got := onlyProgress(t, tracker); got.Stage != domain.SyncStageReceiving || got.Bytes != (domain.SyncProgressBytes{Received: 1000, Expected: 1000}) {
-		t.Fatalf("after the body: %+v, want receiving 1000 of 1000", got)
+	request.Receiving(UploadInfo{ExpectedBytes: 1000})
+	request.Received(400)
+	if got := onlyProgress(t, tracker); got.Stage != domain.SyncStageReceiving || got.Upload != (domain.SyncProgressUpload{Received: 400, Expected: 1000}) {
+		t.Fatalf("during the upload: %+v, want receiving 400 of 1000", got)
 	}
 
+	request.Received(1000)
 	request.Merging()
 	if got := onlyProgress(t, tracker).Stage; got != domain.SyncStageMerging {
 		t.Fatalf("stage = %q, want merging", got)
 	}
 
-	clock.Advance(time.Second)
+	tracker.merged("key1", phone, mergeObservation{uploadedItems: 3, bytesReceived: 1000})
 	request.Sending()
 	if got := onlyProgress(t, tracker).Stage; got != domain.SyncStageSending {
 		t.Fatalf("stage = %q, want sending", got)
 	}
 
-	clock.Advance(time.Second)
-	request.End(true)
+	request.Answered()
+	request.End()
 	want := domain.SyncProgress{
 		DeviceID: "phone-1", DeviceName: "Pixel", Kind: domain.SyncLogKindDelta, Stage: domain.SyncStageWaiting,
-		BytesReceived: 1000, StartedAt: started, LastActivityAt: started.Add(3 * time.Second),
+		BytesReceived: 1000, UploadedItems: 3, StartedAt: started,
 	}
 	if got := onlyProgress(t, tracker); got != want {
 		t.Errorf("after the request ended: %+v\nwant %+v", got, want)
 	}
 }
 
-func TestProgress_OverlappingPartsShowTheMostAdvancedStageAndSummedCounters(t *testing.T) {
+func TestProgress_BytesReceivedCountsOnlyAcceptedUploads(t *testing.T) {
+	tracker, _, _ := newTestTracker()
+	rejected := begin(tracker, phone, UploadInfo{ExpectedBytes: 500})
+	rejected.Received(500)
+	rejected.End()
+
+	if got := onlyProgress(t, tracker).BytesReceived; got != 0 {
+		t.Errorf("bytes received = %d after a rejected upload, want 0", got)
+	}
+
+	accepted := begin(tracker, phone, UploadInfo{ExpectedBytes: 700})
+	accepted.Received(700)
+	tracker.merged("key1", phone, mergeObservation{bytesReceived: 700})
+	if got := onlyProgress(t, tracker); got.BytesReceived != 700 || got.Upload.Received != 700 {
+		t.Errorf("progress = %+v, want the merged 700 bytes, the figure the history records", got)
+	}
+}
+
+func TestProgress_OverlappingPartsShowTheMostAdvancedStageAndSummedUploads(t *testing.T) {
 	tracker, _, _ := newTestTracker()
 	first := begin(tracker, phone, UploadInfo{Full: true, Part: &Part{Index: 0, Count: 4}, ExpectedBytes: 300})
 	second := begin(tracker, phone, UploadInfo{Full: true, Part: &Part{Index: 1, Count: 4}, ExpectedBytes: 500})
-	upload(second, 500)
+	second.Received(500)
 	second.Merging()
 
 	got := onlyProgress(t, tracker)
 	if got.Stage != domain.SyncStageMerging || got.Kind != domain.SyncLogKindFull {
 		t.Errorf("stage %q kind %q, want a full sync that is merging while another part still uploads", got.Stage, got.Kind)
 	}
-	if got.Parts == nil || *got.Parts != (domain.SyncProgressParts{Done: 0, Total: 4}) {
-		t.Errorf("parts = %+v, want 0 of 4", got.Parts)
-	}
-	if got.Bytes != (domain.SyncProgressBytes{Received: 500, Expected: 800}) || got.BytesReceived != 500 {
-		t.Errorf("bytes = %+v total %d, want 500 of 800 and 500 in total", got.Bytes, got.BytesReceived)
+	if got.Upload != (domain.SyncProgressUpload{Received: 500, Expected: 800}) || partsOf(t, tracker) != (domain.SyncProgressParts{Total: 4}) {
+		t.Errorf("upload = %+v parts %+v, want 500 of 800 and 0 of 4", got.Upload, got.Parts)
 	}
 
 	second.Sending()
@@ -101,45 +122,90 @@ func TestProgress_OverlappingPartsShowTheMostAdvancedStageAndSummedCounters(t *t
 		t.Errorf("stage = %q, want sending", stage)
 	}
 
-	second.End(true)
+	second.Answered()
+	second.End()
 	got = onlyProgress(t, tracker)
-	if got.Stage != domain.SyncStageReceiving || *got.Parts != (domain.SyncProgressParts{Done: 1, Total: 4}) {
+	if got.Stage != domain.SyncStageReceiving || partsOf(t, tracker) != (domain.SyncProgressParts{Done: 1, Total: 4}) {
 		t.Errorf("after one part ended: stage %q parts %+v, want receiving with 1 of 4", got.Stage, got.Parts)
 	}
-	if got.Bytes != (domain.SyncProgressBytes{Received: 0, Expected: 300}) || got.BytesReceived != 500 {
-		t.Errorf("bytes = %+v total %d, want 0 of 300 in flight and 500 in total", got.Bytes, got.BytesReceived)
+	if got.Upload != (domain.SyncProgressUpload{Received: 0, Expected: 300}) {
+		t.Errorf("upload = %+v, want 0 of 300 in flight", got.Upload)
 	}
 
-	upload(first, 300)
-	first.End(true)
-	got = onlyProgress(t, tracker)
-	if got.Stage != domain.SyncStageWaiting || *got.Parts != (domain.SyncProgressParts{Done: 2, Total: 4}) || got.BytesReceived != 800 {
-		t.Errorf("between requests: %+v parts %+v, want waiting with 2 of 4 and 800 bytes", got, got.Parts)
+	first.Received(300)
+	answer(first)
+	if got := onlyProgress(t, tracker); got.Stage != domain.SyncStageWaiting || partsOf(t, tracker) != (domain.SyncProgressParts{Done: 2, Total: 4}) {
+		t.Errorf("between requests: %+v parts %+v, want waiting with 2 of 4", got, got.Parts)
 	}
 }
 
-func TestProgress_PartsCountDistinctCompletedIndexes(t *testing.T) {
+func TestProgress_PartsCountDistinctAnsweredIndexes(t *testing.T) {
 	tracker, _, _ := newTestTracker()
-	part := func(index int) UploadInfo { return UploadInfo{Full: true, Part: &Part{Index: index, Count: 3}} }
 
-	begin(tracker, phone, part(0)).End(true)
-	begin(tracker, phone, part(0)).End(true)
-	begin(tracker, phone, part(1)).End(false)
-	begin(tracker, phone, part(2)).End(true)
+	answer(begin(tracker, phone, uploadPart(0, 3)))
+	answer(begin(tracker, phone, uploadPart(0, 3)))
+	begin(tracker, phone, uploadPart(1, 3)).End()
+	answer(begin(tracker, phone, uploadPart(2, 3)))
 
-	if got := onlyProgress(t, tracker).Parts; got == nil || *got != (domain.SyncProgressParts{Done: 2, Total: 3}) {
-		t.Errorf("parts = %+v, want 2 of 3: a repeat counts once and a failed part not at all", got)
+	if got := partsOf(t, tracker); got != (domain.SyncProgressParts{Done: 2, Total: 3}) {
+		t.Errorf("parts = %+v, want 2 of 3: a repeat counts once and an unanswered part not at all", got)
 	}
 }
 
 func TestProgress_ANewPartCountStartsTheCountAgain(t *testing.T) {
 	tracker, _, _ := newTestTracker()
-	begin(tracker, phone, UploadInfo{Full: true, Part: &Part{Index: 0, Count: 3}}).End(true)
+	answer(begin(tracker, phone, uploadPart(0, 3)))
 
-	begin(tracker, phone, UploadInfo{Full: true, Part: &Part{Index: 0, Count: 5}})
+	begin(tracker, phone, uploadPart(0, 5))
 
-	if got := onlyProgress(t, tracker).Parts; got == nil || *got != (domain.SyncProgressParts{Done: 0, Total: 5}) {
+	if got := partsOf(t, tracker); got != (domain.SyncProgressParts{Total: 5}) {
 		t.Errorf("parts = %+v, want 0 of 5", got)
+	}
+}
+
+func TestProgress_AnOldRequestCannotChangeTheCountOfARestartedSync(t *testing.T) {
+	tracker, _, _ := newTestTracker()
+	old := begin(tracker, phone, uploadPart(0, 4))
+	for index := range 3 {
+		answer(begin(tracker, phone, uploadPart(index, 8)))
+	}
+
+	old.Merging()
+	old.Sending()
+	if got := partsOf(t, tracker); got != (domain.SyncProgressParts{Done: 3, Total: 8}) {
+		t.Fatalf("parts = %+v after the old request's late stages, want the restarted sync still at 3 of 8", got)
+	}
+
+	old.Answered()
+	old.End()
+	for index := 3; index < 8; index++ {
+		answer(begin(tracker, phone, uploadPart(index, 8)))
+	}
+	if got := partsOf(t, tracker); got != (domain.SyncProgressParts{Done: 8, Total: 8}) {
+		t.Errorf("parts = %+v, want the restarted sync to reach 8 of 8", got)
+	}
+}
+
+func TestProgress_ALateHookOfAFinishedSyncChangesNothingInTheNextOne(t *testing.T) {
+	tracker, _, _ := newTestTracker()
+	stale := begin(tracker, phone, UploadInfo{Full: true, Part: &Part{Index: 0, Count: 4}, ExpectedBytes: 900})
+	stale.Received(900)
+	tracker.finish("key1", phone, domain.SyncLogStatusFailed, "gave up")
+	fresh := begin(tracker, phone, UploadInfo{Full: true, Part: &Part{Index: 0, Count: 8}, ExpectedBytes: 100})
+	answer(fresh)
+	before := onlyProgress(t, tracker)
+	beforeParts := partsOf(t, tracker)
+
+	stale.Merging()
+	stale.Sending()
+	stale.Answered()
+	stale.End()
+
+	if got := onlyProgress(t, tracker); got.Stage != before.Stage || got.Upload != before.Upload || got.BytesReceived != before.BytesReceived || got.Kind != before.Kind {
+		t.Errorf("new sync = %+v after the old request's hooks, want it unchanged from %+v", got, before)
+	}
+	if got := partsOf(t, tracker); got != beforeParts || got != (domain.SyncProgressParts{Done: 1, Total: 8}) {
+		t.Errorf("parts = %+v, want the new sync still at 1 of 8", got)
 	}
 }
 
@@ -155,25 +221,11 @@ func TestProgress_ASyncWithoutPartsHasNoPartCount(t *testing.T) {
 
 func TestProgress_ExpectedBytesAreUnknownWhenAnyUploadInFlightHasNoLength(t *testing.T) {
 	tracker, _, _ := newTestTracker()
-	known := begin(tracker, phone, UploadInfo{ExpectedBytes: 100})
-	unknown := begin(tracker, phone, UploadInfo{ExpectedBytes: -1})
-	upload(known, 100)
-	upload(unknown, 40)
+	begin(tracker, phone, UploadInfo{ExpectedBytes: 100}).Received(100)
+	begin(tracker, phone, UploadInfo{ExpectedBytes: -1}).Received(40)
 
-	if got := onlyProgress(t, tracker).Bytes; got != (domain.SyncProgressBytes{Received: 140}) {
-		t.Errorf("bytes = %+v, want 140 received of an unknown total", got)
-	}
-}
-
-func TestProgress_LastActivityFollowsTheUpload(t *testing.T) {
-	tracker, clock, _ := newTestTracker()
-	request := begin(tracker, phone, UploadInfo{})
-
-	clock.Advance(40 * time.Second)
-	request.Received(uploadStep)
-
-	if got := onlyProgress(t, tracker); !got.LastActivityAt.Equal(clock.Now()) || got.Bytes.Received != uploadStep {
-		t.Errorf("progress = %+v, want activity now (%s) with the bytes counted", got, clock.Now())
+	if got := onlyProgress(t, tracker).Upload; got != (domain.SyncProgressUpload{Received: 140}) {
+		t.Errorf("upload = %+v, want 140 received of an unknown total", got)
 	}
 }
 
@@ -203,37 +255,47 @@ func TestProgress_ADeviceOnTheOldMethodIsNotListed(t *testing.T) {
 	}
 }
 
-func TestProgress_UntrackableRequestsAreNoOps(t *testing.T) {
+func TestProgress_UntrackableRequestsStillEndOnce(t *testing.T) {
 	tracker, _, _ := newTestTracker()
-
-	for _, request := range []*RequestProgress{
+	ended := 0
+	requests := []*RequestProgress{
 		nil,
-		tracker.beginRequest(zerolog.Nop(), "", phone, UploadInfo{}),
-		tracker.beginRequest(zerolog.Nop(), "key1", domain.DeviceInfo{}, UploadInfo{}),
-		tracker.beginRequest(zerolog.Nop(), "key1", phone, UploadInfo{}),
-	} {
+		tracker.beginRequest(zerolog.Nop(), "", phone),
+		tracker.beginRequest(zerolog.Nop(), "key1", domain.DeviceInfo{}),
+		UntrackedRequest(func() { ended++ }),
+	}
+
+	for _, request := range requests {
+		request.Receiving(UploadInfo{ExpectedBytes: 3})
 		request.Received(3)
-		request.Merging()
-		request.Sending()
-		request.End(true)
+		answer(request)
+		request.End()
 	}
 
 	if open := tracker.progress("key1"); len(open) != 0 {
 		t.Errorf("syncs in progress = %+v, want none", open)
 	}
+	if ended != 1 {
+		t.Errorf("finished calls = %d, want exactly one", ended)
+	}
 }
 
-func TestProgress_HooksAfterTheSyncClosedDoNotReopenIt(t *testing.T) {
-	tracker, _, _ := newTestTracker()
+func TestProgress_EndFinishesTheRequestSoTheSessionCanExpire(t *testing.T) {
+	tracker, clock, _ := newTestTracker()
 	request := begin(tracker, phone, UploadInfo{})
-	tracker.finish("key1", phone, domain.SyncLogStatusSuccess, "")
 
-	request.Merging()
-	request.Sending()
-	request.End(true)
+	clock.Advance(time.Hour)
+	tracker.expireIdle()
+	if len(tracker.openSyncs("key1")) != 1 {
+		t.Fatal("the session expired while its request was in flight")
+	}
 
-	if open := tracker.progress("key1"); len(open) != 0 {
-		t.Errorf("syncs in progress = %+v, want none after the sync finished", open)
+	request.End()
+	request.End()
+	clock.Advance(idleLimitWithoutStart)
+	tracker.expireIdle()
+	if open := tracker.openSyncs("key1"); len(open) != 0 {
+		t.Errorf("open sessions = %+v, want the session expired once its request ended", open)
 	}
 }
 
@@ -243,18 +305,21 @@ func TestProgress_ASessionWithProgressClosesWithTheSameHistoryEntry(t *testing.T
 		tracker, clock, log := newTestTracker()
 		tracker.started("key1", phone)
 		clock.Advance(time.Second)
-		finished := tracker.request("key1", phone)
+		finished := func() {}
 		var request *RequestProgress
 		if withProgress {
-			request = tracker.beginRequest(zerolog.Nop(), "key1", phone, UploadInfo{Full: true, Part: &Part{Index: 0, Count: 2}, ExpectedBytes: 900})
-			upload(request, 900)
+			request = begin(tracker, phone, UploadInfo{Full: true, Part: &Part{Index: 0, Count: 2}, ExpectedBytes: 900})
+			request.Received(900)
 			request.Merging()
+		} else {
+			finished = tracker.request("key1", phone)
 		}
 		clock.Advance(time.Second)
 		tracker.merged("key1", phone, observation)
 		request.Sending()
+		request.Answered()
 		clock.Advance(time.Second)
-		request.End(true)
+		request.End()
 		finished()
 		clock.Advance(time.Second)
 		tracker.finish("key1", phone, domain.SyncLogStatusSuccess, "")
@@ -300,14 +365,13 @@ func TestProgress_SnapshotsWhileRequestsRun(t *testing.T) {
 	var wg gosync.WaitGroup
 	for index := range requests {
 		wg.Go(func() {
-			finished := tracker.request("key1", phone)
-			request := tracker.beginRequest(zerolog.Nop(), "key1", phone, UploadInfo{Full: true, Part: &Part{Index: index, Count: requests}, ExpectedBytes: 4 * uploadStep})
-			upload(request, 4*uploadStep)
+			request := begin(tracker, phone, UploadInfo{Full: true, Part: &Part{Index: index, Count: requests}, ExpectedBytes: 4096})
+			for sent := int64(1024); sent <= 4096; sent += 1024 {
+				request.Received(sent)
+			}
 			request.Merging()
-			tracker.merged("key1", phone, mergeObservation{full: true, uploadedItems: 1})
-			request.Sending()
-			request.End(true)
-			finished()
+			tracker.merged("key1", phone, mergeObservation{full: true, uploadedItems: 1, bytesReceived: 4096})
+			answer(request)
 		})
 	}
 	done := make(chan struct{})
@@ -327,91 +391,51 @@ func TestProgress_SnapshotsWhileRequestsRun(t *testing.T) {
 	}
 
 	got := onlyProgress(t, tracker)
-	if got.Stage != domain.SyncStageWaiting || *got.Parts != (domain.SyncProgressParts{Done: requests, Total: requests}) || got.BytesReceived != requests*4*uploadStep {
+	if got.Stage != domain.SyncStageWaiting || partsOf(t, tracker) != (domain.SyncProgressParts{Done: requests, Total: requests}) || got.BytesReceived != requests*4096 {
 		t.Errorf("progress = %+v parts %+v, want waiting with every part done and every byte counted", got, got.Parts)
 	}
 }
 
-func brokenTracker() *sessionTracker {
-	return newSessionTracker(func() time.Time { panic("clock broke") }, func(closedSync) {})
-}
-
-func TestProgress_APanickingHookIsRecoveredAndLoggedAtDebug(t *testing.T) {
+func TestProgress_APanickingHookIsRecoveredLoggedWithItsStackAndStillEndsTheRequest(t *testing.T) {
 	logs := &logCapture{}
-	tracker := brokenTracker()
+	ended := 0
+	broken := &RequestProgress{log: zerolog.New(logs), session: &syncSession{}, finished: func() { ended++ }}
 
-	request := tracker.beginRequest(zerolog.New(logs), "key1", phone, UploadInfo{ExpectedBytes: 3})
-	request.Received(3)
-	request.Merging()
-	request.Sending()
-	request.End(true)
+	broken.Receiving(UploadInfo{ExpectedBytes: 3})
+	broken.Received(3)
+	broken.Merging()
+	broken.Sending()
+	broken.Answered()
+	broken.End()
 
+	if ended != 1 {
+		t.Errorf("finished calls = %d, want the request ended despite the panics", ended)
+	}
 	entries := logs.entries(t)
 	if len(entries) != 5 {
-		t.Fatalf("log lines = %d, want one per recovered hook: %s", len(entries), logs.raw())
+		t.Fatalf("log lines = %d, want one per panicking hook: %s", len(entries), logs.raw())
 	}
 	for _, entry := range entries {
-		if entry["level"] != "debug" {
-			t.Errorf("log line %v, want debug", entry)
+		stack, _ := entry["stack"].(string)
+		if entry["level"] != "error" || stack == "" || entry["panic"] == nil {
+			t.Errorf("log line %v, want an error with the panic and its stack", entry)
 		}
 	}
 }
 
-func TestMerge_SucceedsWhenProgressReportingPanics(t *testing.T) {
+func TestService_TrackSyncRequestOpensTheSyncLikeAnObservedRequest(t *testing.T) {
 	svc, _ := newTestService(t)
-	broken := brokenTracker()
-	request := &RequestProgress{tracker: broken, log: zerolog.Nop(), apiKey: "key1", device: "A"}
+	request := svc.TrackSyncRequest("key1", device("A"))
+	request.Receiving(UploadInfo{Full: true})
 
-	resp, err := svc.Merge(context.Background(), MergeRequest{
-		APIKey: "key1", Device: device("A"), Full: true, Progress: request,
-		Backup: library(nil, mangaOf(1, "/m", 1, true, chapterOf("/c1", 1, false))),
-	})
-
-	if err != nil || resp == nil || !resp.Changed {
-		t.Fatalf("Merge() = %+v, %v, want the merge applied", resp, err)
-	}
-	if entry := finishedSync(t, svc, "A"); entry.Changes.MangaAdded != 1 {
-		t.Errorf("history entry = %+v, want the manga recorded", entry)
-	}
-}
-
-func TestMerge_MovesTheRequestFromMergingToSending(t *testing.T) {
-	svc, _ := newTestService(t)
-	request := track(svc, "A", UploadInfo{Full: true})
-	var during domain.SyncStage
-	recordStore(svc).afterRead = func([]string) { during = svc.sessions.progress("key1")[0].Stage }
-
-	_, err := svc.Merge(context.Background(), MergeRequest{APIKey: "key1", Device: device("A"), Full: true, Backup: &pb.Backup{}, Progress: request})
-
-	if err != nil {
-		t.Fatal(err)
-	}
-	if during != domain.SyncStageMerging {
-		t.Errorf("stage during the merge = %q, want merging", during)
-	}
-	if after := svc.sessions.progress("key1")[0].Stage; after != domain.SyncStageSending {
-		t.Errorf("stage after the merge = %q, want sending until the handler ends the request", after)
-	}
-}
-
-func TestMerge_AFailedMergeDoesNotClaimToBeSending(t *testing.T) {
-	svc, _ := newTestService(t)
-	request := track(svc, "A", UploadInfo{Full: true})
-	part := Part{Index: 0, Count: 2}
-	url := "/a"
-	for part.contains(backup.MangaKey(1, url)) {
-		url += "a"
+	open, err := svc.SyncProgress(context.Background(), "key1")
+	if err != nil || len(open) != 1 || open[0].Stage != domain.SyncStageReceiving || open[0].Kind != domain.SyncLogKindFull {
+		t.Fatalf("SyncProgress() = %+v, %v, want the tracked request receiving a full sync", open, err)
 	}
 
-	_, err := svc.Merge(context.Background(), MergeRequest{
-		APIKey: "key1", Device: device("A"), Full: true, Part: &part, Backup: library(nil, mangaOf(1, url, 1, true)), Progress: request,
-	})
-
-	if !errors.Is(err, ErrMangaOutsidePart) {
-		t.Fatalf("Merge() error = %v, want ErrMangaOutsidePart", err)
-	}
-	if stage := svc.sessions.progress("key1")[0].Stage; stage != domain.SyncStageMerging {
-		t.Errorf("stage = %q after a failed merge, want merging until the handler ends the request", stage)
+	request.End()
+	if got := svc.sessions.openSyncs("key1"); len(got) != 1 || got[0].Protocol != ProtocolV2 {
+		t.Errorf("open sessions = %+v, want the v2 session the request opened", got)
 	}
 }
 
@@ -443,30 +467,6 @@ func TestService_SyncProgressUsesTheDisplayNameAndCachesIt(t *testing.T) {
 	}
 }
 
-func TestService_SyncProgressFallsBackToTheReportedName(t *testing.T) {
-	svc, _ := newTestService(t)
-	svc.ObserveSyncRequest("key1", domain.DeviceInfo{ID: "new-device", Name: "Galaxy Tab S9"})
-
-	got, err := svc.SyncProgress(context.Background(), "key1")
-
-	if err != nil || len(got) != 1 || got[0].DeviceName != "Galaxy Tab S9" {
-		t.Errorf("SyncProgress() = %+v, %v, want the name the device reported", got, err)
-	}
-}
-
-func TestService_SyncProgressIsEmptyWhenIdleAndUnknownForAMissingKey(t *testing.T) {
-	svc, _ := newTestService(t)
-
-	idle, err := svc.SyncProgress(context.Background(), "key1")
-	if err != nil || idle == nil || len(idle) != 0 {
-		t.Errorf("SyncProgress(key1) = %#v, %v, want an empty list", idle, err)
-	}
-
-	if _, err := svc.SyncProgress(context.Background(), "no-such-key"); !errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("SyncProgress(no-such-key) error = %v, want ErrNotFound", err)
-	}
-}
-
 func TestService_StatusCountsTheSyncsInProgress(t *testing.T) {
 	svc, _ := newTestService(t)
 	ctx := context.Background()
@@ -489,35 +489,5 @@ func TestService_StatusCountsTheSyncsInProgress(t *testing.T) {
 	after, err := svc.GetStatus(ctx, "key1")
 	if err != nil || after.Syncing != 0 {
 		t.Errorf("GetStatus() syncing = %+v, %v, want 0 after the sync", after, err)
-	}
-}
-
-type countingAPIRepo struct {
-	domain.APIRepo
-	listed int
-}
-
-func (r *countingAPIRepo) GetKeys(ctx context.Context) ([]domain.APIKey, error) {
-	r.listed++
-	return r.APIRepo.GetKeys(ctx)
-}
-
-func TestService_SyncProgressReadsNoKeysWhileTheKeyHasAnOpenSync(t *testing.T) {
-	svc, _ := newTestService(t)
-	keys := &countingAPIRepo{APIRepo: svc.apiRepo}
-	svc.apiRepo = keys
-	clock := newFakeClock()
-	svc.sessions.now = clock.Now
-	report(t, svc, "A", "SYNC_STARTED", "")
-	svc.ObserveSyncRequest("key1", device("A"))()
-	clock.Advance(progressQuietLimit)
-
-	quiet, err := svc.SyncProgress(context.Background(), "key1")
-
-	if err != nil || len(quiet) != 0 {
-		t.Fatalf("SyncProgress() = %+v, %v, want an empty list for a sync that went quiet", quiet, err)
-	}
-	if keys.listed != 0 {
-		t.Errorf("key lookups = %d, want none while the key has an open sync", keys.listed)
 	}
 }

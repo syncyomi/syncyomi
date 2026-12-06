@@ -69,15 +69,12 @@ type mockSyncService struct {
 	logQuery         domain.SyncLogQuery
 	logPage          *domain.SyncLogPage
 
-	progress      []domain.SyncProgress
-	progressKey   string
-	tracked       *sync.UploadInfo
-	trackedDevice domain.DeviceInfo
+	progress    []domain.SyncProgress
+	progressKey string
 }
 
-func (m *mockSyncService) TrackSyncRequest(apiKey string, dev domain.DeviceInfo, upload sync.UploadInfo) *sync.RequestProgress {
-	m.tracked, m.trackedDevice = &upload, dev
-	return nil
+func (m *mockSyncService) TrackSyncRequest(apiKey string, dev domain.DeviceInfo) *sync.RequestProgress {
+	return sync.UntrackedRequest(m.ObserveSyncRequest(apiKey, dev))
 }
 
 func (m *mockSyncService) SyncProgress(ctx context.Context, apiKey string) ([]domain.SyncProgress, error) {

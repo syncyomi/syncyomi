@@ -39,7 +39,6 @@ type MergeRequest struct {
 	Backup            *pb.Backup
 	DeletedCategories []int64
 	BodyBytes         int64
-	Progress          *RequestProgress
 }
 
 type MergeResponse struct {
@@ -139,7 +138,6 @@ func (s *service) writeTx(ctx context.Context, apiKey string, fn func(ctx contex
 func (s *service) Merge(ctx context.Context, req MergeRequest) (resp *MergeResponse, err error) {
 	trace := startMergeTrace(req)
 	defer trace.finish(s.log, &resp, &err)
-	req.Progress.Merging()
 
 	items, err := splitBackup(req.Backup)
 	if err != nil {
@@ -190,7 +188,6 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (resp *MergeRespo
 	trace.lap(&trace.respond)
 	if err == nil {
 		s.sessions.merged(req.APIKey, req.Device, mergeObservation{sentItems: resp.sentItems})
-		req.Progress.Sending()
 	}
 	return resp, err
 }
