@@ -1282,6 +1282,41 @@ paths:
           description: No such API key
         '500':
           description: Internal server error
+  /sync/admin/{apikey}/progress:
+    get:
+      tags:
+        - Sync Admin
+      summary: The syncs in progress for an API key
+      description: |
+        One entry per device that is syncing, oldest first; an empty list when none is. A sync
+        opens and closes as an entry of the sync history does, and a device that has been quiet
+        for two minutes is left out until its next request. Progress is kept in memory only
+        and is lost when the server restarts. Syncs made with the deprecated v1 protocol are not
+        listed. The route is cheap enough to poll every second.
+      operationId: listSyncProgress
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiKeyPath'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [syncs]
+                properties:
+                  syncs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SyncProgress'
+        '401':
+          description: Unauthorized
+        '404':
+          description: No such API key
+        '500':
+          description: Internal server error
   /sync/admin/{apikey}/history/{id}/restore:
     post:
       tags:
@@ -1791,6 +1826,9 @@ components:
           type: integer
           format: int64
           description: Shortest time between two rebuilds of the stored payload
+        syncing:
+          type: integer
+          description: Syncs in progress for the key; see `/sync/admin/{apikey}/progress`
     SyncDevice:
       type: object
       properties:
@@ -1833,6 +1871,62 @@ components:
           type: integer
           format: int64
         created_at:
+          type: string
+          format: date-time
+    SyncProgress:
+      type: object
+      required: [device_id, device_name, kind, stage, parts, bytes, bytes_received, uploaded_items, sent_items, started_at, last_activity_at]
+      properties:
+        device_id:
+          type: string
+        device_name:
+          type: string
+          description: The name a user gave the device when set, else the name it reported
+        kind:
+          type: string
+          enum: [full, delta]
+        stage:
+          type: string
+          enum: [waiting, receiving, merging, sending]
+          description: >-
+            `receiving` while a merge request's body arrives, `merging` while the server applies it,
+            `sending` while the answer goes back, `waiting` between requests. With several parts in
+            flight it is the furthest of their stages.
+        parts:
+          type: object
+          nullable: true
+          description: Null unless the sync uses `X-Sync-Part`
+          required: [done, total]
+          properties:
+            done:
+              type: integer
+              description: Distinct parts answered so far
+            total:
+              type: integer
+        bytes:
+          type: object
+          description: The uploads in flight
+          required: [received, expected]
+          properties:
+            received:
+              type: integer
+              format: int64
+            expected:
+              type: integer
+              format: int64
+              description: From `Content-Length`; 0 when a length is unknown
+        bytes_received:
+          type: integer
+          format: int64
+          description: Everything received since the sync opened
+        uploaded_items:
+          type: integer
+        sent_items:
+          type: integer
+        started_at:
+          type: string
+          format: date-time
+        last_activity_at:
           type: string
           format: date-time
     SyncLogPage:
