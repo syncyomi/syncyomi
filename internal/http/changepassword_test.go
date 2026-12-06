@@ -36,6 +36,7 @@ func TestServer_ChangePasswordURLRedirectsToSettings(t *testing.T) {
 		{"base without leading slash", "syncyomi/", "/syncyomi/settings"},
 		{"nested base", "/apps/syncyomi/", "/apps/syncyomi/settings"},
 		{"base that looks like another host", "//evil.example/", "/evil.example/settings"},
+		{"base with a backslash a browser reads as another host", `/\evil.example/`, "/settings"},
 	}
 
 	for _, tt := range tests {

@@ -3,6 +3,7 @@ package http
 import (
 	"net/http"
 	"path"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -22,5 +23,9 @@ func changePasswordRedirect(target string) http.HandlerFunc {
 }
 
 func settingsPath(baseURL string) string {
-	return path.Join(path.Clean("/"+baseURL), "settings")
+	base := path.Clean("/" + baseURL)
+	if strings.Contains(base, `\`) {
+		base = "/"
+	}
+	return path.Join(base, "settings")
 }
