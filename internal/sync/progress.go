@@ -43,6 +43,7 @@ type RequestProgress struct {
 	session  *syncSession
 	finished func()
 	end      gosync.Once
+	ended    bool
 	upload   UploadInfo
 	received atomic.Int64
 	stage    domain.SyncStage
@@ -124,6 +125,9 @@ func (p *RequestProgress) update(change func(sp *sessionProgress, attached bool)
 	}
 	p.tracker.mu.Lock()
 	defer p.tracker.mu.Unlock()
+	if p.ended {
+		return
+	}
 	sp := &p.session.progress
 	_, attached := sp.active[p]
 	change(sp, attached)
@@ -186,7 +190,10 @@ func (p *RequestProgress) End() {
 		if p.finished != nil {
 			defer p.finished()
 		}
-		p.update(func(sp *sessionProgress, _ bool) { delete(sp.active, p) })
+		p.update(func(sp *sessionProgress, _ bool) {
+			delete(sp.active, p)
+			p.ended = true
+		})
 	})
 }
 
