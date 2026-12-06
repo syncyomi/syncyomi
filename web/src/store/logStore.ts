@@ -1,15 +1,13 @@
-import {defineStore} from "pinia";
-import {ref} from "vue";
-import {LogEvent} from "@/types/Logs";
+import { defineStore } from "pinia";
+import { ref } from "vue";
+import type { LogEvent } from "@/types/Logs";
+import type { LevelFilter } from "@/components/logs/logFilter";
 
-export const useLogsStore = defineStore('logsStore', () => {
+export const useLogsStore = defineStore("logsStore", () => {
   const logs = ref<LogEvent[]>([]);
-  const scrollOnNewLog = ref(false);
-  const indentLogLines = ref(false);
-  const hideWrappedText = ref(false);
-  const searchFilter = ref('');
-  const filteredLogs = ref<LogEvent[]>([]);
-  const isInvalidRegex = ref(false);
+  const scrollOnNewLog = ref(true);
+  const searchFilter = ref("");
+  const levelFilter = ref<LevelFilter>("all");
 
   const addLog = (log: LogEvent) => {
     logs.value.push(log);
@@ -17,19 +15,14 @@ export const useLogsStore = defineStore('logsStore', () => {
 
   const clearLogs = () => {
     logs.value = [];
-    filteredLogs.value = [];
   };
-
 
   return {
     logs,
     scrollOnNewLog,
-    indentLogLines,
-    hideWrappedText,
     searchFilter,
-    filteredLogs,
-    isInvalidRegex,
+    levelFilter,
     addLog,
-    clearLogs
-  }
+    clearLogs,
+  };
 });
