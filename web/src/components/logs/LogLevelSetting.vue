@@ -25,7 +25,7 @@
       >
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent class="motion-reduce:animate-none">
         <SelectItem v-for="option in LEVELS" :key="option.value" :value="option.value">
           {{ option.label }}
         </SelectItem>

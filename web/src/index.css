@@ -158,8 +158,12 @@
 }
 
 .dark [data-variant="outline"]:hover,
-.dark [data-slot="select-trigger"]:hover {
+.dark [data-slot="select-trigger"]:not([aria-disabled="true"]):hover {
   background-color: var(--accent);
+}
+
+[data-slot="select-trigger"][aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 [data-slot="sheet-close"] {
