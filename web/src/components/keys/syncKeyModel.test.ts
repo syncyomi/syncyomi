@@ -71,6 +71,10 @@ describe("keyHealth", () => {
     [status({ last_status: "error" }), "failed"],
     [status({ last_status: "cancelled" }), "cancelled"],
     [status({ last_status: "", last_synced_at: null, last_event_at: null }), "not-used"],
+    [status({ last_status: "", last_synced_at: null, last_event_at: null, syncing: 0 }), "not-used"],
+    [status({ last_status: "", last_synced_at: null, last_event_at: null, syncing: 1 }), "syncing"],
+    [status({ last_status: "error", syncing: 1 }), "syncing"],
+    [status({ last_status: "running", last_event_at: minutesAgo(31), syncing: 1 }), "syncing"],
   ] as const)("maps %o to %s", (input, health) => {
     expect(keyHealth(input, NOW)).toBe(health);
   });

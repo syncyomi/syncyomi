@@ -86,6 +86,7 @@ const isStaleRun = (status: SyncStatus, now: number): boolean => {
 export const keyHealth = (status: SyncStatus | null | undefined, now: number): KeyHealth => {
   if (status === undefined) return "unavailable";
   if (status === null) return "not-used";
+  if ((status.syncing ?? 0) > 0) return "syncing";
   switch (status.last_status) {
     case "running":
       return isStaleRun(status, now) ? "stalled" : "syncing";
