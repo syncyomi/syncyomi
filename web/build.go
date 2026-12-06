@@ -125,9 +125,13 @@ func validRoute(route string) bool {
 
 // RegisterHandler register web routes and file serving
 func RegisterHandler(c *chi.Mux, version, baseUrl string) {
+	registerHandler(c, version, baseUrl, DistDirFS)
+}
+
+func registerHandler(c *chi.Mux, version, baseUrl string, dist fs.FS) {
 	// Serve static files without a prefix
-	assets, _ := fs.Sub(DistDirFS, "assets")
-	static, _ := fs.Sub(DistDirFS, "static")
+	assets, _ := fs.Sub(dist, "assets")
+	static, _ := fs.Sub(dist, "static")
 	StaticFS(c, "/assets", assets)
 	StaticFS(c, "/static", static)
 
@@ -139,7 +143,7 @@ func RegisterHandler(c *chi.Mux, version, baseUrl string) {
 
 	// serve on base route
 	c.Get("/", func(w http.ResponseWriter, r *http.Request) {
-		Index(w, p)
+		Index(w, dist, p)
 	})
 
 	// handle all other routes
@@ -148,17 +152,17 @@ func RegisterHandler(c *chi.Mux, version, baseUrl string) {
 
 		// if valid web route then serve html
 		if validRoute(file) || file == "index.html" {
-			Index(w, p)
+			Index(w, dist, p)
 			return
 		}
 
 		if strings.Contains(file, "manifest.webmanifest") {
-			Manifest(w, p)
+			Manifest(w, dist, p)
 			return
 		}
 
 		// if not valid web route then try and serve files
-		f, err := DistDirFS.Open(file)
+		f, err := dist.Open(file)
 		if err != nil {
 			http.Error(w, "File not found", http.StatusNotFound)
 			return
@@ -182,18 +186,18 @@ func RegisterHandler(c *chi.Mux, version, baseUrl string) {
 	})
 }
 
-func Index(w io.Writer, p IndexParams) error {
-	return parseIndex().Execute(w, p)
+func Index(w io.Writer, dist fs.FS, p IndexParams) error {
+	return parseIndex(dist).Execute(w, p)
 }
 
-func parseIndex() *template.Template {
-	return template.Must(template.New("index.html").ParseFS(Dist, "dist/index.html"))
+func parseIndex(dist fs.FS) *template.Template {
+	return template.Must(template.New("index.html").ParseFS(dist, "index.html"))
 }
 
-func Manifest(w io.Writer, p IndexParams) error {
-	return parseManifest().Execute(w, p)
+func Manifest(w io.Writer, dist fs.FS, p IndexParams) error {
+	return parseManifest(dist).Execute(w, p)
 }
 
-func parseManifest() *template.Template {
-	return template.Must(template.New("manifest.webmanifest").ParseFS(Dist, "dist/manifest.webmanifest"))
+func parseManifest(dist fs.FS) *template.Template {
+	return template.Must(template.New("manifest.webmanifest").ParseFS(dist, "manifest.webmanifest"))
 }
