@@ -10,11 +10,12 @@ async function login(page: Page) {
   await page.getByLabel("Username").fill(USER);
   await page.getByLabel("Password", { exact: true }).fill(PASS);
   await page.getByRole("button", { name: /^login$/i }).click();
-  await expect(page).toHaveURL(/settings/);
+  await expect(page).toHaveURL(/\/keys$/);
 }
 
-async function openSecurityTab(page: Page) {
-  await page.getByRole("tab", { name: "Security" }).click();
+async function openSettings(page: Page) {
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
 }
 
 async function fillPasswordForm(page: Page, current: string, next: string) {
@@ -45,8 +46,8 @@ test.describe.serial("auth", () => {
     await page.getByRole("button", { name: /create account/i }).click();
 
     // Onboard awaits its login before navigating, so the session cookie is set
-    // and the app loads: catch-all lands on /settings without bouncing to login.
-    await expect(page).toHaveURL(/settings/);
+    // and the app loads: the root lands on /keys without bouncing to login.
+    await expect(page).toHaveURL(/\/keys$/);
   });
 
   test("login sets a working, non-Secure session cookie over http", async ({
@@ -64,9 +65,9 @@ test.describe.serial("auth", () => {
     expect(session!.secure, "cookie must not be Secure over http").toBe(false);
     expect(session!.httpOnly, "cookie must be HttpOnly").toBe(true);
 
-    // A visible authed tab proves the API accepted the cookie: a rejected
+    // The loaded key list proves the API accepted the cookie: a rejected
     // session would 401 and the client redirects to /login.
-    await expect(page.getByRole("tab", { name: "Application" })).toBeVisible();
+    await expect(page.getByText("No Api keys!")).toBeVisible();
   });
 
   test("wrong credentials are rejected", async ({ page }) => {
@@ -89,7 +90,7 @@ test.describe.serial("auth", () => {
   test("logout ends the session", async ({ page }) => {
     await login(page);
 
-    await page.getByRole("button", { name: /logout/i }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/login/);
   });
 
@@ -97,7 +98,7 @@ test.describe.serial("auth", () => {
     page,
   }) => {
     await login(page);
-    await openSecurityTab(page);
+    await openSettings(page);
 
     await fillPasswordForm(page, "not-the-password", NEW_PASS);
 
@@ -115,7 +116,7 @@ test.describe.serial("auth", () => {
     const otherPage = await otherContext.newPage();
     await login(otherPage);
 
-    await openSecurityTab(page);
+    await openSettings(page);
     await fillPasswordForm(page, PASS, NEW_PASS);
     await expect(page.getByText(/password changed/i)).toBeVisible();
 
@@ -125,7 +126,7 @@ test.describe.serial("auth", () => {
     await expect(otherPage).toHaveURL(/login/);
     await otherContext.close();
 
-    await page.getByRole("button", { name: /logout/i }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/login/);
 
     await page.getByLabel("Username").fill(USER);
@@ -135,7 +136,7 @@ test.describe.serial("auth", () => {
 
     await page.getByLabel("Password", { exact: true }).fill(NEW_PASS);
     await page.getByRole("button", { name: /^login$/i }).click();
-    await expect(page).toHaveURL(/settings/);
+    await expect(page).toHaveURL(/\/keys$/);
   });
 
   test.describe("passkeys", () => {
@@ -144,7 +145,7 @@ test.describe.serial("auth", () => {
       await page.getByLabel("Username").fill(USER);
       await page.getByLabel("Password", { exact: true }).fill(NEW_PASS);
       await page.getByRole("button", { name: /^login$/i }).click();
-      await expect(page).toHaveURL(/settings/);
+      await expect(page).toHaveURL(/\/keys$/);
     }
 
     async function addVirtualAuthenticator(page: Page) {
@@ -173,7 +174,7 @@ test.describe.serial("auth", () => {
     test("adding a passkey needs the current password", async ({ page }) => {
       await addVirtualAuthenticator(page);
       await loginAtPasskeyOrigin(page);
-      await openSecurityTab(page);
+      await openSettings(page);
 
       await addPasskey(page, "Work laptop", "not-the-password");
 
@@ -189,23 +190,23 @@ test.describe.serial("auth", () => {
       test.slow();
       await addVirtualAuthenticator(page);
       await loginAtPasskeyOrigin(page);
-      await openSecurityTab(page);
+      await openSettings(page);
 
       await addPasskey(page, "Work laptop", NEW_PASS);
       await expect(page.getByText("Passkey added.")).toBeVisible();
       await expect(page.getByText("Work laptop")).toBeVisible();
 
-      await page.getByRole("button", { name: /logout/i }).click();
+      await page.getByRole("button", { name: "Sign out" }).click();
       await expect(page).toHaveURL(/login/);
       await page.getByRole("button", { name: "Sign in with passkey" }).click();
 
-      await expect(page).toHaveURL(/settings/);
+      await expect(page).toHaveURL(/\/keys$/);
     });
 
     test("a removed passkey is gone", async ({ page }) => {
       await addVirtualAuthenticator(page);
       await loginAtPasskeyOrigin(page);
-      await openSecurityTab(page);
+      await openSettings(page);
       await expect(page.getByText("Work laptop")).toBeVisible();
 
       await page

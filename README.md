@@ -145,7 +145,7 @@ After updating the configuration file, restart the SyncYomi service to apply the
 ### API Key Generation
 
 To generate an API key, access the web interface of SyncYomi at `http://<your-server-address>:8282`.
-Once the service is running, navigate to `Settings > API` Keys and create a new API key. This key is crucial for linking your Tachiyomi clients to the SyncYomi service.
+Once the service is running, open the `API keys` page and create a new API key. This key is crucial for linking your Tachiyomi clients to the SyncYomi service.
 
 Important Note: Treat each API key as a unique user. To ensure a seamless syncing experience across multiple devices, it's important to use the same API key for all the devices you intend to synchronize. Using different API keys will result in the devices being treated as separate users, each with their own syncing data. Keep your API key secure and consistent across all your devices for optimal functionality.
 

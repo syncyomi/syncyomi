@@ -1,8 +1,5 @@
 <template>
-    <v-container>
-      <h1 class="text-display-medium py-6">Logs</h1>
-
-      <v-card class="mb-12" outlined>
+      <v-card outlined>
         <v-card-text>
           <div class="d-flex flex-row">
             <!-- Text Field with flex-grow for taking up remaining space -->
@@ -47,7 +44,6 @@
 
         </v-card-text>
       </v-card>
-    </v-container>
 </template>
 
 

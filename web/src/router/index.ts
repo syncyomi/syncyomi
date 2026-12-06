@@ -1,78 +1,77 @@
-import { createRouter, createWebHistory } from "vue-router";
+import {
+  createRouter,
+  createWebHistory,
+  type Router,
+  type RouteRecordRaw,
+  type RouterHistory,
+} from "vue-router";
 import { baseUrl } from "@/utils";
 import { useAuthStore } from "@/store/auth/authStore";
 
-const routes = [
-  // {
-  //   path: "/",
-  //   name: "Dashboard",
-  //   components: {
-  //     default: () => import("@/views/DashboardView.vue"),
-  //     navbar: () => import("@/layouts/default/Navbar.vue"),
-  //   },
-  //   meta: { requiresAuth: true },
-  // },
+const HOME_PATH = "/keys";
 
+const routes: RouteRecordRaw[] = [
   {
     path: "/login",
     name: "Login",
     component: () => import("@/views/LoginView.vue"),
   },
-
   {
     path: "/onboard",
     name: "Onboard",
     component: () => import("@/views/OnBoardView.vue"),
   },
-
   {
-    path: "/logs",
-    name: "Logs",
-    components: {
-      default: () => import("@/views/LogsView.vue"),
-      navbar: () => import("@/layouts/default/Navbar.vue"),
-    },
+    path: "/",
+    component: () => import("@/layouts/AppShell.vue"),
     meta: { requiresAuth: true },
+    redirect: HOME_PATH,
+    children: [
+      {
+        path: "keys",
+        name: "Keys",
+        component: () => import("@/views/KeysView.vue"),
+      },
+      {
+        path: "logs",
+        name: "Logs",
+        component: () => import("@/views/LogsView.vue"),
+      },
+      {
+        path: "notifications",
+        name: "Notifications",
+        component: () => import("@/views/NotificationsView.vue"),
+      },
+      {
+        path: "settings",
+        name: "Settings",
+        component: () => import("@/views/SettingsView.vue"),
+      },
+    ],
   },
-
-  {
-    path: "/settings",
-    name: "Settings",
-    components: {
-      default: () => import("@/views/SettingsView.vue"),
-      navbar: () => import("@/layouts/default/Navbar.vue"),
-    },
-    meta: { requiresAuth: true },
-  },
-
   {
     path: "/:catchAll(.*)",
-    redirect: "/settings",
+    redirect: HOME_PATH,
   },
 ];
 
-const router = createRouter({
-  history: createWebHistory(baseUrl()),
-  routes,
-});
+export function createAppRouter(history: RouterHistory): Router {
+  const router = createRouter({ history, routes });
 
-router.beforeEach((to, from, next) => {
-  const authStore = useAuthStore();
-  const requiresAuth = to.matched.some((record) => record.meta.requiresAuth);
+  router.beforeEach((to) => {
+    const authStore = useAuthStore();
+    const requiresAuth = to.matched.some((record) => record.meta.requiresAuth);
 
-  if (!authStore.isAuthenticated && requiresAuth) {
-    // If the route requires authentication and the user is not logged in, redirect to the login page.
-    next({ name: "Login" });
-  } else if (
-    authStore.isAuthenticated &&
-    (to.name === "Login" || to.name === "Onboard")
-  ) {
-    // If the user is already authenticated and tries to access the login or onboard page, redirect to the dashboard.
-    next({ path: "/settings" });
-  } else {
-    // If none of the above conditions apply, proceed to the requested route.
-    next();
-  }
-});
+    if (!authStore.isAuthenticated && requiresAuth) {
+      return { name: "Login" };
+    }
+    if (authStore.isAuthenticated && (to.name === "Login" || to.name === "Onboard")) {
+      return { path: HOME_PATH };
+    }
+    return true;
+  });
 
-export default router;
+  return router;
+}
+
+export default createAppRouter(createWebHistory(baseUrl()));

@@ -7,6 +7,8 @@
 // Main styles
 // Must stay first: establishes CSS layer order before Vuetify's component styles are emitted
 import './index.css'
+import '@fontsource-variable/inter'
+import '@fontsource/jetbrains-mono/400.css'
 
 // Components
 import App from './App.vue'

@@ -23,7 +23,7 @@ without it.
 
 This does not leave those paths open. Each still needs a valid API key or a web UI session, and
 SyncYomi answers `401` without one. API keys are 128 random bits, so they cannot be guessed;
-treat one like a password and delete it under *Settings → Api Keys* if a device is lost.
+treat one like a password and delete it on the *API keys* page if a device is lost.
 
 Do not bypass all of `/api/sync/`: `/api/sync/admin/*` is what the web UI uses to show devices
 and to download or restore sync history, and it belongs behind the proxy with the rest of the UI.

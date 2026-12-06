@@ -19,6 +19,13 @@ export default defineConfigWithVueTs(
       "vue/multi-word-component-names": "off",
     },
   },
+  {
+    name: "shadcn-vue generated components",
+    files: ["src/components/ui/**/*.vue"],
+    rules: {
+      "vue/require-default-prop": "off",
+    },
+  },
   // Last: turns off the stylistic rules so prettier owns formatting.
   configPrettier,
 );
