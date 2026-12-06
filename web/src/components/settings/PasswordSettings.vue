@@ -1,206 +1,143 @@
 <template>
-  <v-card variant="flat">
-    <v-card-title>Security</v-card-title>
-    <v-card-subtitle class="mb-3 text-wrap">
-      Change the web UI password. Every other signed in device is signed out.
-    </v-card-subtitle>
-    <v-divider></v-divider>
+  <section
+    :aria-labelledby="headingId"
+    class="flex flex-col rounded-lg border border-border bg-card text-card-foreground"
+  >
+    <div class="px-4 pt-4 pb-3 sm:px-5">
+      <h2 :id="headingId" class="text-base font-semibold">Password</h2>
+      <p class="mt-0.5 text-[13px] text-muted-foreground">
+        Signed in as {{ username }}. Changing it signs out your other browsers.
+      </p>
+    </div>
 
-    <v-card-item>
-      <v-form
-        ref="form"
-        :readonly="isPending"
-        novalidate
-        @submit.prevent="submit"
-      >
-        <v-row class="mt-2">
-          <v-col v-if="username" cols="12" lg="6" md="8">
-            <v-text-field
-              :model-value="username"
-              autocomplete="username"
-              label="Username"
-              prepend-inner-icon="mdi-account-outline"
-              readonly
-              tabindex="-1"
-              variant="outlined"
-            ></v-text-field>
-          </v-col>
+    <form
+      class="flex flex-col gap-4 border-t border-border px-4 py-4 sm:px-5"
+      novalidate
+      @submit.prevent="submit"
+    >
+      <input
+        aria-hidden="true"
+        autocomplete="username"
+        class="sr-only"
+        readonly
+        tabindex="-1"
+        type="text"
+        :value="username"
+      />
 
-          <v-col
-            v-for="field in fields"
-            :key="field.key"
-            cols="12"
-            lg="6"
-            md="8"
-          >
-            <v-text-field
-              :ref="(el) => setFieldRef(field.key, el)"
-              v-model="values[field.key]"
-              :autocomplete="field.autocomplete"
-              :hint="field.key === 'next' ? lengthHint : undefined"
-              :label="field.label"
-              :persistent-hint="field.key === 'next'"
-              :rules="rulesFor[field.key]"
-              :type="visible[field.key] ? 'text' : 'password'"
-              aria-required="true"
-              prepend-inner-icon="mdi-lock-outline"
-              variant="outlined"
-            >
-              <template #append-inner>
-                <v-btn
-                  :aria-label="field.toggleLabel"
-                  :aria-pressed="visible[field.key]"
-                  :icon="
-                    visible[field.key]
-                      ? 'mdi-eye-off-outline'
-                      : 'mdi-eye-outline'
-                  "
-                  density="comfortable"
-                  type="button"
-                  variant="text"
-                  @click="visible[field.key] = !visible[field.key]"
-                ></v-btn>
-              </template>
-            </v-text-field>
+      <div v-for="field in FIELDS" :key="field.key" class="flex max-w-md flex-col gap-1.5">
+        <Label :for="inputId(field.key)">{{ field.label }}</Label>
+        <SecretInput
+          :id="inputId(field.key)"
+          :ref="(input) => rememberInput(field.key, input)"
+          v-model="values[field.key]"
+          :aria-describedby="describedBy(field.key)"
+          :aria-invalid="errors[field.key] ? 'true' : undefined"
+          :autocomplete="field.autocomplete"
+          :monospace="false"
+          :noun="field.noun"
+        />
+        <PasswordStrengthMeter
+          v-if="field.key === 'next' && values.next"
+          :id="strengthId"
+          :password="values.next"
+        />
+        <span
+          v-else-if="field.key === 'next'"
+          :id="lengthHintId"
+          class="text-[13px] text-muted-foreground"
+        >{{ LENGTH_HINT }}</span>
+        <p v-if="errors[field.key]" :id="errorId(field.key)" class="text-sm text-destructive">
+          {{ errors[field.key] }}
+        </p>
+      </div>
 
-            <v-progress-linear
-              v-if="field.key === 'next' && values.next"
-              :color="STRENGTH_COLORS[strength.score]"
-              :model-value="(strength.score / MAX_STRENGTH_SCORE) * 100"
-              :aria-label="`Password strength: ${strength.label}`"
-              class="mt-1"
-              height="6"
-              rounded
-            ></v-progress-linear>
-          </v-col>
+      <div v-if="hasPasskeys" class="flex max-w-md flex-col gap-1">
+        <label class="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+          <input
+            v-model="revokePasskeys"
+            :aria-describedby="revokeHintId"
+            class="size-4 shrink-0 accent-primary"
+            name="revoke-passkeys"
+            type="checkbox"
+          />
+          Also remove my passkeys
+        </label>
+        <span :id="revokeHintId" class="text-[13px] text-muted-foreground">
+          Tick this if you changed the password because someone else may have had access. Passkeys
+          are kept otherwise.
+        </span>
+      </div>
 
-          <v-col v-if="hasPasskeys" cols="12" lg="6" md="8">
-            <v-checkbox
-              v-model="revokePasskeys"
-              density="comfortable"
-              hint="Tick this if you changed the password because someone else may have had access. Passkeys are kept otherwise."
-              label="Also remove my passkeys"
-              name="revoke-passkeys"
-              persistent-hint
-            ></v-checkbox>
-          </v-col>
+      <p class="max-w-md text-sm text-green-700 dark:text-green-300" data-password-status role="status">{{
+        status?.kind === "success" ? status.message : ""
+      }}</p>
+      <p v-if="status?.kind === 'error'" class="max-w-md text-sm text-destructive" data-password-status role="alert">
+        {{ status.message }}
+      </p>
 
-          <v-col v-if="status" cols="12" lg="6" md="8">
-            <v-alert
-              :text="status.message"
-              :type="status.kind"
-              closable
-              variant="tonal"
-              @click:close="status = null"
-            ></v-alert>
-          </v-col>
-
-          <v-col cols="12">
-            <v-btn
-              :loading="isPending"
-              color="primary"
-              type="submit"
-              variant="flat"
-            >
-              Change password
-            </v-btn>
-          </v-col>
-        </v-row>
-      </v-form>
-    </v-card-item>
-  </v-card>
+      <div>
+        <Button
+          :aria-disabled="mutation.isPending.value ? 'true' : undefined"
+          class="min-h-11 px-4 aria-disabled:opacity-60"
+          type="submit"
+        >
+          {{ mutation.isPending.value ? "Changing password…" : "Change password" }}
+        </Button>
+      </div>
+    </form>
+  </section>
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, reactive, ref } from "vue";
+import { computed, reactive, ref, useId, type ComponentPublicInstance } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { APIClient } from "@/api/APIClient";
-import {
-  PASSKEYS_KEY,
-  capabilitiesQuery,
-  passkeysQuery,
-} from "@/api/passkeyQueries";
-import { settingsErrorMessage } from "@/components/settings/settingsError";
+import { PASSKEYS_KEY, capabilitiesQuery, passkeysQuery } from "@/api/passkeyQueries";
 import { useAuthStore } from "@/store/auth/authStore";
-import {
-  MAX_PASSWORD_BYTES,
-  MIN_PASSWORD_LENGTH,
-  passwordBytes,
-  passwordLength,
-} from "@/domain/passwordPolicy";
-import { MAX_STRENGTH_SCORE, passwordStrength } from "@/utils/passwordStrength";
-import type { VForm, VTextField } from "vuetify/components";
-import type { ComponentPublicInstance } from "vue";
+import { LENGTH_HINT, confirmationProblem, newPasswordProblem } from "@/domain/passwordRules";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import PasswordStrengthMeter from "@/components/common/PasswordStrengthMeter.vue";
+import SecretInput from "@/components/common/SecretInput.vue";
+import { settingsErrorMessage } from "./settingsError";
 
 type FieldKey = "current" | "next" | "confirm";
-type Rule = (value: string) => true | string;
+type SecretHandle = InstanceType<typeof SecretInput>;
 
 interface Status {
-  kind: "success" | "error";
-  message: string;
+  readonly kind: "success" | "error";
+  readonly message: string;
 }
 
+const FIELDS: readonly { key: FieldKey; label: string; noun: string; autocomplete: string }[] = [
+  { key: "current", label: "Current password", noun: "current password", autocomplete: "current-password" },
+  { key: "next", label: "New password", noun: "new password", autocomplete: "new-password" },
+  { key: "confirm", label: "Repeat new password", noun: "repeated password", autocomplete: "new-password" },
+];
+
 const TEXT = {
-  required: "Required.",
-  tooShort: `Use at least ${MIN_PASSWORD_LENGTH} characters.`,
-  tooLong: `Use at most ${MAX_PASSWORD_BYTES} bytes.`,
-  sameAsCurrent: "Choose a password different from the current password.",
-  mismatch: "Passwords must match.",
-  success:
-    "Password changed. Every other signed in device has been signed out.",
+  success: "Password changed. Every other signed in browser has been signed out.",
   successRevoked:
-    "Password changed and passkeys removed. Every other signed in device has been signed out.",
+    "Password changed and passkeys removed. Every other signed in browser has been signed out.",
   failed: "Could not change the password. Try again.",
 };
 
-const STRENGTH_COLORS = ["error", "error", "warning", "info", "success"];
-
-const fields: {
-  key: FieldKey;
-  label: string;
-  toggleLabel: string;
-  autocomplete: string;
-}[] = [
-  {
-    key: "current",
-    label: "Current password",
-    toggleLabel: "Show current password",
-    autocomplete: "current-password",
-  },
-  {
-    key: "next",
-    label: "New password",
-    toggleLabel: "Show new password",
-    autocomplete: "new-password",
-  },
-  {
-    key: "confirm",
-    label: "Confirm new password",
-    toggleLabel: "Show password confirmation",
-    autocomplete: "new-password",
-  },
-];
-
+const idPrefix = useId();
+const headingId = useId();
+const strengthId = useId();
+const lengthHintId = useId();
+const revokeHintId = useId();
+const queryClient = useQueryClient();
 const authStore = useAuthStore();
 const username = computed(() => authStore.loggedInUser);
 
-const form = ref<InstanceType<typeof VForm>>();
-type TextFieldInstance = InstanceType<typeof VTextField>;
-const fieldRefs: Partial<Record<FieldKey, TextFieldInstance>> = {};
-const values = reactive<Record<FieldKey, string>>({
-  current: "",
-  next: "",
-  confirm: "",
-});
-const visible = reactive<Record<FieldKey, boolean>>({
-  current: false,
-  next: false,
-  confirm: false,
-});
+const values = reactive<Record<FieldKey, string>>({ current: "", next: "", confirm: "" });
+const inputs = new Map<FieldKey, SecretHandle>();
+const attempted = ref(false);
 const status = ref<Status | null>(null);
 const revokePasskeys = ref(false);
 
-const queryClient = useQueryClient();
 const capabilities = useQuery(capabilitiesQuery);
 const passkeyList = useQuery({
   ...passkeysQuery,
@@ -208,94 +145,72 @@ const passkeyList = useQuery({
 });
 const hasPasskeys = computed(() => (passkeyList.data.value?.length ?? 0) > 0);
 
-const strength = computed(() => passwordStrength(values.next));
-const lengthHint = computed(() => (values.next ? undefined : TEXT.tooShort));
-
-const required: Rule = (value) => !!value || TEXT.required;
-
-const rulesFor: Record<FieldKey, Rule[]> = {
-  current: [required],
-  next: [
-    required,
-    (value) => passwordLength(value) >= MIN_PASSWORD_LENGTH || TEXT.tooShort,
-    (value) => passwordBytes(value) <= MAX_PASSWORD_BYTES || TEXT.tooLong,
-    (value) => value !== values.current || TEXT.sameAsCurrent,
-  ],
-  confirm: [required, (value) => value === values.next || TEXT.mismatch],
+const problems = (): Partial<Record<FieldKey, string>> => {
+  const found: Partial<Record<FieldKey, string>> = {};
+  if (!values.current) found.current = "Enter your current password.";
+  const next = newPasswordProblem(values.next, values.current || undefined);
+  if (next) found.next = next;
+  const confirm = confirmationProblem(values.confirm, values.next);
+  if (confirm) found.confirm = confirm;
+  return found;
 };
 
-const isTextField = (
-  element: Element | ComponentPublicInstance | null,
-): element is TextFieldInstance =>
-  !!element && "focus" in element && "resetValidation" in element;
+const errors = computed(() => (attempted.value ? problems() : {}));
 
-const setFieldRef = (
-  key: FieldKey,
-  element: Element | ComponentPublicInstance | null,
-) => {
-  fieldRefs[key] = isTextField(element) ? element : undefined;
+const inputId = (key: FieldKey) => `${idPrefix}-${key}`;
+const errorId = (key: FieldKey) => `${idPrefix}-${key}-error`;
+
+const describedBy = (key: FieldKey): string | undefined => {
+  const ids = [errors.value[key] ? errorId(key) : ""];
+  if (key === "next") ids.push(values.next ? strengthId : lengthHintId);
+  const joined = ids.filter(Boolean).join(" ");
+  return joined || undefined;
 };
 
-const firstInvalidField = () =>
-  fields.find(({ key }) =>
-    rulesFor[key].some((rule) => rule(values[key]) !== true),
-  );
+const isSecretHandle = (value: unknown): value is SecretHandle =>
+  typeof value === "object" && value !== null && "focus" in value && "hide" in value;
 
-const clearPasswords = async () => {
-  for (const { key } of fields) {
+const rememberInput = (key: FieldKey, input: Element | ComponentPublicInstance | null) => {
+  if (isSecretHandle(input)) inputs.set(key, input);
+  else inputs.delete(key);
+};
+
+const clearPasswords = () => {
+  for (const { key } of FIELDS) {
     values[key] = "";
-    visible[key] = false;
+    inputs.get(key)?.hide();
   }
-  await nextTick();
-  form.value?.resetValidation();
+  attempted.value = false;
 };
 
 const mutation = useMutation({
   gcTime: 0,
-  mutationFn: (request: {
-    current: string;
-    next: string;
-    revokePasskeys: boolean;
-  }) =>
-    APIClient.auth.changePassword(
-      request.current,
-      request.next,
-      request.revokePasskeys,
-    ),
+  mutationFn: (request: { current: string; next: string; revokePasskeys: boolean }) =>
+    APIClient.auth.changePassword(request.current, request.next, request.revokePasskeys),
   onSuccess: async (_, request) => {
-    await clearPasswords();
+    clearPasswords();
     revokePasskeys.value = false;
     status.value = {
       kind: "success",
       message: request.revokePasskeys ? TEXT.successRevoked : TEXT.success,
     };
-    if (request.revokePasskeys)
-      await queryClient.invalidateQueries({ queryKey: PASSKEYS_KEY });
+    if (request.revokePasskeys) await queryClient.invalidateQueries({ queryKey: PASSKEYS_KEY });
   },
   onError: (error) => {
-    status.value = {
-      kind: "error",
-      message: settingsErrorMessage(error, TEXT.failed),
-    };
-  },
-  onSettled: (): void => {
-    mutation.reset();
+    status.value = { kind: "error", message: settingsErrorMessage(error, TEXT.failed) };
   },
 });
 
-const isPending = computed(() => mutation.isPending.value);
-
-const submit = async () => {
+const submit = () => {
   if (mutation.isPending.value) return;
-
   status.value = null;
-  const { valid } = (await form.value?.validate()) ?? { valid: false };
-  if (!valid) {
-    const invalid = firstInvalidField();
-    if (invalid) fieldRefs[invalid.key]?.focus();
+  attempted.value = true;
+  const found = problems();
+  const invalid = FIELDS.find(({ key }) => found[key]);
+  if (invalid) {
+    inputs.get(invalid.key)?.focus();
     return;
   }
-
   mutation.mutate({
     current: values.current,
     next: values.next,
@@ -303,5 +218,3 @@ const submit = async () => {
   });
 };
 </script>
-
-<style scoped></style>

@@ -47,6 +47,7 @@ import { RouterLink, useRouter } from "vue-router";
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { APIClient } from "@/api/APIClient";
+import { displayVersion } from "@/utils/version";
 import { configQuery } from "@/api/configQueries";
 import { useAuthStore } from "@/store/auth/authStore";
 import { Button } from "@/components/ui/button";
@@ -59,8 +60,6 @@ const NAV_LINKS = [
   { name: "Settings", label: "Settings" },
 ] as const;
 
-const RELEASE_VERSION = /^\d/;
-
 const emit = defineEmits<{ navigate: [] }>();
 
 const router = useRouter();
@@ -71,7 +70,7 @@ const { data: config } = useQuery(configQuery);
 const serverVersion = computed(() => {
   const version = config.value?.version;
   if (!version) return "";
-  return RELEASE_VERSION.test(version) ? `v${version}` : version;
+  return displayVersion(version);
 });
 
 const signOut = useMutation({

@@ -49,7 +49,7 @@
           <div class="flex items-center gap-2">
             <a
               :aria-label="`Download the backup from ${formatBackupTime(entry.created_at)}`"
-              :class="cn(buttonVariants({ variant: 'ghost' }), 'min-h-11 px-3 text-primary')"
+              :class="cn(buttonVariants({ variant: 'ghost' }), 'min-h-11 px-3 text-link')"
               :href="APIClient.sync.downloadHistoryUrl(keyValue, entry.id)"
             >
               Download
@@ -70,7 +70,7 @@
         v-if="olderCount > 0"
         :aria-controls="listId"
         :aria-expanded="showOlder"
-        class="min-h-11 self-start px-0 text-primary"
+        class="min-h-11 self-start px-0 text-link"
         variant="link"
         @click="showOlder = !showOlder"
       >

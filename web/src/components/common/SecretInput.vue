@@ -2,9 +2,10 @@
   <div class="flex gap-2">
     <Input
       v-bind="$attrs"
+      ref="input"
       v-model="model"
-      autocomplete="new-password"
-      class="h-11 min-w-0 flex-1 font-mono"
+      :autocomplete="autocomplete"
+      :class="cn('h-11 min-w-0 flex-1', monospace && 'font-mono')"
       spellcheck="false"
       :type="revealed ? 'text' : 'password'"
     />
@@ -21,13 +22,26 @@
 </template>
 
 <script lang="ts" setup>
-import { ref } from "vue";
+import { ref, useTemplateRef } from "vue";
+import { cn } from "@/lib/utils";
+import { focusElement } from "@/lib/focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 defineOptions({ inheritAttrs: false });
-defineProps<{ noun: string }>();
+withDefaults(
+  defineProps<{ noun: string; autocomplete?: string; monospace?: boolean }>(),
+  { autocomplete: "new-password", monospace: true },
+);
 const model = defineModel<string>({ required: true });
 
+const input = useTemplateRef<InstanceType<typeof Input>>("input");
 const revealed = ref(false);
+
+defineExpose({
+  focus: () => focusElement(input.value?.$el),
+  hide: () => {
+    revealed.value = false;
+  },
+});
 </script>

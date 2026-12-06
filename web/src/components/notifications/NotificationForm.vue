@@ -127,7 +127,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
-import SecretInput from "./SecretInput.vue";
+import SecretInput from "@/components/common/SecretInput.vue";
 import { describeDeliveryError } from "./deliveryError";
 import {
   EVENTS,

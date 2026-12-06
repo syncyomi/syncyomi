@@ -4,7 +4,6 @@ import { createMemoryHistory, RouterView } from "vue-router";
 import { createPinia, setActivePinia } from "pinia";
 import { VueQueryPlugin } from "@tanstack/vue-query";
 import { defineComponent, h } from "vue";
-import { vuetify } from "@/test/setup";
 import { useAuthStore } from "@/store/auth/authStore";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -29,7 +28,7 @@ const SCREEN_STUBS = Object.fromEntries(
     "LogFiles",
     "LogLevelSetting",
     "NotificationList",
-    "ApplicationSettings",
+    "ServerSettings",
     "PasswordSettings",
     "PasskeySettings",
   ].map((name) => [name, { name, template: "<div />" }]),
@@ -48,7 +47,7 @@ const mountAt = async (path: string) => {
   const wrapper = mount(Root, {
     attachTo: document.body,
     global: {
-      plugins: [router, pinia, VueQueryPlugin, vuetify],
+      plugins: [router, pinia, VueQueryPlugin],
       stubs: SCREEN_STUBS,
     },
   });
