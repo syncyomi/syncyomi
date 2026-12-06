@@ -61,11 +61,17 @@ const check = async (label: string) => {
 
 const QUIET_LABEL = "Deliver routine syncs quietly";
 
+const accessibleName = (element: Element): string => {
+  const labelledBy = element.getAttribute("aria-labelledby");
+  if (labelledBy) return document.getElementById(labelledBy)?.textContent?.trim() ?? "";
+  const label = element.getAttribute("aria-label") ?? dialog().querySelector(`label[for="${element.id}"]`)?.textContent;
+  return (label ?? "").trim();
+};
+
 const quietSwitch = (): HTMLElement => {
-  const found = [...dialog().querySelectorAll<HTMLElement>("[role='switch']")].find((candidate) => {
-    const label = dialog().querySelector(`label[for="${candidate.id}"]`);
-    return label?.textContent?.trim() === QUIET_LABEL;
-  });
+  const found = [...dialog().querySelectorAll<HTMLElement>("[role='switch']")].find(
+    (candidate) => accessibleName(candidate) === QUIET_LABEL,
+  );
   if (!found) throw new Error(`No switch named ${QUIET_LABEL}`);
   return found;
 };
@@ -345,7 +351,7 @@ describe("NotificationDialog", () => {
 
     expect(quietSwitch().getAttribute("aria-checked")).toBe("false");
     const description = document.getElementById(quietSwitch().getAttribute("aria-describedby") ?? "");
-    expect(description?.textContent?.trim()).toBe("Started, completed and cancelled arrive without sound.");
+    expect(description?.textContent?.trim()).toBe("Started, completed and cancelled syncs make no sound.");
 
     findButton("Save", dialog()).click();
     await flushPromises();

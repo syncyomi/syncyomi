@@ -75,10 +75,10 @@
         <FieldError v-if="errors.events" :id="errorId('events')" role="none">{{ errors.events }}</FieldError>
       </FieldSet>
 
-      <Field orientation="horizontal">
+      <Field class="has-[>[data-slot=field-content]]:items-center" orientation="horizontal">
         <FieldContent>
           <FieldLabel :for="quietId">Deliver routine syncs quietly</FieldLabel>
-          <FieldDescription :id="quietHintId">Started, completed and cancelled arrive without sound.</FieldDescription>
+          <FieldDescription :id="quietHintId">Started, completed and cancelled syncs make no sound.</FieldDescription>
         </FieldContent>
         <Switch
           :id="quietId"
