@@ -105,6 +105,10 @@ describe("statusRefetchInterval", () => {
     expect(statusRefetchInterval(running, false, NOW)).toBe(5_000);
   });
 
+  it("polls quickly while the server counts a sync in progress", () => {
+    expect(statusRefetchInterval(status({ last_status: "error", syncing: 1 }), false, NOW)).toBe(5_000);
+  });
+
   it("falls back to the slow check for a run that went quiet", () => {
     const stale = status({ last_status: "running", last_event_at: minutesAgo(31) });
 
@@ -256,6 +260,20 @@ describe("devices", () => {
         tone: "attention",
         title: "Server changes this device has not downloaded yet.",
       },
+    ]);
+  });
+
+  it("says a device is syncing now in place of its lag", () => {
+    expect(deviceStates(device({ cursor: 9 }), [], 12, true)).toEqual([{ label: "Syncing now", tone: "info" }]);
+  });
+
+  it("still asks a syncing device to update its app", () => {
+    const behind = device({ app_name: "TachiyomiSY", app_version: "1.12.0" });
+    const ahead = device({ id: 2, app_name: "TachiyomiSY", app_version: "1.12.1" });
+
+    expect(deviceStates(behind, [ahead, behind], 12, true).map((state) => state.label)).toEqual([
+      "Update the app",
+      "Syncing now",
     ]);
   });
 

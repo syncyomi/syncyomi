@@ -125,6 +125,7 @@ const props = defineProps<{
   devices: readonly SyncDevice[];
   seq: number | undefined;
   isLoading: boolean;
+  syncingDeviceIds?: ReadonlySet<string>;
 }>();
 
 const queryClient = useQueryClient();
@@ -144,7 +145,7 @@ const rows = computed(() =>
     device,
     name: deviceName(device),
     detail: deviceDetail(device),
-    states: deviceStates(device, props.devices, props.seq),
+    states: deviceStates(device, props.devices, props.seq, props.syncingDeviceIds?.has(device.device_id)),
   })),
 );
 
