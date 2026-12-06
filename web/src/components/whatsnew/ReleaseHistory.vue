@@ -31,12 +31,7 @@
         />
       </li>
     </ul>
-    <Button
-      v-if="!showOlder && releases.length > RELEASES_SHOWN_FIRST"
-      class="min-h-11 self-start px-0"
-      variant="link"
-      @click="revealOlder"
-    >
+    <Button v-if="shownCount < releases.length" class="min-h-11 self-start" variant="outline" @click="revealOlder">
       Show older releases
     </Button>
   </template>
@@ -53,20 +48,18 @@ import { Empty, EmptyDescription } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import LoadError from "@/components/common/LoadError.vue";
 import ReleaseCard from "./ReleaseCard.vue";
-import { RELEASES_SHOWN_FIRST, isInstalledRelease } from "./changelogModel";
+import { OLDER_RELEASES_STEP, RELEASES_SHOWN_FIRST, isInstalledRelease } from "./changelogModel";
 
 type CardHandle = InstanceType<typeof ReleaseCard>;
 
 const changelog = useQuery(changelogQuery);
-const showOlder = ref(false);
+const shownCount = ref(RELEASES_SHOWN_FIRST);
 const cards = new Map<number, CardHandle>();
 
 const releases = computed(() => changelog.data.value?.releases ?? []);
 const currentVersion = computed(() => changelog.data.value?.current_version ?? "");
 const developmentBuild = computed(() => isDevelopmentVersion(currentVersion.value));
-const shownReleases = computed(() =>
-  showOlder.value ? releases.value : releases.value.slice(0, RELEASES_SHOWN_FIRST),
-);
+const shownReleases = computed(() => releases.value.slice(0, shownCount.value));
 
 const isCardHandle = (value: unknown): value is CardHandle =>
   typeof value === "object" && value !== null && "focusHeading" in value;
@@ -77,8 +70,9 @@ const rememberCard = (index: number, card: Element | ComponentPublicInstance | n
 };
 
 const revealOlder = async () => {
-  showOlder.value = true;
+  const firstRevealed = shownCount.value;
+  shownCount.value += OLDER_RELEASES_STEP;
   await nextTick();
-  cards.get(RELEASES_SHOWN_FIRST)?.focusHeading();
+  cards.get(firstRevealed)?.focusHeading();
 };
 </script>

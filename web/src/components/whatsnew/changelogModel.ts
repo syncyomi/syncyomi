@@ -38,6 +38,7 @@ export type SeenVersionDecision =
     };
 
 export const RELEASES_SHOWN_FIRST = 5;
+export const OLDER_RELEASES_STEP = 10;
 export const RELEASES_SHOWN_AFTER_UPDATE = 5;
 
 const GROUP_LABELS = {

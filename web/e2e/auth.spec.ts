@@ -149,6 +149,18 @@ test.describe.serial("auth", () => {
     await expect(page.getByRole("heading", { level: 2, name: "v1.8.1" })).toBeVisible();
   });
 
+  test("what's new reveals older releases in steps", async ({ page }) => {
+    await login(page);
+    await page.getByRole("link", { name: "What's new" }).click();
+    const releases = page.getByRole("list", { name: "Releases" }).getByRole("heading", { level: 2 });
+    await expect(releases).toHaveCount(5);
+
+    await page.getByRole("button", { name: "Show older releases" }).click();
+
+    await expect(releases).toHaveCount(15);
+    await expect(releases.nth(5)).toBeFocused();
+  });
+
   test("a wrong current password is rejected and keeps the session", async ({
     page,
   }) => {
