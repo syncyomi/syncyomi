@@ -118,7 +118,7 @@ The same view shows which devices have synced with the key, when they were last 
 
 ## Notifications
 
-Notification targets are managed on the *Notifications* page. Each message has a title such as `Sync failed`, one sentence such as `Pixel 9 could not sync to phone.` and, when known, the device, the API key and the app. When a sync ends, the message also says how long it took and what it changed, for example `12 chapters read · 2 manga added · 1 category renamed`: the same words as the sync history on the *Keys* page, at most four kinds followed by `and more`. Devices on the older sync method send neither. The device is shown by the name you gave it in the web UI, otherwise by the name it reports, and as `A device` when it has none.
+Notification targets are managed on the *Notifications* page. Each message has a title such as `Sync failed`, one sentence such as `Pixel 9 could not sync to phone.` and, when known, the device, the API key and the app. A completed sync also says how long it took, `Pixel 9 finished syncing to phone in 3.2 s.`, and what it changed, for example `12 chapters read · 2 manga added · 1 category renamed`: the same words as the sync history on the *Keys* page, at most four kinds followed by `and more`, without the history's note that the rest was already here. Devices on the older sync method send neither. The device is shown by the name you gave it in the web UI, otherwise by the name it reports, and as `A device` when it has none.
 
 A failed sync also carries a short cause when the server recognises the app's error (the same causes the *Keys* page shows), next to the app's own message.
 
@@ -132,9 +132,11 @@ Turn on *Deliver routine syncs quietly* for a target and started, completed and 
 |---|---|
 | Discord | is posted with the `SUPPRESS_NOTIFICATIONS` flag (`"flags": 4096`), like a message starting with `@silent` |
 | Telegram | sets `disable_notification` |
-| ntfy | has priority 1 instead of 2 |
+| ntfy | is unchanged: these messages already have priority 2, which ntfy delivers without sound or vibration |
 | Notifiarr | has `"quiet": true` in `data` |
 | Webhook | has `"quiet": true` |
+
+For Notifiarr and a webhook the flag is information for the receiver. It silences nothing by itself.
 
 ### Link back to the web UI
 
@@ -144,9 +146,9 @@ Set `publicUrl` in `config.toml` to the address you open SyncYomi at and restart
 
 | Service | Message |
 |---|---|
-| Discord | One embed posted as `SyncYomi`: title, sentence and cause, fields *Device*, *Key* and *App* on one row, *Duration* below them, *Changes* when something changed, the app's own message under *Details*, a colour by outcome. Mentions are off, and a name that looks like a link or a mention is shown as code. |
-| Telegram | Bold title, sentence, cause, a `Device: … · Key: …` line, `Changes: …` when something changed, `Took 3.2 s`, the app's own message as code and an *Open SyncYomi* link. Link previews are off, and a name that looks like a link, mention or hashtag is shown as code. |
-| ntfy | The title and the sentence, cause, changes, `Took 3.2 s` and app's own message as plain text. Priority 4 for a failed sync, a sync error and a blocked login, 2 for a started, completed or cancelled sync, 3 otherwise. One tag by outcome (`white_check_mark`, `x`, `warning`, `arrows_counterclockwise`, `lock`, `arrow_up`). Tapping the notification opens the link. |
+| Discord | One embed posted as `SyncYomi`: title, sentence and cause, fields *Device*, *Key* and *App*, *Changes* when a completed sync changed something, the app's own message under *Details*, a colour by outcome. Mentions are off, and a name that looks like a link or a mention is shown as code. |
+| Telegram | Bold title, sentence, cause, a `Device: … · Key: …` line, `Changes: …` when a completed sync changed something, the app's own message as code and an *Open SyncYomi* link. Link previews are off, and a name that looks like a link, mention or hashtag is shown as code. |
+| ntfy | The title and the sentence, cause, changes of a completed sync and app's own message as plain text. Priority 4 for a failed sync, a sync error and a blocked login, 2 for a started, completed or cancelled sync, 3 otherwise. One tag by outcome (`white_check_mark`, `x`, `warning`, `arrows_counterclockwise`, `lock`, `arrow_up`). Tapping the notification opens the link. |
 | Notifiarr | The same route and envelope as before (`{"event": …, "data": {…}}`). `data` holds `subject`, `message`, `event`, `timestamp` and the structured objects of the webhook schema below. |
 | Webhook | JSON, see below. |
 
@@ -195,14 +197,14 @@ Authorization: Bearer <token>        (only when a token is set)
 | `version` | always | schema version, `2`. Bodies without it are the older schema, which had only the next four fields |
 | `event` | always | `SYNC_STARTED`, `SYNC_SUCCESS`, `SYNC_FAILED`, `SYNC_ERROR`, `SYNC_CANCELLED`, `SERVER_UPDATE_AVAILABLE`, `PASSWORD_CHANGED`, `PASSKEY_ADDED` or `LOGIN_BLOCKED` |
 | `subject` | always | the title, plain text |
-| `message` | always | the sentence, followed by the cause when one is known, and on a second line what the sync changed when it changed something; plain text. It no longer contains `**bold**` markers, and for `SERVER_UPDATE_AVAILABLE` it is a sentence, not the bare version: read `update.new_version` instead |
+| `message` | always | the sentence, followed by the cause when one is known; plain text. It no longer contains `**bold**` markers, and for `SERVER_UPDATE_AVAILABLE` it is a sentence, not the bare version: read `update.new_version` instead |
 | `timestamp` | always | RFC 3339 in UTC |
 | `protocol` | sync events, when known | `v1` or `v2`, the sync protocol the device last used |
 | `key` | sync events, when the key has a name | `name` of the API key |
 | `device` | sync events, when the device identified itself | `id`, `name` (the name you gave it, else the name it reports), `app_name`, `app_version`; each left out when unknown |
 | `failure` | a failed, errored or cancelled sync that came with a message | `cause` (a short sentence, left out when the error is not recognised) and `detail` (the app's own message, unchanged) |
-| `sync` | a sync that ended, when the device uses the current sync method | `duration_ms`; `kind`, `full` or `delta`, left out when the sync ended before uploading anything; `uploaded_items` and `sent_items`, the items the device uploaded and received; `changes`, the counts of the [sync history](api.md) under the same names (`manga_added`, `chapters_read`, `categories_renamed`, …) |
-| `quiet` | only when the message is delivered quietly | `true` |
+| `sync` | a sync that ended, when the device uses the current sync method | `duration_ms`; `kind`, `full` or `delta`, left out when the sync ended before uploading anything; `uploaded_items` and `sent_items`, the items the device uploaded and received; `changes`, the counts of the [sync history](api.md) under the same names (`manga_added`, `chapters_read`, `categories_renamed`, …), every key present, zeros included. Sent for every ending, also a failed or cancelled one |
+| `quiet` | a started, completed or cancelled sync of a target with quiet delivery on | `true`; for the receiver to act on |
 | `update` | `SERVER_UPDATE_AVAILABLE` | `current_version`, `new_version`, `release_url` |
 | `login_block` | `LOGIN_BLOCKED` | `address` and `duration_seconds` |
 | `passkey` | `PASSKEY_ADDED` | `name` of the new passkey |
