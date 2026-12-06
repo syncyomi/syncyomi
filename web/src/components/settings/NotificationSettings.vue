@@ -21,7 +21,7 @@
 
     <div v-if="!isLoading">
       <v-card-item v-if="dataTableComputed.length <= 0">
-        <h3 class="text-center">No notifications!</h3>
+        <h2 class="text-center">No notifications!</h2>
       </v-card-item>
 
       <v-table v-if="data && dataTableComputed.length > 0">
