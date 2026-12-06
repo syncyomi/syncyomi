@@ -97,6 +97,11 @@ func runCheck(dir string, stdout, stderr io.Writer) int {
 	if reportProblems(stderr, problems) {
 		return exitProblem
 	}
+	for _, file := range files {
+		if file.change.Author != "" {
+			fmt.Fprintln(stdout, authorLineNote(file))
+		}
+	}
 	fmt.Fprintf(stdout, "%d change file(s) valid\n", len(files))
 	return exitOK
 }
@@ -118,8 +123,17 @@ func runRelease(dir, version, date string, stderr io.Writer, d deps) int {
 
 	resolver := resolver{history: d.history(dir), accounts: d.accounts, stderr: stderr}
 	pending := make([]changelog.Pending, 0, len(files))
+	var rejected []error
 	for _, file := range files {
-		pending = append(pending, resolver.resolve(file))
+		resolved, err := resolver.resolve(file)
+		if err != nil {
+			rejected = append(rejected, err)
+			continue
+		}
+		pending = append(pending, resolved)
+	}
+	if reportProblems(stderr, rejected) {
+		return exitProblem
 	}
 
 	compiled, err := changelog.Compile(pending, existing, version, date)

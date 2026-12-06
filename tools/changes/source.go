@@ -42,6 +42,7 @@ type account struct {
 
 type accountLookup interface {
 	Account(sha string) (account, error)
+	UserType(login string) (string, error)
 }
 
 type gitHistory struct{ dir string }
@@ -71,22 +72,42 @@ func ghArgs(repository, sha string) []string {
 	return []string{"api", "repos/" + repository + "/commits/" + sha, "--jq", "[.author.login, .author.type] | @tsv"}
 }
 
+func ghUserArgs(login string) []string {
+	return []string{"api", "users/" + login, "--jq", ".type"}
+}
+
 func (g ghAccounts) Account(sha string) (account, error) {
+	out, err := runGH(ghArgs(g.repository, sha))
+	if err != nil {
+		return account{}, err
+	}
+	return parseAccount(out), nil
+}
+
+func (g ghAccounts) UserType(login string) (string, error) {
+	out, err := runGH(ghUserArgs(login))
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
+func runGH(args []string) (string, error) {
 	gh, err := exec.LookPath("gh")
 	if err != nil {
-		return account{}, errors.New("gh is not installed")
+		return "", errors.New("gh is not installed")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, gh, ghArgs(g.repository, sha)...)
+	cmd := exec.CommandContext(ctx, gh, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return account{}, fmt.Errorf("gh api: %w: %s", err, strings.TrimSpace(stderr.String()))
+		return "", fmt.Errorf("gh api: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
-	return parseAccount(string(out)), nil
+	return string(out), nil
 }
 
 func parseAccount(output string) account {
@@ -122,25 +143,29 @@ type resolver struct {
 	stderr   io.Writer
 }
 
-func (r resolver) resolve(file pendingFile) changelog.Pending {
+func (r resolver) resolve(file pendingFile) (changelog.Pending, error) {
 	pending := changelog.Pending{Change: file.change}
 
 	missing := "author or PR"
 	if pending.Author != "" {
 		missing = "PR"
+		fmt.Fprintf(r.stderr, "info: %s\n", authorLineNote(file))
+		if err := r.checkAuthorLine(file); err != nil {
+			return pending, err
+		}
 	}
 	added, committed, err := r.history.AddedIn(file.path)
 	if err != nil {
 		r.warn(file, "no "+missing+" recorded: "+err.Error())
-		return pending
+		return pending, nil
 	}
 	if !committed {
 		r.warn(file, "no "+missing+" recorded: no commit adds this file")
-		return pending
+		return pending, nil
 	}
 	pending.PR = pullRequestNumber(added.Subject)
 	if pending.Author != "" {
-		return pending
+		return pending, nil
 	}
 
 	fetched, err := r.accounts.Account(added.SHA)
@@ -149,12 +174,28 @@ func (r resolver) resolve(file pendingFile) changelog.Pending {
 		r.warn(file, "no author recorded: "+err.Error())
 	case fetched.Type == botAccountType:
 		r.warn(file, fmt.Sprintf("no author recorded: %s is a bot account; add an author line to the change file to credit a person", fetched.Login))
-	case !changelog.ValidLogin(fetched.Login) || fetched.Login == "null":
+	case !changelog.ValidLogin(fetched.Login):
 		r.warn(file, fmt.Sprintf("no author recorded: commit %s has no usable GitHub login", added.SHA))
 	default:
 		pending.Author = fetched.Login
 	}
-	return pending
+	return pending, nil
+}
+
+func (r resolver) checkAuthorLine(file pendingFile) error {
+	kind, err := r.accounts.UserType(file.change.Author)
+	if err != nil {
+		r.warn(file, fmt.Sprintf("could not check that @%s is not a bot account: %v", file.change.Author, err))
+		return nil
+	}
+	if kind == botAccountType {
+		return fmt.Errorf("%s: author @%s is a bot account; name the person responsible instead", file.path, file.change.Author)
+	}
+	return nil
+}
+
+func authorLineNote(file pendingFile) string {
+	return fmt.Sprintf("%s: credits @%s (author line)", file.path, file.change.Author)
 }
 
 func (r resolver) warn(file pendingFile, reason string) {

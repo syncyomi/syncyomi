@@ -18,6 +18,21 @@ type stubLogins struct {
 	types map[string]string
 	err   error
 	asked []string
+
+	userTypes map[string]string
+	userErr   error
+	userAsked []string
+}
+
+func (s *stubLogins) UserType(login string) (string, error) {
+	s.userAsked = append(s.userAsked, login)
+	if s.userErr != nil {
+		return "", s.userErr
+	}
+	if kind, ok := s.userTypes[login]; ok {
+		return kind, nil
+	}
+	return "User", nil
 }
 
 func (s *stubLogins) Account(sha string) (account, error) {
@@ -290,7 +305,7 @@ func TestRelease_FallsBackToNoAuthorWhenTheLookupFails(t *testing.T) {
 		logins *stubLogins
 	}{
 		{"lookup error", &stubLogins{err: errors.New("gh: not found")}},
-		{"null login", &stubLogins{}},
+		{"no login", &stubLogins{}},
 		{"unsafe login", &stubLogins{}},
 	}
 	for _, tc := range tests {
@@ -299,8 +314,8 @@ func TestRelease_FallsBackToNoAuthorWhenTheLookupFails(t *testing.T) {
 			r.write(".changes/a.md", changeFile("fix", "A."))
 			sha := r.commit("fix: a (#3)", ".changes/a.md")
 			switch tc.name {
-			case "null login":
-				tc.logins.bySHA = map[string]string{sha: "null"}
+			case "no login":
+				tc.logins.bySHA = map[string]string{sha: ""}
 			case "unsafe login":
 				tc.logins.bySHA = map[string]string{sha: "bad login\n@evil"}
 			}
@@ -385,7 +400,7 @@ func TestRelease_AnAuthorLineWinsAndSkipsTheLookup(t *testing.T) {
 
 			got := r.run(logins, "release", "--version", "1.9.0")
 
-			if got.code != 0 || got.stderr != "" {
+			if got.code != 0 || strings.Contains(got.stderr, "warning") {
 				t.Fatalf("exit %d, stderr %q", got.code, got.stderr)
 			}
 			entry := releases(t, r)[0].Entries[0]
@@ -396,6 +411,127 @@ func TestRelease_AnAuthorLineWinsAndSkipsTheLookup(t *testing.T) {
 				t.Errorf("the account was looked up anyway: %v", logins.asked)
 			}
 		})
+	}
+}
+
+func TestRelease_AnAuthorLineSurvivesAFailedCommitLookup(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(r *repo)
+	}{
+		{"git cannot read the history", func(r *repo) {}},
+		{"no commit adds the file", func(r *repo) { r.commit("chore: seed", "internal/changelog/releases.json") }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRepo(t)
+			tc.setup(r)
+			r.write(".changes/a.md", authoredChangeFile("fix", "kaiserbh", "A."))
+
+			got := r.run(&stubLogins{}, "release", "--version", "1.9.0")
+
+			if got.code != 0 {
+				t.Fatalf("exit %d, stderr %q", got.code, got.stderr)
+			}
+			entry := releases(t, r)[0].Entries[0]
+			if entry.Author != "kaiserbh" || entry.PR != 0 {
+				t.Errorf("entry: got %+v, want author kaiserbh and pr 0", entry)
+			}
+			var warnings []string
+			for _, line := range strings.Split(got.stderr, "\n") {
+				if strings.HasPrefix(line, "warning:") {
+					warnings = append(warnings, line)
+				}
+			}
+			if len(warnings) != 1 || !strings.Contains(warnings[0], "a.md") || !strings.Contains(warnings[0], "no PR recorded") {
+				t.Fatalf("want one warning naming the file and the missing PR, got %q", warnings)
+			}
+			if strings.Contains(warnings[0], "author") || strings.Contains(warnings[0], "kaiserbh") {
+				t.Errorf("the warning must not mention the author: %q", warnings[0])
+			}
+		})
+	}
+}
+
+func TestRelease_SaysWhenItUsesAnAuthorLine(t *testing.T) {
+	r := newRepo(t)
+	r.write(".changes/a.md", authoredChangeFile("fix", "@kaiserbh", "A."))
+	r.write(".changes/b.md", changeFile("fix", "B."))
+	shaA := r.commit("fix: both (#3)", ".changes/a.md", ".changes/b.md")
+
+	got := r.run(&stubLogins{bySHA: map[string]string{shaA: "someone"}}, "release", "--version", "1.9.0")
+
+	if want := "info: .changes/a.md: credits @kaiserbh (author line)\n"; !strings.Contains(got.stderr, want) {
+		t.Errorf("stderr %q does not contain %q", got.stderr, want)
+	}
+	if strings.Contains(got.stderr, "b.md") {
+		t.Errorf("a file without an author line was mentioned: %q", got.stderr)
+	}
+}
+
+func TestRelease_FailsWhenAnAuthorLineNamesABot(t *testing.T) {
+	r := newRepo(t)
+	r.write(".changes/a.md", authoredChangeFile("fix", "helper-bot", "A."))
+	r.write(".changes/b.md", changeFile("fix", "B."))
+	r.commit("fix: both (#3)", ".changes/a.md", ".changes/b.md")
+	logins := &stubLogins{userTypes: map[string]string{"helper-bot": "Bot"}}
+
+	got := r.run(logins, "release", "--version", "1.9.0")
+
+	if got.code != 1 || !strings.Contains(got.stderr, ".changes/a.md") || !strings.Contains(got.stderr, "helper-bot") {
+		t.Errorf("exit %d, stderr %q", got.code, got.stderr)
+	}
+	if !r.exists(".changes/a.md") || !r.exists(".changes/b.md") || r.read("internal/changelog/releases.json") != "[]\n" {
+		t.Error("a failed release touched the repository")
+	}
+}
+
+func TestRelease_KeepsAnAuthorLineWhenTheBotCheckCannotRun(t *testing.T) {
+	r := newRepo(t)
+	r.write(".changes/a.md", authoredChangeFile("fix", "kaiserbh", "A."))
+	r.commit("fix: a (#3)", ".changes/a.md")
+	logins := &stubLogins{userErr: errors.New("gh: offline")}
+
+	got := r.run(logins, "release", "--version", "1.9.0")
+
+	if got.code != 0 {
+		t.Fatalf("exit %d, stderr %q", got.code, got.stderr)
+	}
+	if entry := releases(t, r)[0].Entries[0]; entry.Author != "kaiserbh" || entry.PR != 3 {
+		t.Errorf("entry: got %+v", entry)
+	}
+	if !strings.Contains(got.stderr, "warning: .changes/a.md") || !strings.Contains(got.stderr, "offline") {
+		t.Errorf("no warning about the unverified author: %q", got.stderr)
+	}
+}
+
+func TestRelease_ChecksNoAccountForAFileWithoutAnAuthorLine(t *testing.T) {
+	r := newRepo(t)
+	r.write(".changes/a.md", changeFile("fix", "A."))
+	sha := r.commit("fix: a (#3)", ".changes/a.md")
+	logins := &stubLogins{bySHA: map[string]string{sha: "alice"}}
+
+	r.run(logins, "release", "--version", "1.9.0")
+
+	if len(logins.userAsked) != 0 {
+		t.Errorf("users were looked up: %v", logins.userAsked)
+	}
+}
+
+func TestCheck_ListsFilesWithAnAuthorLineWithoutTheNetwork(t *testing.T) {
+	r := newRepo(t)
+	r.write(".changes/a.md", authoredChangeFile("fix", "@kaiserbh", "A."))
+	r.write(".changes/b.md", changeFile("fix", "B."))
+	logins := &stubLogins{}
+
+	got := r.run(logins, "check")
+
+	want := ".changes/a.md: credits @kaiserbh (author line)\n2 change file(s) valid\n"
+	if got.code != 0 || got.stdout != want {
+		t.Errorf("exit %d, stdout %q, want %q", got.code, got.stdout, want)
+	}
+	if len(logins.userAsked) != 0 || len(logins.asked) != 0 {
+		t.Error("check made a lookup")
 	}
 }
 
@@ -542,6 +678,14 @@ func TestGHArgs_QueryTheCommitInTheConfiguredRepository(t *testing.T) {
 	got := strings.Join(ghArgs("owner/name", "abc123"), " ")
 
 	if want := "api repos/owner/name/commits/abc123 --jq [.author.login, .author.type] | @tsv"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestGHUserArgs_QueryTheAccountType(t *testing.T) {
+	got := strings.Join(ghUserArgs("octo-cat"), " ")
+
+	if want := "api users/octo-cat --jq .type"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
