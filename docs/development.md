@@ -68,12 +68,12 @@ The release-please PR is also tagged with the version it will ship, for example 
 
 ## Change files
 
-Release notes shown in the web UI and on the GitHub release come from small Markdown files, not from PR titles. A PR that changes what someone running the server sees adds one `.changes/<name>.md` with a `type` (`feature`, `fix`, `docs` or `internal`) and one plain sentence; the `change-file` check fails without it unless the PR title is `chore`, `ci`, `build`, `style`, `test`, `deps`, `refactor` or `revert`, the PR comes from dependabot or release-please, or it carries the `no-changelog` label. The format and examples are in [`.changes/README.md`](../.changes/README.md).
+The release history shown in the web UI comes from small Markdown files, not from PR titles. A PR that changes what someone running the server sees adds one `.changes/<name>.md` with a `type` (`feature`, `fix`, `docs` or `internal`) and one plain sentence; the `change-file` check fails without it unless the PR title is `chore`, `ci`, `build`, `style`, `test`, `deps`, `refactor` or `revert`, the PR comes from dependabot or release-please, or it carries the `no-changelog` label. The format and examples are in [`.changes/README.md`](../.changes/README.md).
 
 ```bash
 go run ./tools/changes check                     # validate the pending files
 go run ./tools/changes release --version 1.9.0   # compile them into internal/changelog/releases.json (the change-notes workflow does this on the release PR)
-go run ./tools/changes notes --version 1.9.0     # print the GitHub release notes for a version
+go run ./tools/changes notes --version 1.9.0     # print a version's history as Markdown, for a GitHub release
 ```
 
 ## Conventions

@@ -1,6 +1,6 @@
 # Change files
 
-Every pull request that changes what someone running SyncYomi sees adds one small file here. The files become the release notes shown in the web UI and on the GitHub release, so write them for the person running the server, not for reviewers.
+Every pull request that changes what someone running SyncYomi sees adds one small file here. The files become the release history shown in the web UI (`go run ./tools/changes notes --version X.Y.Z` prints the same history as Markdown, for a GitHub release), so write them for the person running the server, not for reviewers.
 
 ## When you need one
 
@@ -20,7 +20,7 @@ Sign in with a passkey: your fingerprint, face or a security key.
 ```
 
 - `type` is one of `feature`, `fix`, `docs` or `internal`. Nothing else is allowed in the front matter.
-- The text is one paragraph of plain text, 1 to 300 characters: no headings, no lists, no blank lines.
+- The text is one paragraph of plain text, 1 to 300 characters: no headings, lists, quotes, tables or blank lines, and no links, mentions or HTML (`<`, `@`, `[text](url)`). Inline code in single backticks is fine.
 - Say what the person running the server gets or no longer suffers from. Leave out class names, internal endpoints and PR numbers.
 
 Check your file with `go run ./tools/changes check`.
@@ -34,8 +34,8 @@ Check your file with `go run ./tools/changes check`.
 | `docs` | documentation people read | `A new guide explains how to run SyncYomi behind an SSO proxy.` |
 | `internal` | protocol or test plumbing nobody running the server notices | `Deltas now carry deletions explicitly, so clients can learn about them without a full sync.` |
 
-Entries of type `internal` are kept in the history but left out of the GitHub release notes.
+Entries of type `internal` stay in the history but are left out of the Markdown the `notes` command prints.
 
 ## Author and PR number
 
-Leave them out. When the release PR is prepared, the `change-notes` workflow looks up the commit that added each file, takes the PR number from the squash commit title and the author from GitHub, then moves the entries into `internal/changelog/releases.json` and deletes the files. Do not edit `releases.json` by hand.
+Leave them out. When the release PR is prepared, the `change-notes` workflow looks up the commit that added each file, takes the PR number from the squash commit title and the author from GitHub, then moves the entries into `internal/changelog/releases.json` and deletes the files. Do not edit `releases.json` by hand, and do not rename a change file after it is merged: the credit follows the commit that added it.
