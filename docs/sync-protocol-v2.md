@@ -244,7 +244,9 @@ merge, as for any merge. `X-Sync-Full-Requested` keeps its meaning. The response
   content stored, writes nothing, leaves the cursor where it is and gets the same answer. A
   failed part is retried on its own, and parts may run in any order or concurrently, the server
   serializing them per API key.
-- The server keeps no state between parts.
+- The server keeps no state between parts. The sync history in the web UI adds up what the
+  parts of one sync changed, but only observes: no request reads it and a part is answered the
+  same without it.
 - Cost: a part request does work proportional to its part, not to the library. The only
   library-wide read is the list of live manga keys with their `seq`, without payloads. Payloads
   are read for the part's items, the categories, and in part 0 the settings; the merge's lookup
@@ -506,6 +508,10 @@ flowchart TD
   and `X-Sync-Full-Requested` is returned.
 
 ## Protocol v1 on a v2 server
+
+> **Deprecated: protocol v1.** `GET`/`PUT /api/sync/content` is deprecated in SyncYomi 1.9.0
+> and will be removed in 2.0. Sync history and live sync progress need v2: syncs made with v1
+> are not recorded.
 
 `PUT /api/sync/content` stores the uploaded bytes verbatim as the key's raw blob and imports
 them into the item store on a best-effort basis (as a full request from a device called

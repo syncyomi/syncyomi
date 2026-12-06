@@ -101,6 +101,9 @@ when its client disconnects, so a retry with the old cursor finds the same conte
 | `sync_data_history` | the last *N* payloads (`syncHistoryLimit`): v1 uploads and each render, so a bad sync can be rolled back from the web UI |
 | `sync_device` | devices seen for the key (from `X-Device-ID`/`X-Device-Name`/`X-App-Name`/`X-App-Version` headers or the `device_id`/`device_name` fields of sync events), the name a user gave each one, last seen time and last reported status |
 | `sync_status` | last successful upload, last reported event and message |
+| `sync_log` | the sync history: one row per finished v2 sync with what it changed, the newest 200 per key |
+
+The sync service also keeps one open sync per device in memory while that device is syncing (opened by `SYNC_STARTED` or its first v2 request, closed by its closing event, two minutes of silence or shutdown) and writes it to `sync_log` when it closes. This is observation only: no request reads it, and the protocol still keeps no state between requests or parts.
 
 ### Why the merge moved to the server
 
