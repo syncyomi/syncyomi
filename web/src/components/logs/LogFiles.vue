@@ -2,15 +2,15 @@
   <section :aria-labelledby="headingId" class="min-w-0">
     <Card class="gap-0 py-0">
       <CardHeader class="gap-0.5 px-4 pt-4 pb-3">
-        <h2 :id="headingId" class="text-[15px] font-semibold">Log files</h2>
-        <CardDescription class="text-[13px]">
+        <h2 :id="headingId" class="text-[0.9375rem] font-semibold">Log files</h2>
+        <CardDescription class="text-[0.8125rem]">
           Downloads hide API keys, tokens, passwords and notification addresses. The live view and files
           on disk do not, so check before sharing.
         </CardDescription>
-        <CardDescription v-if="logPath" class="text-[13px]">
+        <CardDescription v-if="logPath" class="text-[0.8125rem]">
           Written to <span class="font-mono break-all">{{ logPath }}</span>
         </CardDescription>
-        <CardDescription v-if="rotation" class="text-[13px]">{{ rotation }}</CardDescription>
+        <CardDescription v-if="rotation" class="text-[0.8125rem]">{{ rotation }}</CardDescription>
       </CardHeader>
 
       <CardContent v-if="filesQuery.isLoading.value" aria-busy="true" class="flex flex-col gap-3 border-t px-4 py-3">
@@ -33,8 +33,8 @@
           variant="outline"
         >
           <ItemContent class="min-w-0 gap-0">
-            <ItemTitle class="font-mono text-[13px] font-normal break-all">{{ file.filename }}</ItemTitle>
-            <ItemDescription class="line-clamp-none text-[13px]">
+            <ItemTitle class="font-mono text-[0.8125rem] font-normal break-all">{{ file.filename }}</ItemTitle>
+            <ItemDescription class="line-clamp-none text-[0.8125rem]">
               {{ file.size }} · changed <RelativeTime :value="file.updated_at" />
             </ItemDescription>
           </ItemContent>

@@ -1,7 +1,7 @@
 <template>
   <section :aria-labelledby="titleId">
     <Card class="flex-row flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2">
-      <div class="flex min-w-0 flex-[1_1_320px] flex-wrap items-center gap-x-3">
+      <div class="flex min-w-0 flex-[1_1_20rem] flex-wrap items-center gap-x-3">
         <h2 :id="titleId" class="flex items-center gap-2 py-2 font-medium">
           {{ title }}
           <span v-if="configLoading" class="inline-flex items-center">

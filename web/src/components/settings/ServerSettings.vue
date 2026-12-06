@@ -22,9 +22,9 @@
       <template v-else>
         <dl class="flex flex-col">
           <div v-for="item in rows" :key="item.kind" :class="ROW_CLASS">
-            <dt class="flex-[0_0_160px] text-muted-foreground">{{ item.label }}</dt>
-            <dd class="flex min-w-0 flex-[1_1_240px] flex-wrap items-center gap-x-2 gap-y-1 break-words">
-              <span :class="item.monospace && 'font-mono text-[13px]'">{{ item.value }}</span>
+            <dt class="flex-[0_0_10rem] text-muted-foreground">{{ item.label }}</dt>
+            <dd class="flex min-w-0 flex-[1_1_15rem] flex-wrap items-center gap-x-2 gap-y-1 break-words">
+              <span :class="item.monospace && 'font-mono text-[0.8125rem]'">{{ item.value }}</span>
               <Badge
                 v-if="item.kind === 'version' && release"
                 as-child
@@ -35,12 +35,12 @@
                   {{ displayVersion(normalizeVersion(release.tag_name)) }} available
                 </RouterLink>
               </Badge>
-              <span v-if="item.extra" class="font-mono text-[13px] text-muted-foreground">{{ item.extra }}</span>
+              <span v-if="item.extra" class="font-mono text-[0.8125rem] text-muted-foreground">{{ item.extra }}</span>
             </dd>
           </div>
         </dl>
         <CardContent class="border-t px-4 py-3 sm:px-5">
-          <CardDescription class="text-[13px]">
+          <CardDescription class="text-[0.8125rem]">
             Change the address in <code class="font-mono">config.toml</code>, then restart the server.
           </CardDescription>
         </CardContent>
@@ -48,7 +48,7 @@
           <Field class="gap-4 has-[>[data-slot=field-content]]:items-center" orientation="horizontal">
             <FieldContent class="gap-0">
               <FieldLabel :for="switchId" class="text-base leading-normal">Check for updates</FieldLabel>
-              <FieldDescription :id="switchHintId" class="text-[13px]">
+              <FieldDescription :id="switchHintId" class="text-[0.8125rem]">
                 Checks GitHub for new releases.
               </FieldDescription>
             </FieldContent>

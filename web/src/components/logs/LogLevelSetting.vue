@@ -2,7 +2,7 @@
   <section :aria-labelledby="headingId" class="min-w-0">
     <Card class="gap-0 py-0">
       <CardHeader class="px-4 pt-4">
-        <h2 :id="headingId" class="text-[15px] font-semibold">Log level</h2>
+        <h2 :id="headingId" class="text-[0.9375rem] font-semibold">Log level</h2>
       </CardHeader>
       <CardContent class="px-4 pt-2 pb-4">
         <Field class="gap-2">

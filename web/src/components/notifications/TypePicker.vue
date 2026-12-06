@@ -1,9 +1,9 @@
 <template>
-  <ul class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
+  <ul class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11.25rem),1fr))] gap-3">
     <li v-for="(type, index) in NOTIFICATION_TYPES" :key="type">
       <Item
         as-child
-        class="min-h-[72px] w-full flex-col items-start gap-0.5 rounded-lg bg-card px-3.5 py-3 text-left hover:bg-accent"
+        class="min-h-18 w-full flex-col items-start gap-0.5 rounded-lg bg-card px-3.5 py-3 text-left hover:bg-accent"
         variant="outline"
       >
         <button
@@ -13,7 +13,7 @@
           @click="emit('pick', type)"
         >
           <span class="font-semibold" data-type-label>{{ TYPE_DETAILS[type].label }}</span>
-          <span class="text-[13px] text-muted-foreground">{{ TYPE_DETAILS[type].hint }}</span>
+          <span class="text-[0.8125rem] text-muted-foreground">{{ TYPE_DETAILS[type].hint }}</span>
         </button>
       </Item>
     </li>

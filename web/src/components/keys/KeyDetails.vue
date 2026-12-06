@@ -1,38 +1,38 @@
 <template>
-  <div class="flex flex-col">
+  <div class="@container flex flex-col">
     <div v-if="health === 'failed' && status" class="px-4 pb-4 sm:px-5 sm:pb-5">
       <KeyFailurePanel :device="shownDeviceName(status.last_device, allDevices)" :status="status" />
     </div>
 
     <dl class="grid grid-cols-2 gap-3 px-4 pb-4 sm:px-5 sm:pb-5 md:grid-cols-3">
       <Card :class="TILE_CLASS">
-        <dt class="text-[13px] text-muted-foreground">Library</dt>
+        <dt class="text-[0.8125rem] text-muted-foreground">Library</dt>
         <dd v-if="statusLoading"><Skeleton class="mt-1 h-6 w-24" /></dd>
         <template v-else-if="library">
           <dd class="text-xl font-semibold">{{ library.manga }}</dd>
-          <dd class="text-[13px] text-muted-foreground">{{ library.rest }}</dd>
+          <dd class="text-[0.8125rem] text-muted-foreground">{{ library.rest }}</dd>
         </template>
         <template v-else>
           <dd class="text-xl font-semibold">Not counted yet</dd>
-          <dd class="text-[13px] text-muted-foreground">Needs a sync from the latest app.</dd>
+          <dd class="text-[0.8125rem] text-muted-foreground">Needs a sync from the latest app.</dd>
         </template>
       </Card>
 
       <Card :class="TILE_CLASS">
-        <dt class="text-[13px] text-muted-foreground">Devices</dt>
+        <dt class="text-[0.8125rem] text-muted-foreground">Devices</dt>
         <dd v-if="devices.isLoading.value || statusLoading"><Skeleton class="mt-1 h-6 w-24" /></dd>
         <template v-else>
           <dd class="text-xl font-semibold">{{ countOf(shownDevices.length, "device", "devices") }}</dd>
-          <dd v-if="summary" class="text-[13px] text-muted-foreground">{{ summary }}</dd>
+          <dd v-if="summary" class="text-[0.8125rem] text-muted-foreground">{{ summary }}</dd>
         </template>
       </Card>
 
       <Card :class="cn(TILE_CLASS, 'col-span-2 md:col-span-1')">
-        <dt class="text-[13px] text-muted-foreground">Server backup</dt>
+        <dt class="text-[0.8125rem] text-muted-foreground">Server backup</dt>
         <dd v-if="statusLoading"><Skeleton class="mt-1 h-6 w-24" /></dd>
         <template v-else>
           <dd class="text-xl font-semibold">{{ backup.size }}</dd>
-          <dd v-if="backup.savedAt || backup.next" class="text-[13px] text-muted-foreground">
+          <dd v-if="backup.savedAt || backup.next" class="text-[0.8125rem] text-muted-foreground">
             <template v-if="backup.savedAt">Saved <RelativeTime :value="backup.savedAt" /></template
             ><template v-if="backup.savedAt && backup.next"> · </template>{{ backup.next }}
           </dd>
@@ -46,13 +46,15 @@
       </Alert>
     </div>
 
-    <KeyDevices
-      :devices="shownDevices"
-      :is-loading="devices.isLoading.value"
-      :key-value="keyValue"
-      :seq="status?.seq"
-    />
-    <KeyBackups :fetched-at="fetchedAt" :key-value="keyValue" :status="status" />
+    <div class="grid @5xl:grid-cols-2">
+      <KeyDevices
+        :devices="shownDevices"
+        :is-loading="devices.isLoading.value"
+        :key-value="keyValue"
+        :seq="status?.seq"
+      />
+      <KeyBackups class="@5xl:border-l" :fetched-at="fetchedAt" :key-value="keyValue" :status="status" />
+    </div>
   </div>
 </template>
 

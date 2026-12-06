@@ -1,8 +1,8 @@
 <template>
-  <span class="inline-flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
+  <span class="inline-flex flex-wrap items-center gap-x-2 text-[0.8125rem] text-muted-foreground">
     <template v-if="entry.author">
       <Avatar aria-hidden="true" class="size-5.5">
-        <AvatarFallback class="text-[11px] font-semibold text-foreground">
+        <AvatarFallback class="text-[0.6875rem] font-semibold text-foreground">
           {{ initialOf(entry.author) }}
         </AvatarFallback>
       </Avatar>
@@ -33,7 +33,7 @@ import { Button } from "@/components/ui/button";
 import ExternalLink from "@/components/common/ExternalLink.vue";
 import { contributorUrl, hasPullRequest, initialOf, pullRequestUrl } from "./changelogModel";
 
-const LINK_CLASS = "h-auto min-h-11 px-0 text-[13px] font-normal sm:min-h-10";
+const LINK_CLASS = "h-auto min-h-11 px-0 text-[0.8125rem] font-normal sm:min-h-10";
 
 defineProps<{ entry: ChangelogEntry }>();
 </script>

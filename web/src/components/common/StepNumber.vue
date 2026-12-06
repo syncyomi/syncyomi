@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 
 type StepState = "done" | "current" | "upcoming" | "plain";
 
-const BASE_CLASS = "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold";
+const BASE_CLASS = "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[0.8125rem] font-semibold";
 const STATE_CLASSES = {
   done: "bg-callout-good text-callout-good-foreground",
   current: "bg-primary text-primary-foreground",

@@ -11,7 +11,7 @@
     <section :aria-labelledby="keysTitleId" class="min-w-0">
       <Card class="gap-0 py-0">
         <CardHeader :class="CARD_HEADER_CLASS">
-          <h2 :id="keysTitleId" class="grow text-[15px] font-semibold">API keys</h2>
+          <h2 :id="keysTitleId" class="grow text-[0.9375rem] font-semibold">API keys</h2>
           <CardAction class="self-center">
             <Button as-child :class="LINK_BUTTON_CLASS" variant="link">
               <RouterLink :to="{ name: 'Keys' }">Manage<span class="sr-only"> API keys</span></RouterLink>
@@ -28,7 +28,7 @@
                     <Skeleton class="mt-1 h-4 w-32" />
                     <span class="sr-only">, loading</span>
                   </template>
-                  <span v-else-if="row.detail" class="text-[13px] text-muted-foreground"
+                  <span v-else-if="row.detail" class="text-[0.8125rem] text-muted-foreground"
                     ><span class="sr-only">, </span>{{ row.detail }}</span
                   >
                 </ItemContent>
@@ -45,7 +45,7 @@
     <section :aria-labelledby="activityTitleId" class="min-w-0">
       <Card class="gap-0 py-0">
         <CardHeader :class="CARD_HEADER_CLASS">
-          <h2 :id="activityTitleId" class="grow text-[15px] font-semibold">Recent activity</h2>
+          <h2 :id="activityTitleId" class="grow text-[0.9375rem] font-semibold">Recent activity</h2>
           <CardAction class="self-center">
             <Button as-child :class="LINK_BUTTON_CLASS" variant="link">
               <RouterLink :to="{ name: 'Logs' }">View logs</RouterLink>
@@ -72,7 +72,7 @@
                 class="block w-full text-sm leading-normal break-words"
                 >{{ line.text }}</ItemTitle
               >
-              <ItemDescription class="line-clamp-none text-[13px] text-pretty break-words">
+              <ItemDescription class="line-clamp-none text-[0.8125rem] text-pretty break-words">
                 <RelativeTime :value="line.at" /><template v-if="line.detail"> · {{ line.detail }}</template>
               </ItemDescription>
             </Item>
@@ -83,7 +83,9 @@
     </section>
   </div>
 
-  <ServerRow />
+  <div class="grid gap-4 @5xl:grid-cols-2">
+    <ServerRow />
+  </div>
 </template>
 
 <script lang="ts" setup>

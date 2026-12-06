@@ -4,7 +4,7 @@
       <component
         :is="`h${headingLevel}`"
         :class="GROUP_HEADING_CLASSES[group.type]"
-        class="text-[13px] font-semibold"
+        class="text-[0.8125rem] font-semibold"
       >
         {{ group.label }}
       </component>

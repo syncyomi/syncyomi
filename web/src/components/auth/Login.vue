@@ -13,7 +13,7 @@
       </Button>
       <FieldSeparator
         aria-hidden="true"
-        class="my-0 text-[13px] *:data-[slot=field-separator-content]:bg-card"
+        class="my-0 text-[0.8125rem] *:data-[slot=field-separator-content]:bg-card"
       >
         or
       </FieldSeparator>
@@ -64,7 +64,7 @@
     </form>
 
     <template #footer>
-      <p class="text-[13px] text-muted-foreground">
+      <p class="text-[0.8125rem] text-muted-foreground">
         Forgot your password? Run <code class="font-mono whitespace-nowrap text-foreground">syncyomi reset-password</code>
         on the server.
       </p>

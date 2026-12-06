@@ -20,7 +20,7 @@
           <div ref="pageTitleSlot" class="flex min-w-0 flex-1" />
         </template>
       </SiteHeader>
-      <div ref="pageBody" class="flex w-full max-w-240 flex-col gap-5 p-4 md:p-6">
+      <div ref="pageBody" class="@container mx-auto flex w-full max-w-400 flex-col gap-5 p-4 md:p-6">
         <router-view />
       </div>
     </SidebarInset>

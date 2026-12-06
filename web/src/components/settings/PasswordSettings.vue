@@ -3,7 +3,7 @@
     <Card class="gap-0 py-0">
       <CardHeader class="gap-0.5 px-4 pt-4 pb-3 sm:px-5">
         <h2 :id="headingId" class="text-base font-semibold">Password</h2>
-        <CardDescription class="text-[13px]">
+        <CardDescription class="text-[0.8125rem]">
           Changing it signs out your other browsers.
         </CardDescription>
       </CardHeader>

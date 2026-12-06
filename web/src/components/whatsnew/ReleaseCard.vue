@@ -11,7 +11,7 @@
         </h2>
         <Badge v-if="installed" variant="secondary">Installed</Badge>
         <span class="grow" />
-        <time class="text-[13px] text-muted-foreground" :datetime="release.date">
+        <time class="text-[0.8125rem] text-muted-foreground" :datetime="release.date">
           {{ formatReleaseDate(release.date) }}
         </time>
       </CardHeader>

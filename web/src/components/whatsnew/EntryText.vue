@@ -3,7 +3,7 @@
     ><template v-for="(segment, index) in segments" :key="index"
       ><code
         v-if="segment.kind === 'code'"
-        class="rounded-sm bg-muted px-1 py-px font-mono text-[13px]"
+        class="rounded-sm bg-muted px-1 py-px font-mono text-[0.8125rem]"
         >{{ segment.value }}</code
       ><template v-else>{{ segment.value }}</template></template
     ></span

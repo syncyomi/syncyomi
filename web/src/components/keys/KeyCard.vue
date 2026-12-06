@@ -7,7 +7,7 @@
   >
     <Card class="gap-0 py-0">
       <CardHeader class="flex flex-wrap items-center gap-x-5 gap-y-3 p-4 sm:p-5">
-        <div class="flex min-w-0 flex-[1_1_260px] flex-col gap-0.5">
+        <div class="flex min-w-0 flex-[1_1_16.25rem] flex-col gap-0.5">
           <div class="flex flex-wrap items-center gap-2.5">
             <h2
               :id="titleId"

@@ -5,7 +5,7 @@
     </h1>
   </Teleport>
   <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
-    <p class="min-w-0 flex-[1_1_320px] text-muted-foreground">{{ description }}</p>
+    <p class="min-w-0 flex-[1_1_20rem] text-muted-foreground">{{ description }}</p>
     <slot name="actions" />
   </div>
 </template>

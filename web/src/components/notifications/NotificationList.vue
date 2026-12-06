@@ -15,8 +15,8 @@
     @retry="listQuery.refetch()"
   />
 
-  <template v-else>
-    <ul v-if="list.length" aria-label="Notifications" class="flex flex-col gap-5">
+  <div v-else class="grid items-start gap-5 @5xl:grid-cols-2">
+    <ul v-if="list.length" aria-label="Notifications" class="contents" role="list">
       <li v-for="notification in list" :key="notification.id">
         <NotificationCard
           :ref="(card) => rememberCard(notification.id, card)"
@@ -26,20 +26,20 @@
       </li>
     </ul>
 
-    <section :aria-labelledby="addHeadingId">
+    <section :aria-labelledby="addHeadingId" :class="!list.length && 'col-span-full'">
       <Card class="gap-3 border-dashed border-input bg-transparent py-4 shadow-none sm:py-5">
         <CardHeader class="gap-0.5 px-4 sm:px-5">
-          <h2 :id="addHeadingId" class="text-[15px] font-semibold">
+          <h2 :id="addHeadingId" class="text-[0.9375rem] font-semibold">
             {{ list.length ? "Add another" : "No notifications yet" }}
           </h2>
-          <CardDescription v-if="!list.length">Choose where to send messages.</CardDescription>
+          <CardDescription v-if="!list.length" class="text-[0.8125rem]">Choose where to send messages.</CardDescription>
         </CardHeader>
         <CardContent class="px-4 sm:px-5">
           <TypePicker @pick="openCreate" />
         </CardContent>
       </Card>
     </section>
-  </template>
+  </div>
 
   <NotificationDialog
     v-model:open="dialogOpen"
@@ -84,7 +84,7 @@ const dialogOpen = ref(false);
 const editing = ref<Notification | undefined>();
 const pickedType = ref<NotificationType | undefined>();
 
-const openCreate = (type?: NotificationType) => {
+const openCreate = (type: NotificationType) => {
   editing.value = undefined;
   pickedType.value = type;
   dialogOpen.value = true;
@@ -117,6 +117,4 @@ watch(list, async (current) => {
   const next = current[Math.min(index, current.length - 1)];
   if (next) cards.get(next.id)?.focusHeading();
 });
-
-defineExpose({ startAdding: () => openCreate() });
 </script>

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { ApiError } from "@/api/ApiError";
 import type { Notification } from "@/types/Notification";
-import { bodyText, dialog, findButton, mountWithProviders } from "@/test/mountWithProviders";
+import { bodyText, dialog, findButton, isDialogOpen, mountWithProviders } from "@/test/mountWithProviders";
 
 const { notifications } = vi.hoisted(() => ({
   notifications: {
@@ -46,6 +46,12 @@ const cardFor = (name: string): HTMLElement => {
   return card;
 };
 
+const addCardText = (): string => {
+  const picker = document.querySelector("[data-type-option]")?.closest("section");
+  const header = picker?.querySelector("[data-slot='card-header']");
+  return [...(header?.children ?? [])].map((line) => line.textContent?.trim()).join(" ");
+};
+
 const toggleFor = (name: string): HTMLElement => {
   const toggle = cardFor(name).querySelector<HTMLElement>("[role='switch']");
   if (!toggle) throw new Error(`No switch for ${name}`);
@@ -70,12 +76,12 @@ describe("NotificationList", () => {
     expect(document.querySelector("[aria-busy='true'] [data-slot='skeleton']")).not.toBeNull();
   });
 
-  it("explains notifications and offers every supported type when there are none", async () => {
+  it("offers every supported type when there are none", async () => {
     notifications.getAll.mockResolvedValue([]);
 
     await mountList();
 
-    expect(bodyText()).toContain("Choose where to send messages.");
+    expect(addCardText()).toBe("No notifications yet Choose where to send messages.");
     const types = [...document.querySelectorAll("[data-type-option]")].map(
       (option) => option.querySelector("[data-type-label]")?.textContent?.trim(),
     );
@@ -95,7 +101,8 @@ describe("NotificationList", () => {
     expect(cardFor("Sync alerts").textContent).toContain("a sync has an error");
     expect(cardFor("Phone push").textContent).toContain("ntfy · off");
     expect(cardFor("Phone push").textContent).toContain("No events chosen");
-    expect(bodyText()).toContain("Add another");
+    expect(addCardText()).toBe("Add another");
+    expect(document.querySelectorAll("[data-type-option]")).toHaveLength(5);
   });
 
   it("turns a destination off at once and back on when saving fails", async () => {
@@ -271,6 +278,22 @@ describe("NotificationList", () => {
 
     expect(dialog().textContent).toContain("Webhook URL");
     expect(dialog().textContent).not.toContain("Bot token");
+  });
+
+  it("returns focus to the picked type when the form closes without saving", async () => {
+    notifications.getAll.mockResolvedValue([]);
+    await mountList();
+    const discord = findButton(/^Discord/);
+
+    discord.focus();
+    discord.click();
+    await flushPromises();
+    expect(dialog().textContent).toContain("New Discord notification");
+    dialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await flushPromises();
+
+    await vi.waitFor(() => expect(isDialogOpen()).toBe(false));
+    expect(document.activeElement).toBe(discord);
   });
 
   it("opens the form with the destination when editing", async () => {

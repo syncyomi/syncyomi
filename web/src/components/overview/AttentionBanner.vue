@@ -11,7 +11,7 @@
             :key="`${item.kind}:${item.apiKey.key}`"
             class="flex flex-wrap items-center gap-x-4 gap-y-1"
           >
-            <span class="min-w-0 flex-[1_1_320px] break-words">
+            <span class="min-w-0 flex-[1_1_20rem] break-words">
               {{ item.sentence.before }}<RelativeTime v-if="item.sentence.time" :value="item.sentence.time" />{{
                 item.sentence.after
               }}

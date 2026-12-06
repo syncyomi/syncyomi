@@ -1,9 +1,11 @@
 <template>
   <PageHeader description="Server details and sign-in methods." title="Settings" />
-  <div class="flex w-full max-w-190 flex-col gap-5">
+  <div class="grid w-full max-w-190 grid-cols-1 items-start gap-5 @6xl:max-w-none @6xl:grid-cols-2">
     <ServerSettings />
-    <PasswordSettings />
-    <PasskeySettings />
+    <div class="flex min-w-0 flex-col gap-5">
+      <PasswordSettings />
+      <PasskeySettings />
+    </div>
   </div>
 </template>
 

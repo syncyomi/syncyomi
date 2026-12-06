@@ -10,7 +10,7 @@
         <RelativeTime v-if="tile.time" :value="tile.time" /><template v-else>{{ tile.value }}</template>
       </p>
     </CardHeader>
-    <CardFooter v-if="!tile.loading && tile.detail" class="px-4 text-[13px] break-words text-muted-foreground">
+    <CardFooter v-if="!tile.loading && tile.detail" class="px-4 text-[0.8125rem] break-words text-muted-foreground">
       {{ tile.detail }}
     </CardFooter>
   </Card>

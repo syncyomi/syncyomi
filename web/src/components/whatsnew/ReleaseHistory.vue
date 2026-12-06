@@ -19,7 +19,7 @@
   </Empty>
 
   <template v-else>
-    <p v-if="developmentBuild" class="text-[13px] text-muted-foreground">
+    <p v-if="developmentBuild" class="text-[0.8125rem] text-muted-foreground">
       Development build, so no release is marked as installed.
     </p>
     <ul aria-label="Releases" class="flex flex-col gap-5">
