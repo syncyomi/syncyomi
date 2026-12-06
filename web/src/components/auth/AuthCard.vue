@@ -6,15 +6,25 @@
       <span class="text-xl font-semibold">SyncYomi</span>
       <span class="text-muted-foreground">Your library, the same on every device.</span>
     </div>
-    <main
-      class="flex w-full max-w-[380px] flex-col gap-4 rounded-[10px] border border-border bg-card p-6 text-card-foreground"
-    >
-      <h1 class="text-xl font-semibold tracking-[-0.01em]">{{ title }}</h1>
-      <slot />
+    <main class="w-full max-w-[380px]">
+      <Card class="gap-4 p-6">
+        <CardHeader class="grid-rows-none px-0">
+          <h1 class="text-xl font-semibold tracking-[-0.01em]">{{ title }}</h1>
+          <CardDescription v-if="description">{{ description }}</CardDescription>
+        </CardHeader>
+        <CardContent class="flex flex-col gap-4 px-0">
+          <slot />
+        </CardContent>
+        <CardFooter v-if="$slots.footer" class="px-0">
+          <slot name="footer" />
+        </CardFooter>
+      </Card>
     </main>
   </div>
 </template>
 
 <script lang="ts" setup>
-defineProps<{ title: string }>();
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
+
+defineProps<{ title: string; description?: string }>();
 </script>

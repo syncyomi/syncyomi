@@ -114,7 +114,8 @@
     [data-sidebar="menu-button"],
     a[data-slot="badge"],
     [data-slot="select-trigger"]
-  ):focus-visible {
+  ):focus-visible,
+[data-slot="input-group"]:has(> [data-slot="input-group-control"]:focus-visible) {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
   box-shadow: none;
@@ -174,6 +175,7 @@
 
 [data-variant="outline"]:not([data-slot="item"]):not(:hover),
 .dark [data-slot="input"],
+.dark [data-slot="input-group"]:has(> [data-slot="input-group-control"]),
 .dark [data-slot="select-trigger"] {
   background-color: transparent;
 }
@@ -299,4 +301,8 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+[data-slot="alert"].text-destructive > [data-slot="alert-description"] {
+  color: var(--destructive);
 }

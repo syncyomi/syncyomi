@@ -1,11 +1,11 @@
 <template>
-  <AuthCard title="Create your account">
-    <p class="-mt-2 text-muted-foreground">
-      This is the only account on this server. You sign in with it to manage keys and settings.
-    </p>
+  <AuthCard
+    description="This is the only account on this server. You sign in with it to manage keys and settings."
+    title="Create your account"
+  >
     <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
-      <div class="flex flex-col gap-1.5">
-        <Label :for="usernameId">Username</Label>
+      <Field :data-invalid="errors.username ? 'true' : undefined">
+        <FieldLabel :for="usernameId">Username</FieldLabel>
         <Input
           :id="usernameId"
           ref="usernameInput"
@@ -17,10 +17,10 @@
           class="h-11"
           spellcheck="false"
         />
-        <p v-if="errors.username" :id="errorId('username')" class="text-sm text-destructive">
+        <FieldError v-if="errors.username" :id="errorId('username')" role="none">
           {{ errors.username }}
-        </p>
-      </div>
+        </FieldError>
+      </Field>
       <NewPasswordField
         ref="passwordInput"
         v-model="password"
@@ -28,8 +28,8 @@
         label="Password"
         noun="password"
       />
-      <div class="flex flex-col gap-1.5">
-        <Label :for="repeatId">Repeat password</Label>
+      <Field :data-invalid="errors.repeat ? 'true' : undefined">
+        <FieldLabel :for="repeatId">Repeat password</FieldLabel>
         <SecretInput
           :id="repeatId"
           ref="repeatInput"
@@ -41,12 +41,14 @@
           noun="repeated password"
           v-bind="NEW_PASSWORD_ATTRS"
         />
-        <p v-if="errors.repeat" :id="errorId('repeat')" class="text-sm text-destructive">
+        <FieldError v-if="errors.repeat" :id="errorId('repeat')" role="none">
           {{ errors.repeat }}
-        </p>
-      </div>
+        </FieldError>
+      </Field>
 
-      <p v-if="message" class="text-sm text-destructive" role="alert">{{ message }}</p>
+      <Alert v-if="message" variant="destructive">
+        <AlertDescription>{{ message }}</AlertDescription>
+      </Alert>
 
       <Button
         :aria-disabled="mutation.isPending.value ? 'true' : undefined"
@@ -68,9 +70,10 @@ import { focusElement } from "@/lib/focus";
 import { useAuthStore } from "@/store/auth/authStore";
 import { NEW_PASSWORD_ATTRS, confirmationProblem, newPasswordProblem } from "@/domain/passwordRules";
 import { savePasswordToBrowser } from "@/utils/passwordCredential";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import NewPasswordField from "@/components/common/NewPasswordField.vue";
 import SecretInput from "@/components/common/SecretInput.vue";
 import AuthCard from "./AuthCard.vue";

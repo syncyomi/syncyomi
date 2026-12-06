@@ -1,6 +1,6 @@
 <template>
-  <div class="flex flex-col gap-1.5">
-    <Label :for="inputId">{{ label }}</Label>
+  <Field :data-invalid="error ? 'true' : undefined">
+    <FieldLabel :for="inputId">{{ label }}</FieldLabel>
     <SecretInput
       :id="inputId"
       ref="input"
@@ -13,15 +13,15 @@
       :noun="noun"
     />
     <PasswordStrengthMeter v-if="model" :id="strengthId" :password="model" />
-    <span v-else :id="hintId" class="text-[13px] text-muted-foreground">{{ LENGTH_HINT }}</span>
-    <p v-if="error" :id="errorId" class="text-sm text-destructive">{{ error }}</p>
-  </div>
+    <FieldDescription v-else :id="hintId">{{ LENGTH_HINT }}</FieldDescription>
+    <FieldError v-if="error" :id="errorId" role="none">{{ error }}</FieldError>
+  </Field>
 </template>
 
 <script lang="ts" setup>
 import { computed, useId, useTemplateRef } from "vue";
 import { LENGTH_HINT, NEW_PASSWORD_ATTRS } from "@/domain/passwordRules";
-import { Label } from "@/components/ui/label";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import PasswordStrengthMeter from "./PasswordStrengthMeter.vue";
 import SecretInput from "./SecretInput.vue";
 

@@ -11,16 +11,17 @@
         <KeyRoundIcon aria-hidden="true" />
         {{ passkeyMutation.isPending.value ? "Waiting for the passkey…" : "Use a passkey" }}
       </Button>
-      <div aria-hidden="true" class="flex items-center gap-3 text-[13px] text-muted-foreground">
-        <span class="h-px flex-1 bg-border" />
+      <FieldSeparator
+        aria-hidden="true"
+        class="my-0 text-[13px] *:data-[slot=field-separator-content]:bg-card"
+      >
         or with your password
-        <span class="h-px flex-1 bg-border" />
-      </div>
+      </FieldSeparator>
     </template>
 
     <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
-      <div class="flex flex-col gap-1.5">
-        <Label :for="usernameId">Username</Label>
+      <Field :data-invalid="usernameError ? 'true' : undefined">
+        <FieldLabel :for="usernameId">Username</FieldLabel>
         <Input
           :id="usernameId"
           ref="usernameInput"
@@ -32,10 +33,10 @@
           class="h-11"
           spellcheck="false"
         />
-        <p v-if="usernameError" :id="usernameErrorId" class="text-sm text-destructive">{{ usernameError }}</p>
-      </div>
-      <div class="flex flex-col gap-1.5">
-        <Label :for="passwordId">Password</Label>
+        <FieldError v-if="usernameError" :id="usernameErrorId" role="none">{{ usernameError }}</FieldError>
+      </Field>
+      <Field :data-invalid="passwordError ? 'true' : undefined">
+        <FieldLabel :for="passwordId">Password</FieldLabel>
         <SecretInput
           :id="passwordId"
           ref="passwordInput"
@@ -46,10 +47,12 @@
           :monospace="false"
           noun="password"
         />
-        <p v-if="passwordError" :id="passwordErrorId" class="text-sm text-destructive">{{ passwordError }}</p>
-      </div>
+        <FieldError v-if="passwordError" :id="passwordErrorId" role="none">{{ passwordError }}</FieldError>
+      </Field>
 
-      <p v-if="message" class="text-sm text-destructive" role="alert">{{ message }}</p>
+      <Alert v-if="message" variant="destructive">
+        <AlertDescription>{{ message }}</AlertDescription>
+      </Alert>
 
       <Button
         :aria-disabled="mutation.isPending.value ? 'true' : undefined"
@@ -60,10 +63,12 @@
       </Button>
     </form>
 
-    <p class="text-[13px] text-muted-foreground">
-      Forgot the password? Run <span class="font-mono whitespace-nowrap text-foreground">syncyomi reset-password</span>
-      on the server.
-    </p>
+    <template #footer>
+      <p class="text-[13px] text-muted-foreground">
+        Forgot the password? Run <code class="font-mono whitespace-nowrap text-foreground">syncyomi reset-password</code>
+        on the server.
+      </p>
+    </template>
   </AuthCard>
 </template>
 
@@ -76,9 +81,10 @@ import { APIClient } from "@/api/APIClient";
 import { focusElement } from "@/lib/focus";
 import { useAuthStore } from "@/store/auth/authStore";
 import { passkeysAvailable, signInWithPasskey } from "@/utils/passkeys";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Field, FieldError, FieldLabel, FieldSeparator } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import SecretInput from "@/components/common/SecretInput.vue";
 import AuthCard from "./AuthCard.vue";
 import { loginErrorMessage, passkeyErrorMessage } from "./loginError";

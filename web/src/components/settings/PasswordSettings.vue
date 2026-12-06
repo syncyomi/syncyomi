@@ -1,107 +1,106 @@
 <template>
-  <section
-    :aria-labelledby="headingId"
-    class="flex flex-col rounded-lg border border-border bg-card text-card-foreground"
-  >
-    <div class="px-4 pt-4 pb-3 sm:px-5">
-      <h2 :id="headingId" class="text-base font-semibold">Password</h2>
-      <p class="mt-0.5 text-[13px] text-muted-foreground">
-        Signed in as {{ username }}. Changing it signs out your other browsers.
-      </p>
-    </div>
+  <section :aria-labelledby="headingId">
+    <Card class="gap-0 py-0">
+      <CardHeader class="gap-0.5 px-4 pt-4 pb-3 sm:px-5">
+        <h2 :id="headingId" class="text-base font-semibold">Password</h2>
+        <CardDescription class="text-[13px]">
+          Signed in as {{ username }}. Changing it signs out your other browsers.
+        </CardDescription>
+      </CardHeader>
 
-    <form
-      class="flex flex-col gap-4 border-t border-border px-4 py-4 sm:px-5"
-      novalidate
-      @submit.prevent="submit"
-    >
-      <input
-        aria-hidden="true"
-        autocomplete="username"
-        class="sr-only"
-        readonly
-        tabindex="-1"
-        type="text"
-        :value="username"
-      />
-
-      <div class="flex max-w-md flex-col gap-1.5">
-        <Label :for="currentId">Current password</Label>
-        <SecretInput
-          :id="currentId"
-          ref="currentInput"
-          v-model="values.current"
-          :aria-describedby="errors.current ? currentErrorId : undefined"
-          :aria-invalid="errors.current ? 'true' : undefined"
-          autocomplete="current-password"
-          :monospace="false"
-          noun="current password"
+      <form
+        class="flex flex-col gap-4 border-t px-4 py-4 sm:px-5"
+        novalidate
+        @submit.prevent="submit"
+      >
+        <input
+          aria-hidden="true"
+          autocomplete="username"
+          class="sr-only"
+          readonly
+          tabindex="-1"
+          type="text"
+          :value="username"
         />
-        <p v-if="errors.current" :id="currentErrorId" class="text-sm text-destructive">
-          {{ errors.current }}
-        </p>
-      </div>
 
-      <NewPasswordField
-        ref="nextInput"
-        v-model="values.next"
-        class="max-w-md"
-        :error="errors.next"
-        label="New password"
-        noun="new password"
-      />
-
-      <div class="flex max-w-md flex-col gap-1.5">
-        <Label :for="confirmId">Repeat new password</Label>
-        <SecretInput
-          :id="confirmId"
-          ref="confirmInput"
-          v-model="values.confirm"
-          :aria-describedby="errors.confirm ? confirmErrorId : undefined"
-          :aria-invalid="errors.confirm ? 'true' : undefined"
-          autocomplete="new-password"
-          :monospace="false"
-          noun="repeated password"
-          v-bind="NEW_PASSWORD_ATTRS"
-        />
-        <p v-if="errors.confirm" :id="confirmErrorId" class="text-sm text-destructive">
-          {{ errors.confirm }}
-        </p>
-      </div>
-
-      <div v-if="hasPasskeys" class="flex max-w-md flex-col gap-1">
-        <label class="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-          <input
-            v-model="revokePasskeys"
-            :aria-describedby="revokeHintId"
-            class="size-4 shrink-0 accent-primary"
-            name="revoke-passkeys"
-            type="checkbox"
+        <Field class="max-w-md" :data-invalid="errors.current ? 'true' : undefined">
+          <FieldLabel :for="currentId">Current password</FieldLabel>
+          <SecretInput
+            :id="currentId"
+            ref="currentInput"
+            v-model="values.current"
+            :aria-describedby="errors.current ? currentErrorId : undefined"
+            :aria-invalid="errors.current ? 'true' : undefined"
+            autocomplete="current-password"
+            :monospace="false"
+            noun="current password"
           />
-          Also remove my passkeys
-        </label>
-        <span :id="revokeHintId" class="text-[13px] text-muted-foreground">
-          Tick this if you changed the password because someone else may have had access. Passkeys
-          are kept otherwise.
-        </span>
-      </div>
+          <FieldError v-if="errors.current" :id="currentErrorId" role="none">
+            {{ errors.current }}
+          </FieldError>
+        </Field>
 
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button
-          :aria-disabled="mutation.isPending.value ? 'true' : undefined"
-          class="min-h-11 px-4 aria-disabled:opacity-60"
-          type="submit"
-        >
-          {{ mutation.isPending.value ? "Changing password…" : "Change password" }}
-        </Button>
-        <p class="max-w-md text-sm text-green-700 dark:text-green-300" role="status">{{
-          status?.kind === "success" ? status.message : ""
-        }}</p>
-        <p v-if="status?.kind === 'error'" class="max-w-md text-sm text-destructive" role="alert">
-          {{ status.message }}
-        </p>
-      </div>
-    </form>
+        <NewPasswordField
+          ref="nextInput"
+          v-model="values.next"
+          class="max-w-md"
+          :error="errors.next"
+          label="New password"
+          noun="new password"
+        />
+
+        <Field class="max-w-md" :data-invalid="errors.confirm ? 'true' : undefined">
+          <FieldLabel :for="confirmId">Repeat new password</FieldLabel>
+          <SecretInput
+            :id="confirmId"
+            ref="confirmInput"
+            v-model="values.confirm"
+            :aria-describedby="errors.confirm ? confirmErrorId : undefined"
+            :aria-invalid="errors.confirm ? 'true' : undefined"
+            autocomplete="new-password"
+            :monospace="false"
+            noun="repeated password"
+            v-bind="NEW_PASSWORD_ATTRS"
+          />
+          <FieldError v-if="errors.confirm" :id="confirmErrorId" role="none">
+            {{ errors.confirm }}
+          </FieldError>
+        </Field>
+
+        <div v-if="hasPasskeys" class="flex max-w-md flex-col gap-1">
+          <Field orientation="horizontal">
+            <Checkbox
+              :id="revokeId"
+              :aria-describedby="revokeHintId"
+              :model-value="revokePasskeys"
+              name="revoke-passkeys"
+              @update:model-value="revokePasskeys = $event === true"
+            />
+            <FieldLabel class="font-normal" :for="revokeId">Also remove my passkeys</FieldLabel>
+          </Field>
+          <FieldDescription :id="revokeHintId">
+            Tick this if you changed the password because someone else may have had access. Passkeys
+            are kept otherwise.
+          </FieldDescription>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Button
+            :aria-disabled="mutation.isPending.value ? 'true' : undefined"
+            class="min-h-11 aria-disabled:opacity-60"
+            type="submit"
+          >
+            {{ mutation.isPending.value ? "Changing password…" : "Change password" }}
+          </Button>
+          <p class="max-w-md text-sm text-green-700 dark:text-green-300" role="status">{{
+            status?.kind === "success" ? status.message : ""
+          }}</p>
+          <Alert v-if="status?.kind === 'error'" class="max-w-md" variant="destructive">
+            <AlertDescription>{{ status.message }}</AlertDescription>
+          </Alert>
+        </div>
+      </form>
+    </Card>
   </section>
 </template>
 
@@ -113,8 +112,11 @@ import { PASSKEYS_KEY, capabilitiesQuery, passkeysQuery } from "@/api/passkeyQue
 import { useAuthStore } from "@/store/auth/authStore";
 import { NEW_PASSWORD_ATTRS, confirmationProblem, newPasswordProblem } from "@/domain/passwordRules";
 import { savePasswordToBrowser } from "@/utils/passwordCredential";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Card, CardDescription, CardHeader } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import NewPasswordField from "@/components/common/NewPasswordField.vue";
 import SecretInput from "@/components/common/SecretInput.vue";
 import { settingsErrorMessage } from "./settingsError";
@@ -140,6 +142,7 @@ const currentId = useId();
 const currentErrorId = useId();
 const confirmId = useId();
 const confirmErrorId = useId();
+const revokeId = useId();
 const revokeHintId = useId();
 const queryClient = useQueryClient();
 const authStore = useAuthStore();
