@@ -34,7 +34,7 @@ describe("onboardErrorMessage", () => {
 
   it("names both reasons the server refuses onboarding", () => {
     expect(onboardErrorMessage(new ApiError("Forbidden", 403))).toBe(
-      "Could not create the account. One may already exist, or this browser still has an old session: clear this site's cookies and try again.",
+      "Could not create the account. Clear this site's cookies and try again.",
     );
   });
 

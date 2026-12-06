@@ -17,7 +17,7 @@
           SyncYomi is now on {{ displayVersion(normalizeVersion(shown.currentVersion)) }}
         </DialogTitle>
         <DialogDescription class="text-sm">
-          You were on {{ displayVersion(normalizeVersion(shown.previousVersion)) }}. Here is what changed.
+          You were on {{ displayVersion(normalizeVersion(shown.previousVersion)) }}.
         </DialogDescription>
       </DialogHeader>
 

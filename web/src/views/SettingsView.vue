@@ -1,5 +1,5 @@
 <template>
-  <PageHeader description="The server itself and how you sign in to it." title="Settings" />
+  <PageHeader description="Server details and sign-in methods." title="Settings" />
   <div class="flex w-full max-w-190 flex-col gap-5">
     <ServerSettings />
     <PasswordSettings />

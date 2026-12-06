@@ -107,7 +107,7 @@
           variant="outline"
           @click="test"
         >
-          Send a test
+          Send test
         </Button>
         <Button
           :aria-disabled="persist.isPending.value ? 'true' : undefined"
@@ -123,7 +123,7 @@
       v-if="mode === 'edit'"
       v-model:open="deleteOpen"
       confirm-label="Delete notification"
-      description="SyncYomi stops sending messages there. This cannot be undone."
+      description="Messages stop going there, and this cannot be undone."
       pending-label="Deleting…"
       :pending="remove.isPending.value"
       :title="`Delete ${initial.name}?`"
@@ -154,7 +154,6 @@ import {
   fieldsFor,
   sentenceCase,
   toNotification,
-  typeLabel,
   validateDraft,
   type Draft,
   type DraftErrors,
@@ -265,7 +264,7 @@ const persist = useMutation({
 const sendTest = useMutation({
   mutationFn: (notification: Notification) => APIClient.notifications.test(notification),
   onSuccess: (_result, notification) => {
-    toast.success(`Test message sent to ${notification.name}. Check ${typeLabel(notification.type)}.`);
+    toast.success(`Test sent to ${notification.name}`);
   },
   onError: (error) => {
     toast.error(describeDeliveryError(error));

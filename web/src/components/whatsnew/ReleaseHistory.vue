@@ -10,17 +10,17 @@
 
   <LoadError
     v-else-if="changelog.isError.value || !changelog.data.value"
-    message="Could not load the release history."
+    message="Could not load releases."
     @retry="changelog.refetch()"
   />
 
   <Empty v-else-if="releases.length === 0" class="border border-input">
-    <EmptyDescription>No releases are listed yet.</EmptyDescription>
+    <EmptyDescription>No releases yet.</EmptyDescription>
   </Empty>
 
   <template v-else>
     <p v-if="developmentBuild" class="text-[13px] text-muted-foreground">
-      This server is a development build, so no release is marked as installed.
+      Development build, so no release is marked as installed.
     </p>
     <ul aria-label="Releases" class="flex flex-col gap-5">
       <li v-for="(release, index) in shownReleases" :key="release.version">

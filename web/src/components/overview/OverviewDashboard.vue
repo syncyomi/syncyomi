@@ -48,7 +48,7 @@
           <h2 :id="activityTitleId" class="grow text-[15px] font-semibold">Recent activity</h2>
           <CardAction class="self-center">
             <Button as-child :class="LINK_BUTTON_CLASS" variant="link">
-              <RouterLink :to="{ name: 'Logs' }">Open logs</RouterLink>
+              <RouterLink :to="{ name: 'Logs' }">View logs</RouterLink>
             </Button>
           </CardAction>
         </CardHeader>

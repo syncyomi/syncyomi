@@ -116,9 +116,9 @@ describe("attentionItems", () => {
         kind: "failed",
         apiKey: failed.apiKey,
         sentence: {
-          before: 'The key "family" failed its last sync ',
+          before: '"family" failed to sync ',
           time: minutesAgo(300),
-          after: ": the upload was bigger than the upload size limit.",
+          after: ": the upload was over the size limit.",
         },
       },
     ]);
@@ -131,7 +131,7 @@ describe("attentionItems", () => {
       {
         kind: "unavailable",
         apiKey: missing.apiKey,
-        sentence: { before: 'Could not load the status of the key "tablet". It will retry.', time: null, after: "" },
+        sentence: { before: 'Could not load the status of "tablet". Retrying.', time: null, after: "" },
       },
     ]);
   });
@@ -231,7 +231,7 @@ describe("summary tiles", () => {
   it("says a backup is being saved when one is already due", () => {
     const snapshots = [snapshot("phone", { status: status({ data_size: 10, payload_due_at: minutesAgo(1) }) })];
 
-    expect(backupTotals(snapshots, NOW)?.next).toBe("updating now");
+    expect(backupTotals(snapshots, NOW)?.next).toBe("saving now");
   });
 
   it("has no backup total before anything is stored", () => {
@@ -242,9 +242,9 @@ describe("summary tiles", () => {
     const due = [snapshot("phone", { status: status({ payload_due_at: minutesAhead(4) }) })];
     const saving = [snapshot("phone", { status: status({ payload_due_at: minutesAgo(1) }) })];
 
-    expect(firstBackupNote(due, NOW)).toBe("The first is saved in 4 minutes.");
-    expect(firstBackupNote(saving, NOW)).toBe("The first is being saved now.");
-    expect(firstBackupNote([snapshot("phone")], NOW)).toBe("The first is saved a few minutes after a sync.");
+    expect(firstBackupNote(due, NOW)).toBe("First one in 4 minutes.");
+    expect(firstBackupNote(saving, NOW)).toBe("Saving the first one now.");
+    expect(firstBackupNote([snapshot("phone")], NOW)).toBe("Saved a few minutes after a sync.");
   });
 });
 
@@ -260,7 +260,7 @@ describe("keyRowDetail", () => {
   });
 
   it("says no device has used a key that is not used yet", () => {
-    expect(keyRowDetail(snapshot("e-reader", { status: null, devices: [] }), "not-used")).toBe("No device has used it");
+    expect(keyRowDetail(snapshot("e-reader", { status: null, devices: [] }), "not-used")).toBe("No devices");
   });
 });
 
@@ -287,7 +287,7 @@ describe("recentActivity", () => {
         id: 3,
         text: "Kindle failed to sync to family",
         at: minutesAgo(300),
-        detail: "the upload was bigger than the upload size limit",
+        detail: "the upload was over the size limit",
         failed: true,
       },
     ]);
@@ -305,7 +305,7 @@ describe("recentActivity", () => {
 
     expect(recentActivity(snapshots, NOW).map((line) => line.text)).toEqual([
       "Pixel 9 is syncing to phone",
-      "Old tablet started a sync to phone that did not finish",
+      "Old tablet's sync to phone did not finish",
     ]);
   });
 
@@ -384,7 +384,7 @@ describe("summaryTiles", () => {
   it("says what is missing before anything is counted", () => {
     const tiles = summaryTiles([snapshot("phone", { status: null, devices: [] })], NOW);
 
-    expect(tile(tiles, "Last sync")).toMatchObject({ value: "Not yet", detail: "No device has uploaded a library." });
+    expect(tile(tiles, "Last sync")).toMatchObject({ value: "Not yet", detail: "No library uploaded." });
     expect(tile(tiles, "Libraries")).toMatchObject({ value: "Not counted yet" });
     expect(tile(tiles, "Server backups")).toMatchObject({ value: "None yet" });
   });
@@ -401,7 +401,7 @@ describe("activityNote", () => {
   });
 
   it("says when no device has synced yet", () => {
-    expect(activityNote([snapshot("phone", { devices: [] })], 0)).toBe("No device has synced yet.");
+    expect(activityNote([snapshot("phone", { devices: [] })], 0)).toBe("No activity yet.");
     expect(activityNote([snapshot("phone")], 1)).toBe("");
   });
 });
@@ -412,12 +412,12 @@ describe("setupProgress", () => {
     expect(setupProgress({ kind: "create-key" })).toEqual({
       done: 1,
       text: "1 of 3 done",
-      description: "Two more steps and your library is the same on every device.",
+      description: "Two steps left to sync your library.",
     });
     expect(setupProgress({ kind: "connect-device", apiKey: apiKey("phone") })).toEqual({
       done: 2,
       text: "2 of 3 done",
-      description: "One more step and your library is the same on every device.",
+      description: "One step left to sync your library.",
     });
   });
 });

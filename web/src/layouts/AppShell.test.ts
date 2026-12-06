@@ -230,11 +230,11 @@ describe("AppShell", () => {
   });
 
   it.each([
-    ["/overview", "Welcome to SyncYomi", "Two more steps and your library is the same on every device."],
+    ["/overview", "Welcome to SyncYomi", "Two steps left to sync your library."],
     ["/keys", "API keys", "Devices that use the same key share one library."],
-    ["/logs", "Logs", "What the server is doing, live. Useful when a sync fails or you report a bug."],
+    ["/logs", "Logs", "Live server output and log files."],
     ["/notifications", "Notifications", "Get a message when a sync starts, finishes or fails."],
-    ["/settings", "Settings", "The server itself and how you sign in to it."],
+    ["/settings", "Settings", "Server details and sign-in methods."],
     ["/whats-new", "What's new", "Every change to SyncYomi, and who made it."],
   ])("puts the one h1 of %s in the header bar and its description at the top of the page", async (path, title, description) => {
     await mountAt(path);

@@ -30,7 +30,6 @@
     >
       <Spinner aria-hidden="true" class="motion-reduce:animate-none" role="presentation" />
       <AlertTitle>Waiting for the device…</AlertTitle>
-      <AlertDescription>Nothing yet. You can leave this open.</AlertDescription>
     </Alert>
 
     <p class="sr-only" role="status">{{ announcement }}</p>
@@ -100,17 +99,17 @@ const deviceLabel = computed(() =>
   connection.value.kind === "waiting" ? "" : (connection.value.device ?? "A device"),
 );
 
-const connectedTitle = computed(() => `${deviceLabel.value} is connected`);
+const connectedTitle = computed(() => `${deviceLabel.value} connected`);
 
 const connectedDetail = computed(() => {
   const current = connection.value;
   if (current.kind !== "connected" || current.mangaCount === null) {
-    return `It reached the server with the key "${props.apiKey.name}".`;
+    return `It reached the server with "${props.apiKey.name}".`;
   }
-  return `The library on "${props.apiKey.name}" has ${countOf(current.mangaCount, "manga", "manga")}.`;
+  return `"${props.apiKey.name}" now has ${countOf(current.mangaCount, "manga", "manga")}.`;
 });
 
-const failedTitle = computed(() => `${deviceLabel.value} reached the server, but its sync failed`);
+const failedTitle = computed(() => `${deviceLabel.value} connected, but the sync failed`);
 
 const announcement = computed(() => {
   switch (connection.value.kind) {

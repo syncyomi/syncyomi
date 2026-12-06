@@ -4,7 +4,7 @@ import { defineComponent, h, provide, shallowRef } from "vue";
 import PageHeader from "./PageHeader.vue";
 import { PAGE_TITLE_TARGET } from "./pageTitle";
 
-const actions = () => h("button", { type: "button" }, "New API key");
+const actions = () => h("button", { type: "button" }, "Create key");
 
 const Shell = defineComponent({
   props: { title: { type: String, required: true }, description: { type: String, required: true } },
@@ -36,7 +36,7 @@ describe("PageHeader", () => {
     expect(textOf(document.querySelector("header h1"))).toBe("API keys");
     const sentence = document.querySelector("section p");
     expect(textOf(sentence)).toBe("Devices that use the same key share one library.");
-    expect(textOf(sentence?.parentElement?.querySelector("button"))).toBe("New API key");
+    expect(textOf(sentence?.parentElement?.querySelector("button"))).toBe("Create key");
   });
 
   it("keeps the title with the page when no shell holds a header bar", () => {

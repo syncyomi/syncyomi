@@ -14,7 +14,7 @@
       <Skeleton class="h-10 w-full" />
     </div>
     <p v-else-if="!devices.length" class="py-3 text-muted-foreground">
-      No devices yet. A device shows up here after its first sync.
+      Devices appear here after their first sync.
     </p>
     <ItemGroup v-else>
       <template v-for="({ device, name, detail, states }, index) in rows" :key="device.id">
@@ -76,7 +76,7 @@
     <ConfirmDialog
       v-model:open="confirmOpen"
       confirm-label="Forget device"
-      description="It leaves this list. Its synced data stays on the server, and it comes back if it syncs again."
+      description="It leaves this list until it syncs again, and its data stays on the server."
       pending-label="Forgetting…"
       :pending="forget.isPending.value"
       :title="target ? `Forget ${deviceName(target)}?` : ''"

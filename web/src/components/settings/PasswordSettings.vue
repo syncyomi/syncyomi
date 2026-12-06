@@ -4,7 +4,7 @@
       <CardHeader class="gap-0.5 px-4 pt-4 pb-3 sm:px-5">
         <h2 :id="headingId" class="text-base font-semibold">Password</h2>
         <CardDescription class="text-[13px]">
-          Signed in as {{ username }}. Changing it signs out your other browsers.
+          Changing it signs out your other browsers.
         </CardDescription>
       </CardHeader>
 
@@ -50,7 +50,7 @@
         />
 
         <Field class="max-w-md" :data-invalid="errors.confirm ? 'true' : undefined">
-          <FieldLabel :for="confirmId">Repeat new password</FieldLabel>
+          <FieldLabel :for="confirmId">Confirm new password</FieldLabel>
           <SecretInput
             :id="confirmId"
             ref="confirmInput"
@@ -59,7 +59,7 @@
             :aria-invalid="errors.confirm ? 'true' : undefined"
             autocomplete="new-password"
             :monospace="false"
-            noun="repeated password"
+            noun="password confirmation"
             v-bind="NEW_PASSWORD_ATTRS"
           />
           <FieldError v-if="errors.confirm" :id="confirmErrorId" role="none">
@@ -76,11 +76,10 @@
               name="revoke-passkeys"
               @update:model-value="revokePasskeys = $event === true"
             />
-            <FieldLabel class="font-normal" :for="revokeId">Also remove my passkeys</FieldLabel>
+            <FieldLabel class="font-normal" :for="revokeId">Also remove passkeys</FieldLabel>
           </Field>
           <FieldDescription :id="revokeHintId">
-            Tick this if you changed the password because someone else may have had access. Passkeys
-            are kept otherwise.
+            Use this if someone else may have had access.
           </FieldDescription>
         </div>
 
@@ -131,9 +130,9 @@ interface Status {
 const FIELD_ORDER: readonly FieldKey[] = ["current", "next", "confirm"];
 
 const TEXT = {
-  success: "Password changed. Every other signed in browser has been signed out.",
+  success: "Password changed and other browsers signed out.",
   successRevoked:
-    "Password changed and passkeys removed. Every other signed in browser has been signed out.",
+    "Password changed, passkeys removed and other browsers signed out.",
   failed: "Could not change the password. Try again.",
 };
 

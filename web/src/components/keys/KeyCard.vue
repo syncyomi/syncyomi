@@ -41,7 +41,7 @@
           </CopyField>
           <div class="flex w-full gap-2 sm:w-auto">
             <Button class="min-h-11 flex-1 px-3.5 sm:flex-none" variant="outline" @click="connectOpen = true">
-              QR code<span class="sr-only"> for {{ apiKey.name }}</span>
+              Connect device<span class="sr-only"> to {{ apiKey.name }}</span>
             </Button>
             <DropdownMenu :modal="false">
               <DropdownMenuTrigger as-child>
@@ -94,7 +94,7 @@
     <ConfirmDialog
       v-model:open="deleteOpen"
       confirm-label="Delete key"
-      description="Devices that use it stop syncing, and the server deletes this key's synced library and all its backups. This cannot be undone."
+      description="Its devices stop syncing, and its library and backups are permanently deleted."
       pending-label="Deleting…"
       :pending="deleteKey.isPending.value"
       :title="deleteTitle"
@@ -156,7 +156,7 @@ const failure = computed(() => {
   const explanation = explainFailure(message, shownDeviceName(status.value?.last_device ?? "", deviceList.value));
   return explanation.kind === "unknown" ? message : explanation.title;
 });
-const deleteTitle = computed(() => `Delete the key "${props.apiKey.name}"?`);
+const deleteTitle = computed(() => `Delete "${props.apiKey.name}"?`);
 
 const returnFocusToMenu = (event: Event) => {
   event.preventDefault();
@@ -166,7 +166,7 @@ const returnFocusToMenu = (event: Event) => {
 const deleteKey = useMutation({
   mutationFn: () => APIClient.apikeys.delete(props.apiKey.key),
   onSuccess: () => {
-    toast.success(`API key "${props.apiKey.name}" deleted`);
+    toast.success(`Key "${props.apiKey.name}" deleted`);
     emit("deleted");
     void queryClient.invalidateQueries({ queryKey: syncKeys.apiKeys() });
   },

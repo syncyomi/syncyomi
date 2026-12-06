@@ -132,12 +132,12 @@ describe("ConnectDeviceDialog", () => {
     expect(dialog().getAttribute("aria-labelledby")).toBeTruthy();
     expect(dialog().querySelector("h2")?.textContent?.trim()).toBe('Connect a device to "phone"');
     expect([...dialog().querySelectorAll("ol > li h3")].map((h) => h.textContent?.trim())).toEqual([
-      "Open the sync settings in the app",
-      "Scan this code, or type the two values",
+      "Open the app's sync settings",
+      "Scan the code or enter the details",
       'Tap "Sync now" in the app',
     ]);
     expect(dialog().textContent).toContain(
-      "On the device, go to Settings, then Data and storage, and pick SyncYomi as the sync service.",
+      "Go to Settings, Data and storage, and choose SyncYomi.",
     );
     expect(wrapper.findComponent(Qrcode).props("value")).toBe(KEY);
   });
@@ -152,9 +152,9 @@ describe("ConnectDeviceDialog", () => {
     await poll();
 
     expect(text()).not.toContain(WAITING);
-    expect(dialog().textContent).toContain("Pixel 9 is connected");
-    expect(dialog().textContent).toContain('The library on "phone" has 8,827 manga.');
-    expect(liveText()).toContain("Pixel 9 is connected");
+    expect(dialog().textContent).toContain("Pixel 9 connected");
+    expect(dialog().textContent).toContain('"phone" now has 8,827 manga.');
+    expect(liveText()).toContain("Pixel 9 connected");
     expect(dialog().querySelector("[role='alert']")).toBeNull();
   });
 
@@ -166,8 +166,8 @@ describe("ConnectDeviceDialog", () => {
     sync.status.mockResolvedValue(status({ last_device: "Kindle" }));
     await poll();
 
-    expect(liveText()).toContain("Kindle is connected");
-    expect(dialog().textContent).toContain('It reached the server with the key "phone".');
+    expect(liveText()).toContain("Kindle connected");
+    expect(dialog().textContent).toContain('It reached the server with "phone".');
   });
 
   it("says when the new device reached the server but its sync failed", async () => {
@@ -179,8 +179,8 @@ describe("ConnectDeviceDialog", () => {
     ]);
     await poll();
 
-    expect(liveText()).toContain("Kindle reached the server, but its sync failed");
-    expect(dialog().textContent).toContain("Kindle's library is too big for the upload size limit");
+    expect(liveText()).toContain("Kindle connected, but the sync failed");
+    expect(dialog().textContent).toContain("Kindle's library is over the upload size limit");
   });
 
   it("asks every three seconds while open and stops when closed", async () => {
@@ -219,7 +219,7 @@ describe("ConnectDeviceDialog", () => {
 
   it("opens a short troubleshooting list from the footer", async () => {
     await mountDialog();
-    const toggle = findButton("It is not connecting", dialog());
+    const toggle = findButton("Not connecting?", dialog());
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
 
     toggle.click();
@@ -332,7 +332,7 @@ describe("ConnectDeviceDialog", () => {
     sync.devices.mockResolvedValue([device({ id: 9, device_id: "pixel", device_name: "Pixel 9" }), device()]);
     await poll();
 
-    expect(liveText()).toContain("Pixel 9 is connected");
+    expect(liveText()).toContain("Pixel 9 connected");
   });
 
   it("takes a device created after the dialog opened as new even when a failed first check let it into the starting list", async () => {
@@ -345,7 +345,7 @@ describe("ConnectDeviceDialog", () => {
     ]);
     await poll();
 
-    expect(liveText()).toContain("Kindle is connected");
+    expect(liveText()).toContain("Kindle connected");
   });
 
   it("takes the first device list it loads as the starting point when nothing was loaded before", async () => {
@@ -359,7 +359,7 @@ describe("ConnectDeviceDialog", () => {
     sync.devices.mockResolvedValue([device({ id: 12, device_id: "kindle", device_name: "Kindle" }), device()]);
     await poll();
 
-    expect(liveText()).toContain("Kindle is connected");
+    expect(liveText()).toContain("Kindle connected");
   });
 
   it("closes with Done", async () => {

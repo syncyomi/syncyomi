@@ -1,6 +1,6 @@
 <template>
   <AuthCard
-    description="This is the only account on this server. You sign in with it to manage keys and settings."
+    description="The admin account for this server."
     title="Create your account"
   >
     <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
@@ -29,7 +29,7 @@
         noun="password"
       />
       <Field :data-invalid="errors.repeat ? 'true' : undefined">
-        <FieldLabel :for="repeatId">Repeat password</FieldLabel>
+        <FieldLabel :for="repeatId">Confirm password</FieldLabel>
         <SecretInput
           :id="repeatId"
           ref="repeatInput"
@@ -38,7 +38,7 @@
           :aria-invalid="errors.repeat ? 'true' : undefined"
           autocomplete="new-password"
           :monospace="false"
-          noun="repeated password"
+          noun="password confirmation"
           v-bind="NEW_PASSWORD_ATTRS"
         />
         <FieldError v-if="errors.repeat" :id="errorId('repeat')" role="none">
@@ -81,7 +81,7 @@ import { onboardErrorMessage } from "./onboardError";
 
 type FieldKey = "username" | "password" | "repeat";
 
-const SURROUNDING_SPACE = "Remove the space at the start or end of the username.";
+const SURROUNDING_SPACE = "Remove spaces before or after the username.";
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -100,7 +100,7 @@ const message = ref("");
 
 const problems = (): Partial<Record<FieldKey, string>> => {
   const found: Partial<Record<FieldKey, string>> = {};
-  if (!username.value.trim()) found.username = "Choose a username.";
+  if (!username.value.trim()) found.username = "Enter a username.";
   else if (username.value !== username.value.trim()) found.username = SURROUNDING_SPACE;
   const passwordProblem = newPasswordProblem(password.value);
   if (passwordProblem) found.password = passwordProblem;

@@ -18,15 +18,15 @@ describe("newPasswordProblem", () => {
 
   it("must differ from the current password when one is given", () => {
     expect(newPasswordProblem("same-password", "same-password")).toBe(
-      "Choose a password different from the current password.",
+      "Use a different password from the current one.",
     );
   });
 });
 
 describe("confirmationProblem", () => {
   it("asks to repeat the password and checks it matches", () => {
-    expect(confirmationProblem("", "next-pass-1")).toBe("Repeat the new password.");
-    expect(confirmationProblem("next-pass-x", "next-pass-1")).toBe("Passwords must match.");
+    expect(confirmationProblem("", "next-pass-1")).toBe("Enter the password again.");
+    expect(confirmationProblem("next-pass-x", "next-pass-1")).toBe("Passwords do not match.");
     expect(confirmationProblem("next-pass-1", "next-pass-1")).toBeNull();
   });
 });
@@ -35,8 +35,8 @@ describe("strengthAdvice", () => {
   it.each([
     ["Too short", "Too short. Use at least 8 characters."],
     ["Weak", "Weak. Use more varied characters."],
-    ["Fair", "Fair. A longer password would be stronger."],
-    ["Good", "Good. A few more characters would make it strong."],
+    ["Fair", "Fair. A longer password is stronger."],
+    ["Good", "Good. A few more characters make it strong."],
     ["Strong", "Strong."],
   ] as const)("explains a %s password", (label, advice) => {
     expect(strengthAdvice(label)).toBe(advice);

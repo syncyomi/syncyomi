@@ -195,7 +195,7 @@ describe("KeyList", () => {
     apikeys.getAll.mockRejectedValueOnce(new Error("offline"));
     apikeys.getAll.mockResolvedValueOnce([apiKey("phone", "key-1")]);
     await mountList();
-    expect(bodyText()).toContain("Could not load your API keys.");
+    expect(bodyText()).toContain("Could not load the API keys.");
 
     findButton("Try again").click();
     await flushPromises();

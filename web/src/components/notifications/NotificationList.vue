@@ -11,7 +11,7 @@
 
   <LoadError
     v-else-if="listQuery.isError.value"
-    message="Could not load your notifications."
+    message="Could not load notifications."
     @retry="listQuery.refetch()"
   />
 
@@ -30,16 +30,9 @@
       <Card class="gap-3 border-dashed border-input bg-transparent py-4 shadow-none sm:py-5">
         <CardHeader class="gap-0.5 px-4 sm:px-5">
           <h2 :id="addHeadingId" class="text-[15px] font-semibold">
-            {{ list.length ? "Add another" : "Where should messages go?" }}
+            {{ list.length ? "Add another" : "No notifications yet" }}
           </h2>
-          <CardDescription v-if="list.length" class="text-[13px]">
-            Pick where the messages should go.
-          </CardDescription>
-          <CardDescription v-else>
-            Notifications send a message to Discord, Telegram, ntfy, Notifiarr or your own webhook
-            when something happens on the server: a sync starts, finishes or fails, a login is
-            blocked, or an update is out. Pick where the messages should go to set one up.
-          </CardDescription>
+          <CardDescription v-if="!list.length">Choose where to send messages.</CardDescription>
         </CardHeader>
         <CardContent class="px-4 sm:px-5">
           <TypePicker @pick="openCreate" />

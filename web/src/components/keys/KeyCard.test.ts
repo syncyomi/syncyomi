@@ -133,7 +133,7 @@ describe("KeyCard", () => {
 
     await mountCard();
 
-    expect(pill()).toBe("Last sync did not finish");
+    expect(pill()).toBe("Sync stalled");
     expect(bodyText()).not.toContain("Syncing");
   });
 
@@ -195,7 +195,7 @@ describe("KeyCard", () => {
     await mountCard();
 
     expect(pill()).toBe("Not used yet");
-    expect(bodyText()).toContain("Add this key in the app's sync settings, or scan its QR code, to start.");
+    expect(bodyText()).toContain("Connect a device to start syncing.");
   });
 
   it("does not pass a server error off as an unused key", async () => {
@@ -204,7 +204,7 @@ describe("KeyCard", () => {
     await mountCard();
 
     expect(pill()).toBe("Status unavailable");
-    expect(bodyText()).toContain("Could not load this key's status. It will retry.");
+    expect(bodyText()).toContain("Could not load the status. Retrying.");
     expect(bodyText()).not.toContain("Not used yet");
   });
 
@@ -235,7 +235,7 @@ describe("KeyCard", () => {
   it("names its buttons after the key", async () => {
     await mountCard();
 
-    expect(findButton("QR code for phone")).toBeTruthy();
+    expect(findButton("Connect device to phone")).toBeTruthy();
     expect(findButton("Show details for phone")).toBeTruthy();
     expect(findButton(/^Copy\sAPI key$/)).toBeTruthy();
   });
@@ -271,7 +271,7 @@ describe("KeyCard", () => {
   it("shows exactly the key as a QR code with a full quiet zone", async () => {
     const { wrapper } = await mountCard();
 
-    findButton("QR code for phone").click();
+    findButton("Connect device to phone").click();
     await flushPromises();
 
     expect(dialog().textContent).toContain('Connect a device to "phone"');
@@ -295,13 +295,13 @@ describe("KeyCard", () => {
     await openMenu();
     menuItem("Delete key").click();
     await flushPromises();
-    expect(dialog().textContent).toContain('Delete the key "phone"?');
+    expect(dialog().textContent).toContain('Delete "phone"?');
     findButton("Delete key", dialog()).click();
     await flushPromises();
 
     expect(apikeys.delete).toHaveBeenCalledWith(KEY);
     expect(props.onDeleted).toHaveBeenCalled();
-    await vi.waitFor(() => expect(bodyText()).toContain('API key "phone" deleted'));
+    await vi.waitFor(() => expect(bodyText()).toContain('Key "phone" deleted'));
   });
 
   it("keeps the dialog busy while the delete runs so it cannot be sent twice", async () => {

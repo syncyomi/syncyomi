@@ -3,7 +3,7 @@
 
   <LoadError
     v-if="keysQuery.isError.value"
-    message="Could not load your API keys."
+    message="Could not load the API keys."
     @retry="keysQuery.refetch()"
   />
 
@@ -46,7 +46,7 @@ import { useOverviewData } from "@/components/overview/useOverviewData";
 const LOADING: OverviewStage = { kind: "loading" };
 const OVERVIEW_HEADING = {
   title: "Overview",
-  description: "How your libraries and devices are doing right now.",
+  description: "Your libraries and devices at a glance.",
 };
 
 const header = useTemplateRef<InstanceType<typeof PageHeader>>("header");

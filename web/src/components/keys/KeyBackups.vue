@@ -7,7 +7,7 @@
     <Alert v-if="pendingNote" class="mb-1" role="note">
       <AlertTitle class="line-clamp-none">{{ pendingNote }}</AlertTitle>
       <AlertDescription>
-        Your last syncs are already saved and on your other devices. The backup catches up on its own.
+        Your recent syncs are already saved and on your devices.
       </AlertDescription>
     </Alert>
 
@@ -17,7 +17,7 @@
       <Skeleton class="h-10 w-full" />
     </div>
     <p v-else-if="!entries.length" class="py-3 text-muted-foreground">
-      {{ backupEmptyText(schedule) }}
+      {{ pendingNote ? "No backups yet." : backupEmptyText(schedule) }}
     </p>
     <template v-else>
       <ul :id="listId" class="flex flex-col">
@@ -35,7 +35,7 @@
             </ItemTitle>
             <ItemDescription class="line-clamp-none">
               {{ formatBackupTime(entry.created_at) }} · {{ formatBytes(entry.size) }} ·
-              {{ backupOrigin(entry) === "device" ? "uploaded by a device" : "built by the server" }}
+              {{ backupOrigin(entry) === "device" ? "from a device" : "from the server" }}
             </ItemDescription>
           </ItemContent>
           <ItemActions>
@@ -74,7 +74,7 @@
     <ConfirmDialog
       v-model:open="confirmOpen"
       confirm-label="Restore backup"
-      description="The library on the server is replaced with this backup. Your devices download it on their next sync, and changes made since then are lost."
+      description="The library on the server is replaced, and changes since this backup are lost."
       pending-label="Restoring…"
       :pending="restore.isPending.value"
       :title="target ? `Restore the backup from ${formatBackupTime(target.created_at)}?` : ''"
@@ -161,7 +161,7 @@ const restore = useMutation({
     void queryClient.invalidateQueries({ queryKey: syncKeys.status(props.keyValue) });
     void queryClient.invalidateQueries({ queryKey: syncKeys.history(props.keyValue) });
     void queryClient.invalidateQueries({ queryKey: syncKeys.devices(props.keyValue) });
-    toast.success("Backup restored. Your devices download it on their next sync.");
+    toast.success("Backup restored");
   },
   onError: () => {
     toast.error("Could not restore the backup. Try again.");

@@ -2,15 +2,15 @@
   <section :aria-labelledby="headingId" class="min-w-0">
     <Card class="gap-0 py-0">
       <CardHeader class="px-4 pt-4">
-        <h2 :id="headingId" class="text-[15px] font-semibold">How much to record</h2>
+        <h2 :id="headingId" class="text-[15px] font-semibold">Log level</h2>
       </CardHeader>
       <CardContent class="px-4 pt-2 pb-4">
         <Field class="gap-2">
-          <FieldLabel class="font-normal text-muted-foreground" :for="selectId">Detail level</FieldLabel>
+          <FieldLabel class="font-normal text-muted-foreground" :for="selectId">Level</FieldLabel>
           <Skeleton v-if="configResult.isLoading.value" class="h-11 w-full" />
           <LoadError
             v-else-if="configResult.isError.value"
-            message="Could not load the current level."
+            message="Could not load the log level."
             @retry="configResult.refetch()"
           />
           <Select
@@ -34,9 +34,7 @@
               </SelectItem>
             </SelectContent>
           </Select>
-          <FieldDescription :id="hintId">
-            Use Debug while chasing a problem, Info otherwise. The choice is saved to config.toml.
-          </FieldDescription>
+          <FieldDescription :id="hintId"> Saved to config.toml. </FieldDescription>
         </Field>
       </CardContent>
     </Card>

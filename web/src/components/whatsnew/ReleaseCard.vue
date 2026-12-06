@@ -20,7 +20,7 @@
         <EntryGroups :entries="release.entries" />
       </CardContent>
       <p v-else-if="technical.length === 0" class="border-t px-4 py-3 text-muted-foreground sm:px-5">
-        No changes are listed for this release.
+        No changes listed.
       </p>
 
       <Collapsible v-if="technical.length > 0" v-model:open="technicalOpen">

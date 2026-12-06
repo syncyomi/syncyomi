@@ -9,9 +9,9 @@ import {
 } from "./apiErrorMessage";
 
 export const LOGIN_FAILED_MESSAGE =
-  "Sign in failed. Please check your username and password.";
+  "Incorrect username or password.";
 export const LOGIN_UNAVAILABLE_MESSAGE =
-  "Could not sign in right now. Try again shortly.";
+  "Could not sign in. Try again later.";
 
 export function loginErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return LOGIN_FAILED_MESSAGE;

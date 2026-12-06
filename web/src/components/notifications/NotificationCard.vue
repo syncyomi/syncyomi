@@ -11,7 +11,7 @@
           {{ notification.name }}
         </h2>
         <CardDescription>
-          {{ typeLabel(notification.type) }}<template v-if="!notification.enabled"> · turned off</template>
+          {{ typeLabel(notification.type) }}<template v-if="!notification.enabled"> · off</template>
         </CardDescription>
         <CardAction class="self-center">
           <Field class="gap-3" orientation="horizontal">
@@ -35,16 +35,16 @@
             <Badge class="text-[13px] font-normal" variant="outline">{{ eventPhrase(event) }}</Badge>
           </li>
         </ul>
-        <span v-else class="text-[13px] text-muted-foreground">No events chosen yet</span>
+        <span v-else class="text-[13px] text-muted-foreground">No events chosen</span>
         <span class="grow" />
         <Button
           :aria-disabled="sendTest.isPending.value ? 'true' : undefined"
-          :aria-label="`Send a test to ${notification.name}`"
+          :aria-label="`Send test to ${notification.name}`"
           class="min-h-11 px-3 text-link aria-disabled:opacity-60"
           variant="ghost"
           @click="sendTest.isPending.value || sendTest.mutate()"
         >
-          Send a test
+          Send test
         </Button>
         <Button
           :aria-label="`Edit ${notification.name}`"
@@ -112,7 +112,7 @@ const sendTest = useMutation({
   mutationFn: () => APIClient.notifications.test(props.notification),
   onSuccess: () => {
     toast.success(
-      `Test message sent to ${props.notification.name}. Check ${typeLabel(props.notification.type)}.`,
+      `Test sent to ${props.notification.name}`,
     );
   },
   onError: (error) => {

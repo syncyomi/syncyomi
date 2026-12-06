@@ -51,7 +51,7 @@ const type = async (label: string, value: string) => {
 const fillAndSubmit = async (password: string, repeat = password, username = "admin") => {
   await type("Username", username);
   await type("Password", password);
-  await type("Repeat password", repeat);
+  await type("Confirm password", repeat);
   document.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
   await flushPromises();
 };
@@ -74,13 +74,13 @@ describe("OnBoard", () => {
 
     expect(field("Username").autocomplete).toBe("username");
     expect(field("Password").autocomplete).toBe("new-password");
-    expect(field("Repeat password").autocomplete).toBe("new-password");
+    expect(field("Confirm password").autocomplete).toBe("new-password");
   });
 
   it("tells password generators the length rules on the new password fields only", async () => {
     await mountOnboard();
 
-    for (const label of ["Password", "Repeat password"]) {
+    for (const label of ["Password", "Confirm password"]) {
       expect(field(label).getAttribute("passwordrules")).toBe("minlength: 8; maxlength: 128;");
       expect(field(label).getAttribute("minlength")).toBe("8");
     }
@@ -94,7 +94,7 @@ describe("OnBoard", () => {
     await fillAndSubmit("12345678", "12345678", "");
 
     expect(onboardMock).not.toHaveBeenCalled();
-    expect(describedText(field("Username"))).toContain("Choose a username.");
+    expect(describedText(field("Username"))).toContain("Enter a username.");
     expect(document.activeElement).toBe(field("Username"));
   });
 
@@ -108,7 +108,7 @@ describe("OnBoard", () => {
       expect(onboardMock).not.toHaveBeenCalled();
       expect(field("Username").value).toBe(username);
       expect(describedText(field("Username"))).toContain(
-        "Remove the space at the start or end of the username.",
+        "Remove spaces before or after the username.",
       );
       expect(document.activeElement).toBe(field("Username"));
     },
@@ -158,7 +158,7 @@ describe("OnBoard", () => {
     await fillAndSubmit("12345678", "12345679");
 
     expect(onboardMock).not.toHaveBeenCalled();
-    expect(describedText(field("Repeat password"))).toContain("Passwords must match.");
+    expect(describedText(field("Confirm password"))).toContain("Passwords do not match.");
   });
 
   it("creates the account, signs in and goes to the app", async () => {

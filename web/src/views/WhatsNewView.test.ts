@@ -234,7 +234,7 @@ describe("WhatsNewView", () => {
     api.changelog.mockRejectedValueOnce(new Error("offline"));
     await mountPage();
     expect(document.querySelector("[role='alert']")?.textContent).toContain(
-      "Could not load the release history.",
+      "Could not load releases.",
     );
 
     findButton("Try again").click();
@@ -248,7 +248,7 @@ describe("WhatsNewView", () => {
 
     await mountPage();
 
-    expect(bodyText()).toContain("No releases are listed yet.");
+    expect(bodyText()).toContain("No releases yet.");
   });
 
   it("marks nothing installed on a development build and says why", async () => {
@@ -257,7 +257,7 @@ describe("WhatsNewView", () => {
     await mountPage();
 
     expect(bodyText()).not.toContain("Installed");
-    expect(bodyText()).toContain("This server is a development build, so no release is marked as installed.");
+    expect(bodyText()).toContain("Development build, so no release is marked as installed.");
   });
 
   describe("update available", () => {
@@ -282,18 +282,18 @@ describe("WhatsNewView", () => {
         "docker compose pull && docker compose up -d",
       );
       expect(findButton(/^Copy/)).toBeTruthy();
-      expect(bodyText()).toContain("With Docker, run this where your compose file is. Your data stays in place.");
+      expect(bodyText()).toContain("With Docker, run this next to your compose file. Your data is kept.");
       expect(bodyText()).toContain(
-        "This works when your compose file uses the latest tag. If it pins a version, change that first.",
+        "If your compose file pins a version, change it first.",
       );
-      expect(bodyText()).toContain("Not on Docker? Get v1.9.0 from the release page");
+      expect(bodyText()).toContain("Not on Docker? Download v1.9.0 from the release page");
     });
 
     it("links to the release notes and the download on GitHub", async () => {
       await mountPage();
 
       expect(link(/^View release notes/).getAttribute("href")).toBe(RELEASE_PAGE);
-      expect(link(/^Get v1.9.0 from the release page/).getAttribute("href")).toBe(RELEASE_PAGE);
+      expect(link(/^Download v1.9.0 from the release page/).getAttribute("href")).toBe(RELEASE_PAGE);
       expect(link(/^View release notes/).getAttribute("rel")).toBe("noopener noreferrer");
     });
 
@@ -310,8 +310,8 @@ describe("WhatsNewView", () => {
 
       expect(headings("h2")[0]).toBe("v1.9.0 is available");
       expect(() => link(/^View release notes/)).toThrow();
-      expect(() => link(/^Get v1.9.0/)).toThrow();
-      expect(bodyText()).toContain("Not on Docker? Get v1.9.0 from the release page and replace the old file.");
+      expect(() => link(/^Download v1.9.0/)).toThrow();
+      expect(bodyText()).toContain("Not on Docker? Download v1.9.0 from the release page and replace the old file.");
     });
   });
 

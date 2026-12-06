@@ -75,7 +75,7 @@ describe("NotificationList", () => {
 
     await mountList();
 
-    expect(bodyText()).toContain("Notifications send a message");
+    expect(bodyText()).toContain("Choose where to send messages.");
     const types = [...document.querySelectorAll("[data-type-option]")].map(
       (option) => option.querySelector("[data-type-label]")?.textContent?.trim(),
     );
@@ -93,8 +93,8 @@ describe("NotificationList", () => {
     expect(cardFor("Sync alerts").textContent).toContain("Discord");
     expect(cardFor("Sync alerts").textContent).toContain("a sync fails");
     expect(cardFor("Sync alerts").textContent).toContain("a sync has an error");
-    expect(cardFor("Phone push").textContent).toContain("ntfy · turned off");
-    expect(cardFor("Phone push").textContent).toContain("No events chosen yet");
+    expect(cardFor("Phone push").textContent).toContain("ntfy · off");
+    expect(cardFor("Phone push").textContent).toContain("No events chosen");
     expect(bodyText()).toContain("Add another");
   });
 
@@ -206,7 +206,7 @@ describe("NotificationList", () => {
     const confirm = document.querySelector<HTMLElement>("[role='alertdialog']") ?? document.body;
     findButton("Delete notification", confirm).click();
     await flushPromises();
-    await vi.waitFor(() => expect(bodyText()).toContain("Could not load your notifications."));
+    await vi.waitFor(() => expect(bodyText()).toContain("Could not load notifications."));
 
     notifications.getAll.mockResolvedValue([destination({ id: 2, name: "Phone push", type: "NTFY" })]);
     findButton("Try again").click();
@@ -239,11 +239,11 @@ describe("NotificationList", () => {
     notifications.test.mockResolvedValue(undefined);
     await mountList();
 
-    findButton("Send a test to Sync alerts").click();
+    findButton("Send test to Sync alerts").click();
     await flushPromises();
 
     expect(notifications.test).toHaveBeenCalledWith(expect.objectContaining({ id: 1, webhook: SECRET }));
-    await vi.waitFor(() => expect(bodyText()).toContain("Test message sent to Sync alerts"));
+    await vi.waitFor(() => expect(bodyText()).toContain("Test sent to Sync alerts"));
   });
 
   it("reports a failed test without the destination's address", async () => {
@@ -253,11 +253,11 @@ describe("NotificationList", () => {
     );
     await mountList();
 
-    findButton("Send a test to Sync alerts").click();
+    findButton("Send test to Sync alerts").click();
     await flushPromises();
 
     await vi.waitFor(() =>
-      expect(bodyText()).toContain("The notification service answered with HTTP 404."),
+      expect(bodyText()).toContain("The service returned HTTP 404."),
     );
     expect(bodyText()).not.toContain("very-secret-token");
   });
@@ -287,7 +287,7 @@ describe("NotificationList", () => {
     notifications.getAll.mockRejectedValueOnce(new Error("offline"));
     notifications.getAll.mockResolvedValueOnce([destination()]);
     await mountList();
-    expect(bodyText()).toContain("Could not load your notifications.");
+    expect(bodyText()).toContain("Could not load notifications.");
 
     findButton("Try again").click();
     await flushPromises();

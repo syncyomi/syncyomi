@@ -41,8 +41,7 @@
         </dl>
         <CardContent class="border-t px-4 py-3 sm:px-5">
           <CardDescription class="text-[13px]">
-            The address is set in <code class="font-mono">config.toml</code>. Restart the server after
-            changing it.
+            Change the address in <code class="font-mono">config.toml</code>, then restart the server.
           </CardDescription>
         </CardContent>
         <CardContent class="border-t px-4 py-2 sm:px-5">
@@ -50,7 +49,7 @@
             <FieldContent class="gap-0">
               <FieldLabel :for="switchId" class="text-base leading-normal">Check for updates</FieldLabel>
               <FieldDescription :id="switchHintId" class="text-[13px]">
-                Shows a note here when a new version is out.
+                Checks GitHub for new releases.
               </FieldDescription>
             </FieldContent>
             <Switch

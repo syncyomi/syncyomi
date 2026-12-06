@@ -43,7 +43,7 @@ export const NOTIFICATION_TYPES = [
 export const TYPE_DETAILS = {
   DISCORD: {
     label: "Discord",
-    hint: "Paste a webhook URL",
+    hint: "Webhook URL",
     fields: [
       {
         key: "webhook",
@@ -53,7 +53,7 @@ export const TYPE_DETAILS = {
         required: true,
         url: true,
         placeholder: "https://discord.com/api/webhooks/…",
-        help: "In Discord, open the channel's settings, then Integrations, Webhooks, and copy the webhook URL.",
+        help: "In the channel's settings under Integrations, Webhooks.",
       },
     ],
   },
@@ -69,7 +69,7 @@ export const TYPE_DETAILS = {
         required: true,
         url: false,
         placeholder: "1234567890:ABCdef…",
-        help: "BotFather gives you this when you create the bot.",
+        help: "From BotFather when you create the bot.",
       },
       {
         key: "channel",
@@ -84,7 +84,7 @@ export const TYPE_DETAILS = {
   },
   NTFY: {
     label: "ntfy",
-    hint: "Paste a topic URL",
+    hint: "Topic URL",
     fields: [
       {
         key: "webhook",
@@ -94,7 +94,7 @@ export const TYPE_DETAILS = {
         required: true,
         url: true,
         placeholder: "https://ntfy.sh/your-topic",
-        help: "Anyone who knows the topic can read it, so treat it like a password.",
+        help: "Anyone who knows the topic can read it, so keep it secret.",
       },
     ],
   },
@@ -110,7 +110,7 @@ export const TYPE_DETAILS = {
         required: true,
         url: true,
         placeholder: "https://example.com/hooks/syncyomi",
-        help: "SyncYomi sends a POST with a JSON body (event, subject, message, timestamp).",
+        help: "Receives a JSON POST with event, subject, message and timestamp.",
       },
       {
         key: "token",
@@ -119,13 +119,13 @@ export const TYPE_DETAILS = {
         secret: true,
         required: false,
         url: false,
-        help: "Sent in the Authorization header. Leave empty if the receiver needs none.",
+        help: "Sent in the Authorization header.",
       },
     ],
   },
   NOTIFIARR: {
     label: "Notifiarr",
-    hint: "Your Notifiarr API key",
+    hint: "API key",
     fields: [
       {
         key: "api_key",
@@ -134,7 +134,7 @@ export const TYPE_DETAILS = {
         secret: true,
         required: true,
         url: false,
-        help: "Turn on the SyncYomi integration in Notifiarr and copy its API key.",
+        help: "From the SyncYomi integration in Notifiarr.",
       },
     ],
   },
@@ -157,7 +157,7 @@ export const EVENTS = [
   { value: "SYNC_FAILED", phrase: "a sync fails" },
   { value: "SYNC_ERROR", phrase: "a sync has an error" },
   { value: "SYNC_CANCELLED", phrase: "a sync is cancelled" },
-  { value: "SERVER_UPDATE_AVAILABLE", phrase: "a server update is out" },
+  { value: "SERVER_UPDATE_AVAILABLE", phrase: "a server update is available" },
   { value: "PASSWORD_CHANGED", phrase: "the password changes" },
   { value: "PASSKEY_ADDED", phrase: "a passkey is added" },
   { value: "LOGIN_BLOCKED", phrase: "a login is blocked" },
@@ -203,7 +203,7 @@ export const toNotification = (draft: Draft): Notification => ({
 export const sentenceCase = (phrase: string): string =>
   phrase.charAt(0).toUpperCase() + phrase.slice(1);
 
-const URL_MESSAGE = "Enter an address that starts with http:// or https://.";
+const URL_MESSAGE = "Enter a URL that starts with http:// or https://.";
 
 const isHttpUrl = (value: string): boolean => {
   try {
@@ -225,6 +225,6 @@ export const validateDraft = (draft: Draft): DraftErrors => {
       errors[field.key] = URL_MESSAGE;
     }
   }
-  if (draft.events.length === 0) errors.events = "Choose at least one event";
+  if (draft.events.length === 0) errors.events = "Choose at least one event.";
   return errors;
 };

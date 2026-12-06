@@ -1,6 +1,6 @@
 <template>
   <PageHeader
-    description="What the server is doing, live. Useful when a sync fails or you report a bug."
+    description="Live server output and log files."
     title="Logs"
   />
   <LiveLogViewer />
