@@ -1,11 +1,14 @@
 package http
 
 import (
+	"bufio"
+	"errors"
 	"fmt"
 	"github.com/SyncYomi/SyncYomi/internal/config"
 	"github.com/dustin/go-humanize"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -85,37 +88,146 @@ func (h logsHandler) files(w http.ResponseWriter, r *http.Request) {
 	render.JSON(w, r, response)
 }
 
-var ( // regexes for sanitizing log files
-	keyValueRegex = regexp.MustCompile(`(passkey|authkey|secret_key|apikey)=([a-zA-Z0-9]+)`)
+const (
+	redacted        = "REDACTED"
+	truncatedMarker = "[line truncated]"
+	maxLogLineBytes = 1 << 20
 )
 
+const (
+	secretKeys     = `api[-_]?key|passkey|authkey|secret_key|token|password|authorization`
+	headerKeys     = `key|token|secret|auth|cookie|password`
+	urlSegment     = `[^/\s"'\\?#]+`
+	authScheme     = `(?:(?:bearer|basic|digest)\s+)?`
+	bareChar       = `(?:[^\s"&}\]\\]|\\[^"nrt])`
+	quotedValue    = `(?:[^"\\]|\\[^"])+`
+	requestTarget  = `(https?://[^/\s"\\?]+)[/?](?:[^\s"\\:]|:\S)*`
+	jsonKeyPrefix  = `[A-Za-z0-9_-]*`
+	minColonSecret = 8
+)
+
+var (
+	userInfoRegex    = regexp.MustCompile(`(?i)(https?://)[^/\s"'\\@]+:[^/\s"'\\@]+@`)
+	telegramRegex    = regexp.MustCompile(`(?i)(api\.telegram\.org/bot)` + urlSegment)
+	discordRegex     = regexp.MustCompile(`(?i)(discord(?:app)?\.com/api(?:/v\d+)?/webhooks/)` + urlSegment + `/` + urlSegment)
+	syncAdminRegex   = regexp.MustCompile(`(?i)(/api/sync/admin/)` + urlSegment)
+	postTargetRegex  = regexp.MustCompile(`(\bPost \\?")` + requestTarget)
+	urlFieldRegex    = regexp.MustCompile(`(\bURL:)` + requestTarget)
+	requestToRegex   = regexp.MustCompile(`(could not make request to )` + requestTarget)
+	headerValueRegex = regexp.MustCompile(`(?i)([\[ ][A-Za-z0-9-]*(?:` + headerKeys + `)[A-Za-z0-9-]*:\[)[^\]]*\]`)
+	bearerRegex      = regexp.MustCompile(`(?i)(\bbearer\s+)[^\s"',}\]\\]+`)
+	jsonValueRegex   = regexp.MustCompile(`(?i)(\\?"` + jsonKeyPrefix + `(?:` + secretKeys + `)\\?"\s*:\s*\\?")` + quotedValue)
+	quotedEqRegex    = regexp.MustCompile(`(?i)((?:` + secretKeys + `)=\\?")` + quotedValue)
+	bareEqRegex      = regexp.MustCompile(`(?i)((?:` + secretKeys + `)=)` + authScheme + bareChar + `+`)
+	colonValueRegex  = regexp.MustCompile(`(?i)((?:` + secretKeys + `):\s*\[?)` + authScheme + bareChar + `{` + strconv.Itoa(minColonSecret) + `,}`)
+)
+
+func redactLine(line string) string {
+	line = userInfoRegex.ReplaceAllString(line, "${1}"+redacted+"@")
+	line = telegramRegex.ReplaceAllString(line, "${1}"+redacted)
+	line = discordRegex.ReplaceAllString(line, "${1}"+redacted+"/"+redacted)
+	line = syncAdminRegex.ReplaceAllString(line, "${1}"+redacted)
+	line = redactRequestTarget(postTargetRegex, line)
+	line = redactRequestTarget(urlFieldRegex, line)
+	line = redactRequestTarget(requestToRegex, line)
+
+	if strings.Contains(line, "Header:map[") {
+		line = headerValueRegex.ReplaceAllString(line, "${1}"+redacted+"]")
+	}
+
+	line = bearerRegex.ReplaceAllString(line, "${1}"+redacted)
+	line = jsonValueRegex.ReplaceAllString(line, "${1}"+redacted)
+	line = quotedEqRegex.ReplaceAllString(line, "${1}"+redacted)
+	line = bareEqRegex.ReplaceAllString(line, "${1}"+redacted)
+
+	return colonValueRegex.ReplaceAllString(line, "${1}"+redacted)
+}
+
+func redactRequestTarget(re *regexp.Regexp, line string) string {
+	var out strings.Builder
+	last := 0
+
+	for _, m := range re.FindAllStringSubmatchIndex(line, -1) {
+		out.WriteString(line[last:m[0]])
+
+		if match := line[m[0]:m[1]]; strings.Contains(match, redacted) {
+			out.WriteString(match)
+		} else {
+			out.WriteString(line[m[2]:m[3]])
+			out.WriteString(line[m[4]:m[5]])
+			out.WriteString("/" + redacted)
+		}
+
+		last = m[1]
+	}
+
+	out.WriteString(line[last:])
+
+	return out.String()
+}
+
+func sanitizeLog(r io.Reader, w io.Writer) error {
+	reader := bufio.NewReaderSize(r, maxLogLineBytes)
+	writer := bufio.NewWriter(w)
+
+	for {
+		chunk, readErr := reader.ReadSlice('\n')
+
+		switch {
+		case readErr == nil || readErr == io.EOF:
+			if len(chunk) > 0 {
+				if _, err := writer.WriteString(redactLine(string(chunk))); err != nil {
+					return err
+				}
+			}
+			if readErr == io.EOF {
+				return writer.Flush()
+			}
+		case errors.Is(readErr, bufio.ErrBufferFull):
+			if _, err := writer.WriteString(redactLine(string(chunk)) + truncatedMarker + "\n"); err != nil {
+				return err
+			}
+			if err := skipLine(reader); err != nil {
+				return err
+			}
+		default:
+			return readErr
+		}
+	}
+}
+
+func skipLine(reader *bufio.Reader) error {
+	for {
+		_, err := reader.ReadSlice('\n')
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
 func SanitizeLogFile(filePath string) (string, error) {
-	data, err := os.ReadFile(filePath)
+	src, err := os.Open(filePath)
 	if err != nil {
 		return "", err
 	}
-
-	sanitizedData := string(data)
-
-	// passkey| authkey |secret_key|apikey)=([a-zA-Z0-9]+)
-	sanitizedData = keyValueRegex.ReplaceAllString(sanitizedData, "${1}=REDACTED")
+	defer src.Close()
 
 	tmpFile, err := os.CreateTemp("", "sanitized-log-*.log")
 	if err != nil {
 		return "", err
 	}
 
-	_, err = tmpFile.WriteString(sanitizedData)
-	if err != nil {
-		err := tmpFile.Close()
-		if err != nil {
-			return "", err
-		}
+	if err := sanitizeLog(src, tmpFile); err != nil {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpFile.Name())
 		return "", err
 	}
 
-	err = tmpFile.Close()
-	if err != nil {
+	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmpFile.Name())
 		return "", err
 	}
 

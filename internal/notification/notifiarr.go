@@ -5,9 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
-	"github.com/SyncYomi/SyncYomi/pkg/errors"
 	"github.com/rs/zerolog"
-	"io"
 	"net/http"
 	"time"
 )
@@ -27,18 +25,20 @@ type notifiarrMessageData struct {
 type notifiarrSender struct {
 	log      zerolog.Logger
 	Settings domain.Notification
-	baseUrl  string
+	baseURL  string
 }
 
 func NewNotifiarrSender(log zerolog.Logger, settings domain.Notification) domain.NotificationSender {
 	return &notifiarrSender{
-		log:      log.With().Str("sender", "notifiarr").Logger(),
+		log:      log.With().Str("sender", "notifiarr").Str("name", settings.Name).Logger(),
 		Settings: settings,
-		baseUrl:  "https://notifiarr.com/api/v1/notification/syncyomi",
+		baseURL:  "https://notifiarr.com/api/v1/notification/syncyomi",
 	}
 }
 
 func (s *notifiarrSender) Send(event domain.NotificationEvent, payload domain.NotificationPayload) error {
+	d := newDelivery(s.log, event, s.Settings.APIKey)
+
 	m := notifiarrMessage{
 		Event: string(event),
 		Data:  s.buildMessage(payload),
@@ -46,14 +46,12 @@ func (s *notifiarrSender) Send(event domain.NotificationEvent, payload domain.No
 
 	jsonData, err := json.Marshal(m)
 	if err != nil {
-		s.log.Error().Err(err).Msgf("notifiarr client could not marshal data: %v", m)
-		return errors.Wrap(err, "could not marshal data: %+v", m)
+		return d.fail("could not marshal data", err, "")
 	}
 
-	req, err := http.NewRequest(http.MethodPost, s.baseUrl, bytes.NewBuffer(jsonData))
+	req, err := http.NewRequest(http.MethodPost, s.baseURL, bytes.NewBuffer(jsonData))
 	if err != nil {
-		s.log.Error().Err(err).Msgf("notifiarr client request error: %v", event)
-		return errors.Wrap(err, "could not create request")
+		return d.invalidAddress()
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -69,23 +67,14 @@ func (s *notifiarrSender) Send(event domain.NotificationEvent, payload domain.No
 	client := http.Client{Transport: t, Timeout: 30 * time.Second}
 	res, err := client.Do(req)
 	if err != nil {
-		s.log.Error().Err(err).Msgf("notifiarr client request error: %v", event)
-		return errors.Wrap(err, "could not make request: %+v", req)
+		return d.fail("could not make request", err, req.URL.Host)
 	}
-
-	body, err := io.ReadAll(res.Body)
-	if err != nil {
-		s.log.Error().Err(err).Msgf("notifiarr client request error: %v", event)
-		return errors.Wrap(err, "could not read data")
-	}
-
 	defer res.Body.Close()
 
-	s.log.Trace().Msgf("notifiarr status: %v response: %v", res.StatusCode, string(body))
+	summary := d.response(res)
 
 	if res.StatusCode != http.StatusOK {
-		s.log.Error().Err(err).Msgf("notifiarr client request error: %v", string(body))
-		return errors.New("bad status: %v body: %v", res.StatusCode, string(body))
+		return d.badStatus(res, summary)
 	}
 
 	s.log.Debug().Msg("notification successfully sent to notifiarr")
