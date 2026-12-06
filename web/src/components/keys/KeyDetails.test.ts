@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { QueryClient } from "@tanstack/vue-query";
+import { createPinia } from "pinia";
+import { createTestRouter } from "@/test/testRouter";
 import { ApiError } from "@/api/ApiError";
 import { bodyText, dialog, findButton, isDialogOpen, mountWithProviders } from "@/test/mountWithProviders";
 
@@ -26,6 +28,15 @@ const mountDetails = async (queryClient = new QueryClient()) => {
   await flushPromises();
   return mounted;
 };
+
+const mountRoutedDetails = async () => {
+  const router = await createTestRouter("/keys");
+  const mounted = mountWithProviders(KeyDetails, { keyValue: "key1" }, new QueryClient(), createPinia(), [router]);
+  await flushPromises();
+  return mounted;
+};
+
+const failurePanel = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-failure-panel]");
 
 const section = (heading: string): HTMLElement => {
   const title = [...document.querySelectorAll("h3")].find((h) => h.textContent?.trim() === heading);
@@ -502,5 +513,61 @@ describe("KeyDetails", () => {
 
     expect(sync.devices).toHaveBeenCalledWith("key1");
     expect(sync.history).toHaveBeenCalledWith("key1");
+  });
+
+  describe("a failed sync", () => {
+    beforeEach(() => {
+      sync.devices.mockResolvedValue([]);
+      sync.history.mockResolvedValue([]);
+    });
+
+    it("explains an upload over the size limit with the config line to copy and says nothing was lost", async () => {
+      sync.status.mockResolvedValue(
+        statusWithPayload({
+          last_status: "error",
+          last_event: "SYNC_FAILED",
+          last_device: "Kindle",
+          last_message: "Upload of 81 MB was refused: 413 request body too large",
+        }),
+      );
+
+      await mountRoutedDetails();
+
+      const panel = failurePanel();
+      expect(panel?.querySelector("h3")?.textContent?.trim()).toBe(
+        "Kindle's library is too big for this server's upload limit",
+      );
+      expect(panel?.textContent).toContain("It tried to send 81 MB");
+      expect(panel?.querySelector("code")?.textContent).toBe("syncMaxBodySizeMB = 128");
+      expect(findButton(/^Copy\sconfig line/, panel ?? document.body)).toBeTruthy();
+      expect(panel?.textContent).toContain("Behind a reverse proxy?");
+      expect(panel?.textContent).toContain(
+        "Nothing was lost. The library on the server and on your other devices is unchanged.",
+      );
+      const logs = [...(panel?.querySelectorAll("a") ?? [])].find((a) => a.textContent?.trim() === "Open the logs");
+      expect(logs?.getAttribute("href")).toBe("/logs");
+    });
+
+    it("shows a message it does not recognise as the app sent it, without a fix or a promise", async () => {
+      sync.status.mockResolvedValue(
+        statusWithPayload({ last_status: "error", last_device: "Kindle", last_message: "Could not reach the host" }),
+      );
+
+      await mountRoutedDetails();
+
+      const panel = failurePanel();
+      expect(panel?.textContent).toContain("Kindle's last sync failed");
+      expect(panel?.textContent).toContain("The app reported: Could not reach the host");
+      expect(panel?.textContent).not.toContain("How to fix it");
+      expect(panel?.textContent).not.toContain("Nothing was lost");
+    });
+
+    it("shows no explanation while the key is in sync", async () => {
+      sync.status.mockResolvedValue(statusWithPayload({}));
+
+      await mountRoutedDetails();
+
+      expect(failurePanel()).toBeNull();
+    });
   });
 });
