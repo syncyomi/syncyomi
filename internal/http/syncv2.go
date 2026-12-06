@@ -71,6 +71,7 @@ func (u *unixSeconds) UnmarshalJSON(data []byte) error {
 }
 
 func (h syncHandler) capabilities(w http.ResponseWriter, r *http.Request) {
+	h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), deviceFromRequest(r))
 	parts, err := h.syncService.SuggestedParts(r.Context(), r.Header.Get("X-API-Token"))
 	if err != nil {
 		if clientGone(err) {
@@ -102,6 +103,8 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), dev)
+
 	cursor, err := parseCursor(r.Header.Get(headerCursor))
 	if err != nil {
 		bad("invalid " + headerCursor)
@@ -121,6 +124,8 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	received := &countingBody{ReadCloser: r.Body}
+	r.Body = received
 	data, ok := h.readBody(w, r)
 	if !ok {
 		return
@@ -143,6 +148,7 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		Part:              part,
 		Backup:            b,
 		DeletedCategories: deleted,
+		BodyBytes:         received.n,
 	})
 	if err != nil {
 		if errors.Is(err, sync.ErrMangaOutsidePart) {
@@ -202,6 +208,7 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 		bad("missing or invalid " + headerDeviceID)
 		return
 	}
+	h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), dev)
 
 	data, ok := h.readBody(w, r)
 	if !ok {
@@ -267,6 +274,7 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h syncHandler) snapshot(w http.ResponseWriter, r *http.Request) {
+	h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), deviceFromRequest(r))
 	cursor, err := parseCursor(r.Header.Get(headerCursor))
 	if err != nil {
 		h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "invalid " + headerCursor}, http.StatusBadRequest)

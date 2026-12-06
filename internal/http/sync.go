@@ -66,6 +66,7 @@ func (h syncHandler) AdminRoutes(r chi.Router) {
 	r.Get("/{apikey}/history", h.listHistory)
 	r.Get("/{apikey}/history/{id}/download", h.downloadHistory)
 	r.Post("/{apikey}/history/{id}/restore", h.restoreHistory)
+	r.Get("/{apikey}/log", h.listSyncLog)
 }
 
 func deviceFromRequest(r *http.Request) domain.DeviceInfo {
