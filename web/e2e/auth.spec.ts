@@ -294,7 +294,7 @@ test.describe.serial("auth", () => {
     const connect = page.getByRole("dialog", { name: 'Connect a device to "phone"' });
     await expect(connect.getByText("Waiting for the device…")).toBeVisible();
     await connect.getByRole("button", { name: "Show API key" }).click();
-    await expect(connect.getByText("You opened SyncYomi on this computer's own address")).toBeVisible();
+    await expect(connect.getByText("A phone can't reach this address")).toBeVisible();
     const keyValue = connect.locator("dt", { hasText: "API key" }).locator("xpath=following-sibling::dd[1]//code");
     const apiKey = (await keyValue.textContent())?.trim() ?? "";
     expect(apiKey).toMatch(/^[0-9a-f]{32}$/);
