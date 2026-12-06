@@ -45,7 +45,9 @@ const section = (heading: string): HTMLElement => {
   return container;
 };
 
-const rows = (heading: string): HTMLElement[] => [...section(heading).querySelectorAll("li")];
+const rows = (heading: string): HTMLElement[] => [
+  ...section(heading).querySelectorAll<HTMLElement>("li, [role='listitem']"),
+];
 
 const tile = (label: string): string => {
   const term = [...document.querySelectorAll("dt")].find((dt) => dt.textContent?.trim() === label);
@@ -412,7 +414,7 @@ describe("KeyDetails", () => {
     await mountDetails();
 
     const deviceRows = rows("Devices");
-    expect(deviceRows[0]?.textContent).toContain("ID: pixel-9-id");
+    expect(deviceRows[0]?.querySelector("code")?.textContent).toBe("pixel-9-id");
     expect(deviceRows[1]?.textContent).toContain(
       "One or more older apps that do not name themselves share this row.",
     );

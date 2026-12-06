@@ -109,7 +109,7 @@ export const attentionItems = (snapshots: readonly KeySnapshot[], now: number): 
     }
     if (health !== "failed" || !snapshot.status) return [];
     const { last_message, last_device, last_event_at } = snapshot.status;
-    const summary = explainFailure(last_message, last_device).summary;
+    const summary = explainFailure(last_message, shownDeviceName(last_device, snapshot.devices ?? [])).summary;
     return [
       {
         kind: "failed",

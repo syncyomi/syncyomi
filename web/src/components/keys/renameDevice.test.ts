@@ -25,10 +25,15 @@ describe("renameStep", () => {
     ["the shown name", device(), "Galaxy Tab S9", { kind: "unchanged" }],
     ["the shown name with spaces", device({ display_name: "Kitchen" }), "  Kitchen  ", { kind: "unchanged" }],
     ["nothing for a renamed device", device({ display_name: "Kitchen" }), "   ", { kind: "save", name: "" }],
-    ["the reported name for a renamed device", device({ display_name: "Kitchen" }), "Galaxy Tab S9", { kind: "save", name: "Galaxy Tab S9" }],
+    [
+      "the reported name for a renamed device",
+      device({ display_name: "Kitchen" }),
+      "Galaxy Tab S9",
+      { kind: "save", name: "Galaxy Tab S9" },
+    ],
     ["nothing for a device that was never renamed", device(), "  ", { kind: "invalid", message: "Enter a name" }],
-    ["a tab", device(), "Kitchen\ttablet", { kind: "invalid", message: "Remove tabs and other control characters" }],
-    ["65 characters", device(), "x".repeat(65), { kind: "invalid", message: "Use at most 64 characters" }],
+    ["a tab", device(), "Kitchen\ttablet", { kind: "invalid", message: "Remove special characters." }],
+    ["65 characters", device(), "x".repeat(65), { kind: "invalid", message: "Use 64 characters or fewer." }],
     ["64 emoji", device(), "🙂".repeat(64), { kind: "save", name: "🙂".repeat(64) }],
   ] as const)("decides what to do with %s", (_case, target, input, step) => {
     expect(renameStep(target, input)).toEqual(step);

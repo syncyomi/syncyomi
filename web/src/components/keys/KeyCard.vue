@@ -106,13 +106,13 @@
 
 <script lang="ts" setup>
 import { computed, ref, useId, useTemplateRef } from "vue";
-import { useMutation, useQueryClient } from "@tanstack/vue-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ChevronDownIcon, EllipsisIcon } from "@lucide/vue";
 import { toast } from "vue-sonner";
 import { cn } from "@/lib/utils";
 import { focusElement } from "@/lib/focus";
 import { APIClient } from "@/api/APIClient";
-import { syncKeys } from "@/api/syncQueries";
+import { devicesQuery, syncKeys } from "@/api/syncQueries";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -132,7 +132,7 @@ import KeyDetails from "./KeyDetails.vue";
 import KeyHealthBadge from "./KeyHealthBadge.vue";
 import RelativeTime from "@/components/common/RelativeTime.vue";
 import { useKeyStatus } from "./useKeyStatus";
-import { failureMessage, keyEnding, maskKey, statusSummary } from "./syncKeyModel";
+import { failureMessage, keyEnding, maskKey, shownDeviceName, statusSummary } from "./syncKeyModel";
 import { explainFailure } from "./syncFailure";
 
 const props = defineProps<{ apiKey: APIKey; expanded: boolean }>();
@@ -147,11 +147,13 @@ const connectOpen = ref(false);
 const deleteOpen = ref(false);
 
 const { status, health, isLoading } = useKeyStatus(props.apiKey.key);
-const summary = computed(() => statusSummary(status.value, health.value));
+const devices = useQuery({ ...devicesQuery(props.apiKey.key), enabled: () => props.expanded });
+const deviceList = computed(() => devices.data.value ?? []);
+const summary = computed(() => statusSummary(status.value, health.value, deviceList.value));
 const failure = computed(() => {
   const message = failureMessage(status.value, health.value);
   if (!message) return "";
-  const explanation = explainFailure(message, status.value?.last_device ?? "");
+  const explanation = explainFailure(message, shownDeviceName(status.value?.last_device ?? "", deviceList.value));
   return explanation.kind === "unknown" ? message : explanation.title;
 });
 const deleteTitle = computed(() => `Delete the key "${props.apiKey.name}"?`);

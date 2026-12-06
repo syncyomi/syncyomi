@@ -20,12 +20,11 @@
             :aria-invalid="nameError ? 'true' : undefined"
             autocomplete="off"
             class="h-11"
-            :maxlength="MAX_NAME_LENGTH"
           />
           <FieldDescription v-if="reportedName" :id="descriptionId">
             Reported as "{{ reportedName }}".
           </FieldDescription>
-          <FieldError v-if="nameError" :id="errorId" role="none">{{ nameError }}</FieldError>
+          <FieldError v-if="nameError" :id="errorId">{{ nameError }}</FieldError>
         </Field>
         <Alert v-if="failure" variant="destructive">
           <AlertDescription>{{ failure }}</AlertDescription>
@@ -42,7 +41,14 @@
             Reset name
           </Button>
           <DialogClose as-child>
-            <Button class="min-h-11" type="button" variant="outline">Cancel</Button>
+            <Button
+              :aria-disabled="rename.isPending.value ? 'true' : undefined"
+              class="min-h-11 aria-disabled:opacity-60"
+              type="button"
+              variant="outline"
+            >
+              Cancel
+            </Button>
           </DialogClose>
           <Button
             :aria-disabled="rename.isPending.value ? 'true' : undefined"
@@ -62,6 +68,7 @@ import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { APIClient } from "@/api/APIClient";
+import { ApiError } from "@/api/ApiError";
 import { syncKeys } from "@/api/syncQueries";
 import { focusElement } from "@/lib/focus";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -76,8 +83,10 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { MAX_NAME_LENGTH, renameError, renameStep } from "./renameDevice";
+import { renameError, renameStep } from "./renameDevice";
 import { deviceName } from "./syncKeyModel";
+
+const NOT_FOUND = 404;
 
 const props = defineProps<{ keyValue: string; device: SyncDevice | null }>();
 const open = defineModel<boolean>("open", { required: true });
@@ -99,9 +108,10 @@ const reportedName = computed(() => {
   return device.display_name || device.device_name !== deviceName(device) ? device.device_name : "";
 });
 
-const describedBy = computed(
-  () => [reportedName.value ? descriptionId : "", nameError.value ? errorId : ""].filter(Boolean).join(" ") || undefined,
-);
+const describedBy = computed(() => {
+  const ids = [reportedName.value ? descriptionId : "", nameError.value ? errorId : ""].filter(Boolean);
+  return ids.length ? ids.join(" ") : undefined;
+});
 
 watch(
   open,
@@ -134,6 +144,12 @@ const rename = useMutation({
     toast.success(newName ? "Device renamed" : "Name reset");
   },
   onError: (error) => {
+    if (error instanceof ApiError && error.status === NOT_FOUND) {
+      void queryClient.invalidateQueries({ queryKey: syncKeys.devices(props.keyValue) });
+      open.value = false;
+      toast.error("Device no longer exists");
+      return;
+    }
     failure.value = renameError(error);
   },
 });

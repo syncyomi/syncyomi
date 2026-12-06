@@ -16,8 +16,10 @@ export const renameStep = (device: SyncDevice, input: string): RenameStep => {
   const name = input.trim();
   if (name === deviceName(device)) return { kind: "unchanged" };
   if (!name) return device.display_name ? { kind: "save", name } : { kind: "invalid", message: "Enter a name" };
-  if (CONTROL_CHARACTER.test(name)) return { kind: "invalid", message: "Remove tabs and other control characters" };
-  if ([...name].length > MAX_NAME_LENGTH) return { kind: "invalid", message: `Use at most ${MAX_NAME_LENGTH} characters` };
+  if (CONTROL_CHARACTER.test(name)) return { kind: "invalid", message: "Remove special characters." };
+  if ([...name].length > MAX_NAME_LENGTH) {
+    return { kind: "invalid", message: `Use ${MAX_NAME_LENGTH} characters or fewer.` };
+  }
   return { kind: "save", name };
 };
 

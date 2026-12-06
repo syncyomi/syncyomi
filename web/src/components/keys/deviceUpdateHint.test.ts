@@ -49,43 +49,33 @@ describe("updateHint", () => {
   it("asks a device on the older sync method to update", () => {
     const old = device({ id: 2, protocol: "v1", app_name: "", app_version: "" });
 
-    expect(updateHint(old, [device(), old])).toBe(
-      "Uses the older, slower sync. Update the app.",
-    );
+    expect(updateHint(old, [device(), old])).toBe("Uses the older, slower sync method.");
   });
 
   it("asks a lone device on the older sync method to update, since this server supports the newer one", () => {
     const old = device({ protocol: "v1" });
 
-    expect(updateHint(old, [old])).toBe(
-      "Uses the older, slower sync. Update the app.",
-    );
+    expect(updateHint(old, [old])).toBe("Uses the older, slower sync method.");
   });
 
   it("names the newer version another device on the key runs", () => {
     const behind = device({ id: 2, app_version: "1.12.0" });
     const ahead = device({ id: 3, app_version: "1.12.1" });
 
-    expect(updateHint(behind, [ahead, behind])).toBe(
-      "TachiyomiSY 1.12.1 is on another device. This one has 1.12.0.",
-    );
+    expect(updateHint(behind, [ahead, behind])).toBe("TachiyomiSY 1.12.1 is on another device.");
   });
 
   it("names the newest version when several devices are ahead", () => {
     const behind = device({ id: 2, app_version: "1.9" });
     const others = [device({ id: 3, app_version: "1.10" }), device({ id: 4, app_version: "1.11.2" })];
 
-    expect(updateHint(behind, [...others, behind])).toBe(
-      "TachiyomiSY 1.11.2 is on another device. This one has 1.9.",
-    );
+    expect(updateHint(behind, [...others, behind])).toBe("TachiyomiSY 1.11.2 is on another device.");
   });
 
   it("matches the app name without regard to case", () => {
     const behind = device({ id: 2, app_name: "tachiyomisy", app_version: "1.0.0" });
 
-    expect(updateHint(behind, [device(), behind])).toBe(
-      "TachiyomiSY 1.12.0 is on another device. This one has 1.0.0.",
-    );
+    expect(updateHint(behind, [device(), behind])).toBe("TachiyomiSY 1.12.0 is on another device.");
   });
 
   it.each([

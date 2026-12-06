@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { reactive } from "vue";
 import Qrcode from "qrcode.vue";
+import { QueryClient } from "@tanstack/vue-query";
 import { ApiError } from "@/api/ApiError";
+import { syncKeys } from "@/api/syncQueries";
 import { bodyText, dialog, findButton, isDialogOpen, mountWithProviders } from "@/test/mountWithProviders";
 
 const { apikeys, sync } = vi.hoisted(() => {
@@ -44,7 +46,23 @@ const syncedStatus = (extra: Partial<SyncStatus> = {}): SyncStatus => ({
   ...extra,
 });
 
-const mountCard = async (expanded = false) => {
+const renamedKindle: SyncDevice = {
+  id: 1,
+  device_id: "kindle",
+  device_name: "Kindle",
+  display_name: "Reading lamp",
+  app_name: "",
+  app_version: "",
+  last_seen: minutesAgo(2),
+  last_event: "SYNC_FAILED",
+  last_status: "error",
+  last_message: "",
+  protocol: "v2",
+  cursor: 4,
+  created_at: minutesAgo(60),
+};
+
+const mountCard = async (expanded = false, queryClient = new QueryClient()) => {
   const props = reactive({
     apiKey: { name: "phone", key: KEY, scopes: [], created_at: new Date() },
     expanded,
@@ -53,7 +71,7 @@ const mountCard = async (expanded = false) => {
     }),
     onDeleted: vi.fn(),
   });
-  const mounted = mountWithProviders(KeyCard, props);
+  const mounted = mountWithProviders(KeyCard, props, queryClient);
   await flushPromises();
   return { ...mounted, props };
 };
@@ -139,6 +157,34 @@ describe("KeyCard", () => {
     expect(pill()).toBe("Last sync failed");
     expect(bodyText()).toMatch(/Kindle tried to sync\s*2 minutes ago/);
     expect(bodyText()).toContain("The upload was bigger than this server accepts.");
+  });
+
+  it("names the device by the name it was given once the key's devices are loaded", async () => {
+    sync.status.mockResolvedValue(
+      syncedStatus({
+        last_status: "error",
+        last_device: "Kindle",
+        last_message: "The upload is larger than the server's limit. Raise syncMaxBodySizeMB on the server.",
+      }),
+    );
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(syncKeys.devices(KEY), [renamedKindle]);
+
+    await mountCard(false, queryClient);
+
+    const header = document.querySelector("section h2")?.closest("[data-slot='card-header']")?.textContent ?? "";
+    expect(header).toMatch(/Reading lamp tried to sync\s*2 minutes ago/);
+    expect(header).toContain("Reading lamp's library is too big for the upload size limit");
+  });
+
+  it("keeps the reported name while the key's devices are not loaded", async () => {
+    sync.status.mockResolvedValue(syncedStatus({ last_device: "Kindle" }));
+    sync.devices.mockResolvedValue([renamedKindle]);
+
+    await mountCard(false);
+
+    expect(bodyText()).toMatch(/Last synced\s*2 minutes ago from Kindle/);
+    expect(sync.devices).not.toHaveBeenCalled();
   });
 
   it("says a key the server has no status for is not used yet", async () => {

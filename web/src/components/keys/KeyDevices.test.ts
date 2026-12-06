@@ -4,6 +4,7 @@ import { QueryClient } from "@tanstack/vue-query";
 import { createPinia } from "pinia";
 import { createTestRouter } from "@/test/testRouter";
 import { ApiError } from "@/api/ApiError";
+import { syncKeys } from "@/api/syncQueries";
 import { bodyText, dialog, findButton, isDialogOpen, mountWithProviders } from "@/test/mountWithProviders";
 
 const { sync } = vi.hoisted(() => ({
@@ -53,9 +54,11 @@ const status = (extra: Partial<SyncStatus> = {}): SyncStatus => ({
   ...extra,
 });
 
+const TOO_LARGE = "The upload is larger than the server's limit. Raise syncMaxBodySizeMB on the server.";
+
 const deviceRows = (): HTMLElement[] => {
   const heading = [...document.querySelectorAll("h3")].find((h) => h.textContent?.trim() === "Devices");
-  return [...(heading?.parentElement?.querySelectorAll<HTMLElement>("li") ?? [])];
+  return [...(heading?.parentElement?.querySelectorAll<HTMLElement>("[role='listitem']") ?? [])];
 };
 
 const nameInput = (): HTMLInputElement => {
@@ -117,10 +120,53 @@ describe("device rows", () => {
     ]);
 
     const [tablet, kindle, old] = deviceRows();
-    expect(tablet?.textContent).toMatch(/TachiyomiSY 1\.12\.0 · last seen about 3 hours ago/);
-    expect(kindle?.textContent).toMatch(/Mihon · last seen about 3 hours ago/);
+    expect(tablet?.textContent).toMatch(/TachiyomiSY 1\.12\.0 · Last seen about 3 hours ago/);
+    expect(kindle?.textContent).toMatch(/Mihon · Last seen about 3 hours ago/);
     expect(old?.textContent).toMatch(/Last seen about 3 hours ago/);
-    expect(old?.textContent).not.toContain(" · last seen");
+    expect(old?.textContent).not.toContain(" · Last seen");
+  });
+
+  it("shows the device ID on its own line under the time", async () => {
+    await mountWith([device({ app_name: "TachiyomiSY", app_version: "1.12.0" })]);
+
+    const row = deviceRows()[0];
+    const id = row?.querySelector("code");
+    expect(id?.textContent).toBe("tab-s9");
+    expect(id?.parentElement?.textContent?.replace(/\s+/g, " ").trim()).toBe("ID tab-s9");
+    expect(row?.textContent).not.toContain("ID:");
+  });
+
+  it("lists the status badge before the row's buttons", async () => {
+    await mountWith([device()]);
+
+    const row = deviceRows()[0];
+    const order = [...(row?.querySelectorAll("[data-slot='badge'], button") ?? [])].map((element) =>
+      element.textContent?.trim(),
+    );
+    expect(order).toEqual(["Up to date", "Rename", "Forget"]);
+  });
+
+  it("drops the update hint once the device with the newer app is forgotten", async () => {
+    const ahead = device({ app_name: "TachiyomiSY", app_version: "1.12.1" });
+    const behind = device({
+      id: 2,
+      device_id: "old",
+      device_name: "Old tablet",
+      app_name: "TachiyomiSY",
+      app_version: "1.12.0",
+    });
+    await mountWith([ahead, behind]);
+    expect(findButton(/^Update the app\s+on Old tablet$/)).toBeTruthy();
+    sync.deleteDevice.mockResolvedValue(undefined);
+    sync.devices.mockResolvedValue([behind]);
+
+    findButton("Forget Galaxy Tab S9").click();
+    await flushPromises();
+    findButton("Forget device", dialog()).click();
+    await flushPromises();
+
+    await vi.waitFor(() => expect(deviceRows()).toHaveLength(1));
+    expect(() => findButton(/^Update the app/)).toThrow();
   });
 
   it("shows a device by the name it was given", async () => {
@@ -140,14 +186,14 @@ describe("device rows", () => {
     findButton(/^Update the app\s+on Old tablet$/).click();
     await flushPromises();
 
-    expect(bodyText()).toContain("TachiyomiSY 1.12.1 is on another device. This one has 1.12.0.");
+    expect(bodyText()).toContain("TachiyomiSY 1.12.1 is on another device.");
     expect(deviceRows()[0]?.textContent).not.toContain("Update the app");
   });
 
   it("names the failing device by the name it was given in the failure panel", async () => {
     await mountWith(
       [device({ display_name: "Kitchen tablet", last_status: "error" })],
-      status({ last_status: "error", last_message: "The upload is larger than the server's limit. Raise syncMaxBodySizeMB on the server." }),
+      status({ last_status: "error", last_message: TOO_LARGE }),
     );
 
     expect(document.querySelector("[data-failure-panel]")?.textContent).toContain("Kitchen tablet's library");
@@ -174,7 +220,7 @@ describe("renaming a device", () => {
     expect(dialog().textContent).toContain("Rename device");
     const input = nameInput();
     expect(input.value).toBe("Galaxy Tab S9");
-    expect(input.maxLength).toBe(64);
+    expect(input.hasAttribute("maxlength")).toBe(false);
     await vi.waitFor(() => expect(document.activeElement).toBe(input));
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, "Galaxy Tab S9".length]);
     expect(dialog().textContent).not.toContain("Reported as");
@@ -208,6 +254,52 @@ describe("renaming a device", () => {
     await vi.waitFor(() => expect(isDialogOpen()).toBe(false));
   });
 
+  it.each([
+    ["Cancel", () => findButton("Cancel", dialog()).click()],
+    [
+      "Escape",
+      () => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    ],
+  ])("returns focus to the row's Rename button after %s", async (_how, close: () => void) => {
+    await mountWith([device(), device({ id: 2, device_id: "kindle", device_name: "Kindle" })]);
+    await openRename("Kindle");
+    await vi.waitFor(() => expect(document.activeElement).toBe(nameInput()));
+
+    close();
+
+    await vi.waitFor(() => expect(isDialogOpen()).toBe(false));
+    await vi.waitFor(() => expect(document.activeElement).toBe(findButton("Rename Kindle")));
+    expect(sync.renameDevice).not.toHaveBeenCalled();
+  });
+
+  it("shows the device it was opened for each time", async () => {
+    await mountWith([device(), device({ id: 2, device_id: "kindle", device_name: "Kindle", display_name: "Reader" })]);
+    await openRename("Galaxy Tab S9");
+    findButton("Cancel", dialog()).click();
+    await vi.waitFor(() => expect(isDialogOpen()).toBe(false));
+
+    await openRename("Reader");
+
+    expect(nameInput().value).toBe("Reader");
+    expect(dialog().textContent).toContain('Reported as "Kindle".');
+    expect(findButton("Reset name", dialog())).toBeTruthy();
+  });
+
+  it("follows the device when the list reloads while the dialog is open", async () => {
+    const { queryClient } = await mountWith([device()]);
+    await openRename("Galaxy Tab S9");
+    expect(() => findButton("Reset name", dialog())).toThrow();
+
+    queryClient.setQueryData(syncKeys.devices("key1"), [device({ display_name: "Kitchen tablet" })]);
+    await flushPromises();
+
+    expect(findButton("Reset name", dialog())).toBeTruthy();
+    await typeName("Galaxy Tab S9");
+    sync.renameDevice.mockResolvedValue(device());
+    await submitDialog();
+    expect(sync.renameDevice).toHaveBeenCalledWith("key1", 1, "Galaxy Tab S9");
+  });
+
   it("asks for a name when the field is empty and keeps focus in it", async () => {
     await mountWith([device()]);
     await openRename("Galaxy Tab S9");
@@ -220,7 +312,7 @@ describe("renaming a device", () => {
     expect(input.getAttribute("aria-invalid")).toBe("true");
     const error = document.getElementById(input.getAttribute("aria-describedby")?.split(" ").at(-1) ?? "");
     expect(error?.textContent?.trim()).toBe("Enter a name");
-    expect(error?.getAttribute("role")).toBe("none");
+    expect(error?.getAttribute("role")).toBe("alert");
     expect(document.activeElement).toBe(input);
     expect(isDialogOpen()).toBe(true);
   });
@@ -264,6 +356,9 @@ describe("renaming a device", () => {
 
     expect(sync.renameDevice).toHaveBeenCalledTimes(1);
     expect(findButton("Save", dialog()).getAttribute("aria-disabled")).toBe("true");
+    expect(findButton("Cancel", dialog()).getAttribute("aria-disabled")).toBe("true");
+    findButton("Cancel", dialog()).click();
+    await flushPromises();
     expect(isDialogOpen()).toBe(true);
     finish(device({ display_name: "Kitchen tablet" }));
     await vi.waitFor(() => expect(isDialogOpen()).toBe(false));
@@ -287,16 +382,50 @@ describe("renaming a device", () => {
     expect(isDialogOpen()).toBe(true);
   });
 
+  it("closes and says so when the device no longer exists", async () => {
+    await mountWith([device(), device({ id: 2, device_id: "kindle", device_name: "Kindle" })]);
+    sync.renameDevice.mockRejectedValue(new ApiError("", 404));
+    sync.devices.mockResolvedValue([device()]);
+    await openRename("Kindle");
+
+    await typeName("Reader");
+    await submitDialog();
+
+    await vi.waitFor(() => expect(isDialogOpen()).toBe(false));
+    await vi.waitFor(() => expect(bodyText()).toContain("Device no longer exists"));
+    await vi.waitFor(() => expect(deviceRows()).toHaveLength(1));
+    const heading = [...document.querySelectorAll("h3")].find((h) => h.textContent?.trim() === "Devices");
+    await vi.waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it("moves focus to the heading when the list drops a missing device after the dialog closed", async () => {
+    await mountWith([device(), device({ id: 2, device_id: "kindle", device_name: "Kindle" })]);
+    sync.renameDevice.mockRejectedValue(new ApiError("", 404));
+    let reload: (devices: SyncDevice[]) => void = () => {};
+    sync.devices.mockReturnValue(new Promise<SyncDevice[]>((resolve) => (reload = resolve)));
+    await openRename("Kindle");
+    await typeName("Reader");
+    await submitDialog();
+    await vi.waitFor(() => expect(document.activeElement).toBe(findButton("Rename Kindle")));
+
+    reload([device()]);
+
+    const heading = [...document.querySelectorAll("h3")].find((h) => h.textContent?.trim() === "Devices");
+    await vi.waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
   it("asks to try again when the rename fails for another reason", async () => {
     await mountWith([device()]);
-    sync.renameDevice.mockRejectedValue(new ApiError("", 404));
+    sync.renameDevice.mockRejectedValue(new ApiError("", 500));
     await openRename("Galaxy Tab S9");
 
     await typeName("Kitchen tablet");
     await submitDialog();
 
     await vi.waitFor(() =>
-      expect(dialog().querySelector("[role='alert']")?.textContent).toContain("Could not rename the device. Try again."),
+      expect(dialog().querySelector("[role='alert']")?.textContent).toContain(
+        "Could not rename the device. Try again.",
+      ),
     );
   });
 

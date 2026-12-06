@@ -1,6 +1,6 @@
 const VERSION = /^v?(\d+(?:\.\d+)*)(?:[-+].*)?$/i;
 
-const OLDER_METHOD_HINT = "Uses the older, slower sync. Update the app.";
+const OLDER_METHOD_HINT = "Uses the older, slower sync method.";
 
 const versionParts = (version: string): number[] | null => {
   const numbers = VERSION.exec(version.trim())?.[1];
@@ -36,7 +36,5 @@ export const updateHint = (device: SyncDevice, devices: readonly SyncDevice[]): 
   if (!device.protocol) return null;
   if (device.protocol === "v1") return OLDER_METHOD_HINT;
   const newest = newestSameApp(device, devices);
-  return newest
-    ? `${newest.app_name} ${newest.app_version} is on another device. This one has ${device.app_version}.`
-    : null;
+  return newest ? `${newest.app_name} ${newest.app_version} is on another device.` : null;
 };
