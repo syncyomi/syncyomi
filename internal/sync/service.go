@@ -386,9 +386,10 @@ func (s *service) ReportSyncEvent(ctx context.Context, apiKey string, event stri
 		}
 	})
 
-	s.observeSyncEvent(apiKey, ev, dev, detailMessage)
+	finished := s.observeSyncEvent(apiKey, ev, dev, detailMessage)
 
 	payload := s.syncNotification(ctx, apiKey, ev, dev, detailMessage, now)
+	payload.Sync = finished
 	s.notificationService.Send(ev, payload)
 	return nil
 }

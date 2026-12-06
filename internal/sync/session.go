@@ -40,6 +40,7 @@ type closedSync struct {
 	apiKey     string
 	entry      domain.SyncLogEntry
 	sawRequest bool
+	hasMerged  bool
 }
 
 type syncSession struct {
@@ -95,6 +96,7 @@ func (s *syncSession) close(apiKey string, status domain.SyncLogStatus, message 
 	return closedSync{
 		apiKey:     apiKey,
 		sawRequest: s.sawRequest,
+		hasMerged:  s.hasMerged,
 		entry: domain.SyncLogEntry{
 			DeviceID:      s.deviceID,
 			DeviceName:    s.deviceName,
@@ -248,24 +250,26 @@ func (t *sessionTracker) started(apiKey string, dev domain.DeviceInfo) {
 	t.emit(append(closed, evicted...))
 }
 
-func (t *sessionTracker) finish(apiKey string, dev domain.DeviceInfo, status domain.SyncLogStatus, message string) {
+func (t *sessionTracker) finish(apiKey string, dev domain.DeviceInfo, status domain.SyncLogStatus, message string) (closed closedSync, wasOpen bool) {
 	if !isTrackable(apiKey, dev) {
-		return
+		return closedSync{}, false
 	}
 	t.mu.Lock()
 	now := t.now()
 	device := sessionDeviceKey(dev)
 	session := t.open[apiKey][device]
-	if session == nil {
+	wasOpen = session != nil
+	if !wasOpen {
 		session = &syncSession{deviceID: device, startedAt: now}
 	}
 	if name := domain.CleanDeviceLabel(dev.Name); name != "" {
 		session.deviceName = name
 	}
 	t.removeLocked(apiKey, device)
-	closed := session.close(apiKey, status, failureMessage(status, message), now)
+	closed = session.close(apiKey, status, failureMessage(status, message), now)
 	t.mu.Unlock()
 	t.onClosed(closed)
+	return closed, wasOpen
 }
 
 func (t *sessionTracker) removeLocked(apiKey, device string) {

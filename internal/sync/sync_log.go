@@ -46,19 +46,29 @@ func (s *service) ListSyncLog(ctx context.Context, apiKey string, query domain.S
 	return s.repo.ListSyncLog(ctx, apiKey, query)
 }
 
-func (s *service) observeSyncEvent(apiKey string, ev domain.NotificationEvent, dev domain.DeviceInfo, message string) {
+func (s *service) observeSyncEvent(apiKey string, ev domain.NotificationEvent, dev domain.DeviceInfo, message string) *domain.NotificationSync {
+	var status domain.SyncLogStatus
 	switch ev {
 	case domain.NotificationEventSyncStarted:
 		s.sessions.started(apiKey, dev)
+		return nil
 	case domain.NotificationEventSyncSuccess:
-		s.sessions.finish(apiKey, dev, domain.SyncLogStatusSuccess, message)
+		status = domain.SyncLogStatusSuccess
 	case domain.NotificationEventSyncFailed:
-		s.sessions.finish(apiKey, dev, domain.SyncLogStatusFailed, message)
+		status = domain.SyncLogStatusFailed
 	case domain.NotificationEventSyncError:
-		s.sessions.finish(apiKey, dev, domain.SyncLogStatusError, message)
+		status = domain.SyncLogStatusError
 	case domain.NotificationEventSyncCancelled:
-		s.sessions.finish(apiKey, dev, domain.SyncLogStatusCancelled, message)
+		status = domain.SyncLogStatusCancelled
+	default:
+		return nil
 	}
+
+	closed, wasOpen := s.sessions.finish(apiKey, dev, status, message)
+	if !wasOpen {
+		return nil
+	}
+	return notifiedSync(closed)
 }
 
 func (s *service) recordClosedSync(closed closedSync) {
