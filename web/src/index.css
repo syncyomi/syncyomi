@@ -45,6 +45,8 @@
   --callout-good-border: #86efac;
   --callout-good-foreground: #166534;
   --callout-good-heading: #14532d;
+  --badge-good: var(--color-green-100);
+  --badge-attention: var(--color-amber-100);
 }
 
 .dark {
@@ -88,6 +90,8 @@
   --callout-good-border: #14532d;
   --callout-good-foreground: #86efac;
   --callout-good-heading: #dcfce7;
+  --badge-good: #0f2a1a;
+  --badge-attention: #2a1f08;
 }
 
 :is(
@@ -99,6 +103,10 @@
     [data-slot="dialog-trigger"],
     [data-slot="alert-dialog-trigger"],
     [data-slot="dropdown-menu-trigger"],
+    [data-slot="collapsible-trigger"],
+    [data-slot="popover-trigger"],
+    a[data-slot="item"],
+    button[data-slot="item"],
     [data-sidebar="trigger"],
     [data-sidebar="menu-button"],
     a[data-slot="badge"],
@@ -125,7 +133,8 @@
   [data-slot="sidebar"] *,
   [data-slot="sheet-overlay"],
   [data-slot="dropdown-menu-content"],
-  [data-slot="tooltip-content"] {
+  [data-slot="tooltip-content"],
+  [data-slot="popover-content"] {
     transition: none;
     animation: none;
   }
@@ -142,7 +151,7 @@
   margin-inline-start: 1px;
 }
 
-[data-variant="outline"] {
+[data-variant="outline"]:not([data-slot="item"]) {
   border-color: var(--input);
 }
 
@@ -151,19 +160,38 @@
   min-height: 2.75rem;
 }
 
-[data-variant="outline"]:not(:hover),
+[data-variant="outline"]:not([data-slot="item"]):not(:hover),
 .dark [data-slot="input"],
 .dark [data-slot="select-trigger"] {
   background-color: transparent;
 }
 
-.dark [data-variant="outline"]:hover,
+.dark [data-variant="outline"]:not([data-slot="item"]):hover,
 .dark [data-slot="select-trigger"]:not([aria-disabled="true"]):hover {
   background-color: var(--accent);
 }
 
 [data-slot="select-trigger"][aria-disabled="true"] {
   cursor: not-allowed;
+}
+
+[data-variant="link"]:not([data-slot="item"]) {
+  color: var(--link);
+}
+
+:is([data-slot="input-group-addon"], [data-slot="item-actions"]) [data-slot="button"] {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+[data-slot="input-group"]:has([data-slot="input-group-addon"] [data-slot="button"]) {
+  height: auto;
+}
+
+[data-slot="input-group-addon"]:has([data-slot="button"]) {
+  margin-inline: 0;
+  padding-block: 0;
+  padding-inline-end: 0;
 }
 
 [data-slot="sheet-close"] {
@@ -244,6 +272,8 @@
   --color-callout-good-border: var(--callout-good-border);
   --color-callout-good-foreground: var(--callout-good-foreground);
   --color-callout-good-heading: var(--callout-good-heading);
+  --color-badge-good: var(--badge-good);
+  --color-badge-attention: var(--badge-attention);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

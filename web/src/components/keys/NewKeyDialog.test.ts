@@ -53,6 +53,15 @@ describe("NewKeyDialog", () => {
     expect(document.activeElement).toBe(nameInput());
   });
 
+  it("leaves the name error to the field it describes instead of announcing it", async () => {
+    mountWithProviders(NewKeyDialog);
+    await openDialog();
+
+    await submit("");
+
+    expect(dialog().querySelector("[role='alert']")).toBeNull();
+  });
+
   it("creates the key, closes and refreshes the list", async () => {
     apikeys.create.mockResolvedValue(undefined);
     const queryClient = new QueryClient();
@@ -76,6 +85,6 @@ describe("NewKeyDialog", () => {
     await submit("tablet");
 
     expect(isDialogOpen()).toBe(true);
-    expect(dialog().textContent).toContain("Could not create the key. Try again.");
+    expect(dialog().querySelector("[role='alert']")?.textContent?.trim()).toBe("Could not create the key. Try again.");
   });
 });

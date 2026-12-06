@@ -16,49 +16,52 @@
     <p v-else-if="!devices.length" class="py-3 text-muted-foreground">
       No devices yet. A device shows up here after its first sync.
     </p>
-    <ul v-else class="divide-y divide-border">
-      <li
+    <ul v-else class="flex flex-col">
+      <Item
         v-for="device in devices"
         :key="device.id"
-        class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+        as="li"
+        class="rounded-none px-0 not-first:border-t-border"
+        size="sm"
       >
-        <div class="col-start-1 row-start-1 flex min-w-0 flex-col">
-          <span class="font-medium break-words">{{ deviceName(device) }}</span>
-          <span v-if="deviceDetail(device)" class="text-[13px] break-all text-muted-foreground">
+        <ItemContent class="min-w-0 basis-48 gap-0.5">
+          <ItemTitle class="block w-full wrap-anywhere">{{ deviceName(device) }}</ItemTitle>
+          <ItemDescription v-if="deviceDetail(device)" class="line-clamp-none break-words">
             {{ deviceDetail(device) }}
-          </span>
-          <span class="text-[13px] text-muted-foreground">
-            Last seen <RelativeTime :value="device.last_seen" /><template
-              v-if="device.last_status === 'error'"
-            >
+          </ItemDescription>
+          <ItemDescription class="line-clamp-none">
+            Last seen <RelativeTime :value="device.last_seen" /><template v-if="device.last_status === 'error'">
               · last sync failed<template v-if="device.last_message">: {{ device.last_message }}</template>
             </template>
-          </span>
-        </div>
-        <span
-          v-if="deviceStates(device, seq).length"
-          class="col-start-1 row-start-2 flex flex-wrap gap-x-3 sm:col-start-2 sm:row-start-1"
-        >
-          <span
-            v-for="state in deviceStates(device, seq)"
-            :key="state.label"
-            :class="TONE_CLASSES[state.tone]"
-            class="text-[13px] font-medium"
-            :title="state.title"
+          </ItemDescription>
+          <div v-if="deviceStates(device, seq).length" class="-ml-1.5 flex flex-wrap items-center gap-x-1">
+            <template v-for="state in deviceStates(device, seq)" :key="state.label">
+              <Popover v-if="state.title">
+                <PopoverTrigger as-child>
+                  <Button class="min-h-11 gap-1 px-1.5" variant="ghost">
+                    <Badge as="span" :variant="state.tone">{{ state.label }}</Badge>
+                    <InfoIcon aria-hidden="true" class="size-4 text-muted-foreground" />
+                    <span class="sr-only"> on {{ deviceName(device) }}</span>
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" class="text-sm">{{ state.title }}</PopoverContent>
+              </Popover>
+              <Badge v-else class="mx-1.5" :variant="state.tone">{{ state.label }}</Badge>
+            </template>
+          </div>
+        </ItemContent>
+        <ItemActions>
+          <Button
+            :ref="(button) => rememberButton(device.id, button)"
+            :aria-label="`Forget ${deviceName(device)}`"
+            class="px-3 text-muted-foreground"
+            variant="ghost"
+            @click="askToForget(device, $event)"
           >
-            {{ state.label }}
-          </span>
-        </span>
-        <Button
-          :ref="(button) => rememberButton(device.id, button)"
-          :aria-label="`Forget ${deviceName(device)}`"
-          class="col-start-2 row-span-2 row-start-1 min-h-11 px-3 text-muted-foreground sm:col-start-3 sm:row-span-1"
-          variant="ghost"
-          @click="askToForget(device, $event)"
-        >
-          Forget
-        </Button>
-      </li>
+            Forget
+          </Button>
+        </ItemActions>
+      </Item>
     </ul>
 
     <ConfirmDialog
@@ -81,16 +84,15 @@ import { toast } from "vue-sonner";
 import { focusElement } from "@/lib/focus";
 import { APIClient } from "@/api/APIClient";
 import { syncKeys } from "@/api/syncQueries";
+import { InfoIcon } from "@lucide/vue";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import RelativeTime from "@/components/common/RelativeTime.vue";
-import { deviceDetail, deviceName, deviceStates, type StateTone } from "./syncKeyModel";
-
-const TONE_CLASSES = {
-  good: "text-green-700 dark:text-green-300",
-  attention: "text-amber-700 dark:text-amber-300",
-} satisfies Record<StateTone, string>;
+import { deviceDetail, deviceName, deviceStates } from "./syncKeyModel";
 
 const props = defineProps<{
   keyValue: string;

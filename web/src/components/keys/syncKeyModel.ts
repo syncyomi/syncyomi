@@ -1,6 +1,6 @@
 import { format, formatDistanceStrict } from "date-fns";
 import { countOf, formatCount } from "@/utils/count";
-import type { PillTone } from "@/components/common/pillTones";
+import type { BadgeVariants } from "@/components/ui/badge";
 
 export type KeyHealth =
   | "not-used"
@@ -11,7 +11,8 @@ export type KeyHealth =
   | "in-sync"
   | "unavailable";
 
-export type StateTone = "good" | "attention";
+export type BadgeTone = NonNullable<BadgeVariants["variant"]>;
+export type StateTone = Extract<BadgeTone, "good" | "attention">;
 
 export interface DeviceState {
   readonly label: string;
@@ -44,13 +45,13 @@ const MASK = "•••• •••• ••••";
 
 export const HEALTH_PILLS = {
   "in-sync": { label: "In sync", tone: "good" },
-  syncing: { label: "Syncing", tone: "active" },
+  syncing: { label: "Syncing", tone: "news" },
   stalled: { label: "Last sync did not finish", tone: "neutral" },
   failed: { label: "Last sync failed", tone: "attention" },
   cancelled: { label: "Last sync cancelled", tone: "neutral" },
   "not-used": { label: "Not used yet", tone: "neutral" },
   unavailable: { label: "Status unavailable", tone: "neutral" },
-} as const satisfies Record<KeyHealth, { label: string; tone: PillTone }>;
+} as const satisfies Record<KeyHealth, { label: string; tone: BadgeTone }>;
 
 export const formatBytes = (bytes: number): string => {
   if (!bytes) return "0 B";

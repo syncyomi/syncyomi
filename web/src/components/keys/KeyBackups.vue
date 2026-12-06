@@ -4,16 +4,12 @@
     <p class="mt-0.5 mb-3 text-[13px] text-muted-foreground">{{ backupIntro(status) }}</p>
     <span class="sr-only" role="status">{{ backupAnnouncement(schedule) }}</span>
 
-    <div
-      v-if="pendingNote"
-      class="mb-1 flex flex-col rounded-lg border border-dashed border-input px-3.5 py-3"
-    >
-      <span class="font-medium">{{ pendingNote }}</span>
-      <span class="text-[13px] text-muted-foreground">
-        Your last syncs are already saved and on your other devices. The backup catches up on its
-        own.
-      </span>
-    </div>
+    <Alert v-if="pendingNote" class="mb-1" role="note">
+      <AlertTitle class="line-clamp-none">{{ pendingNote }}</AlertTitle>
+      <AlertDescription>
+        Your last syncs are already saved and on your other devices. The backup catches up on its own.
+      </AlertDescription>
+    </Alert>
 
     <div v-if="history.isLoading.value" aria-busy="true" class="flex flex-col gap-3 py-3">
       <span class="sr-only">Loading backups</span>
@@ -24,53 +20,50 @@
       {{ backupEmptyText(schedule) }}
     </p>
     <template v-else>
-      <ul :id="listId" class="divide-y divide-border">
-        <li
+      <ul :id="listId" class="flex flex-col">
+        <Item
           v-for="(entry, index) in shownBackups"
           :key="entry.id"
-          class="flex flex-wrap items-center gap-x-4 gap-y-1 py-3"
+          as="li"
+          class="rounded-none px-0 not-first:border-t-border"
+          size="sm"
         >
-          <div class="flex min-w-0 flex-[1_1_240px] flex-col">
-            <span class="flex flex-wrap items-center gap-1.5 font-medium">
+          <ItemContent class="min-w-0 basis-60 gap-0.5">
+            <ItemTitle>
               <RelativeTime class="first-letter:uppercase" :value="entry.created_at" />
-              <Badge
-                v-if="index === 0"
-                class="bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300"
-                variant="secondary"
-              >
-                Current
-              </Badge>
-            </span>
-            <span class="text-[13px] text-muted-foreground">
+              <Badge v-if="index === 0" variant="news">Current</Badge>
+            </ItemTitle>
+            <ItemDescription class="line-clamp-none">
               {{ formatBackupTime(entry.created_at) }} · {{ formatBytes(entry.size) }} ·
               {{ backupOrigin(entry) === "device" ? "uploaded by a device" : "built by the server" }}
-            </span>
-          </div>
-          <div class="flex items-center gap-2">
-            <a
-              :aria-label="`Download the backup from ${formatBackupTime(entry.created_at)}`"
-              :class="cn(buttonVariants({ variant: 'ghost' }), 'min-h-11 px-3 text-link')"
-              :href="APIClient.sync.downloadHistoryUrl(keyValue, entry.id)"
-            >
-              Download
-            </a>
+            </ItemDescription>
+          </ItemContent>
+          <ItemActions>
+            <Button as-child class="px-3" variant="link">
+              <a
+                :aria-label="`Download the backup from ${formatBackupTime(entry.created_at)}`"
+                :href="APIClient.sync.downloadHistoryUrl(keyValue, entry.id)"
+              >
+                Download
+              </a>
+            </Button>
             <Button
               v-if="index > 0"
               :aria-label="`Restore the backup from ${formatBackupTime(entry.created_at)}`"
-              class="min-h-11 px-3.5"
+              class="px-3.5"
               variant="outline"
               @click="askToRestore(entry, $event)"
             >
               Restore
             </Button>
-          </div>
-        </li>
+          </ItemActions>
+        </Item>
       </ul>
       <Button
         v-if="olderCount > 0"
         :aria-controls="listId"
         :aria-expanded="showOlder"
-        class="min-h-11 self-start px-0 text-link"
+        class="min-h-11 self-start px-0"
         variant="link"
         @click="showOlder = !showOlder"
       >
@@ -95,13 +88,14 @@
 import { computed, ref, useId, watch } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
-import { cn } from "@/lib/utils";
 import { focusElement } from "@/lib/focus";
 import { countOf } from "@/utils/count";
 import { APIClient } from "@/api/APIClient";
 import { historyQuery, syncKeys } from "@/api/syncQueries";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import RelativeTime from "@/components/common/RelativeTime.vue";

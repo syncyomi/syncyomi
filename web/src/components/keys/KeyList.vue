@@ -1,34 +1,27 @@
 <template>
   <div v-if="keysQuery.isLoading.value" aria-busy="true" class="flex flex-col gap-5">
     <span class="sr-only" role="status">Loading API keys</span>
-    <div
-      v-for="placeholder in 2"
-      :key="placeholder"
-      class="flex flex-col gap-3 rounded-lg border border-border bg-card p-5"
-    >
-      <Skeleton class="h-6 w-32" />
-      <Skeleton class="h-4 w-64 max-w-full" />
-    </div>
+    <Card v-for="placeholder in 2" :key="placeholder" class="gap-3 py-5">
+      <CardHeader class="gap-3 px-5">
+        <Skeleton class="h-6 w-32" />
+        <Skeleton class="h-4 w-64 max-w-full" />
+      </CardHeader>
+    </Card>
   </div>
 
-  <div
-    v-else-if="keysQuery.isError.value"
-    class="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-card p-5"
-    role="alert"
-  >
-    <p class="grow">Could not load your API keys.</p>
-    <Button class="min-h-11 px-4" variant="outline" @click="keysQuery.refetch()">Try again</Button>
-  </div>
+  <Alert v-else-if="keysQuery.isError.value">
+    <AlertTitle class="line-clamp-none">Could not load your API keys.</AlertTitle>
+    <AlertDescription class="mt-2">
+      <Button class="min-h-11 px-4" variant="outline" @click="keysQuery.refetch()">Try again</Button>
+    </AlertDescription>
+  </Alert>
 
-  <div
-    v-else-if="keys.length === 0"
-    class="flex flex-col gap-1 rounded-lg border border-dashed border-input p-8 text-center"
-  >
-    <h2 class="text-base font-semibold">No API keys yet</h2>
-    <p class="text-muted-foreground">
-      Create one with New API key, then add it in the app's sync settings.
-    </p>
-  </div>
+  <Empty v-else-if="keys.length === 0" class="border border-input">
+    <EmptyHeader>
+      <EmptyTitle><h2>No API keys yet</h2></EmptyTitle>
+      <EmptyDescription>Create one with New API key, then add it in the app's sync settings.</EmptyDescription>
+    </EmptyHeader>
+  </Empty>
 
   <ul v-else aria-label="API keys" class="flex flex-col gap-5">
     <li v-for="apiKey in keys" :key="apiKey.key">
@@ -47,7 +40,10 @@
 import { computed, nextTick, reactive, watch, type ComponentPublicInstance } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { apiKeysQuery } from "@/api/syncQueries";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardHeader } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import KeyCard from "./KeyCard.vue";
 

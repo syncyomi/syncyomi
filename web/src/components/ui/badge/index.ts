@@ -16,6 +16,14 @@ export const badgeVariants = cva(
          "border-transparent bg-destructive text-white [a&]:hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
         outline:
           "text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
+        good:
+          "border-transparent bg-badge-good text-green-800 dark:text-green-300",
+        attention:
+          "border-transparent bg-badge-attention text-amber-900 dark:text-amber-300",
+        news:
+          "border-transparent bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300",
+        neutral:
+          "border-transparent bg-secondary text-secondary-foreground",
       },
     },
     defaultVariants: {

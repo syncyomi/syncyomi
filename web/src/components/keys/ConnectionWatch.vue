@@ -1,49 +1,37 @@
 <template>
   <div>
-    <div
-      v-if="connection.kind === 'connected'"
-      :class="cn(CALLOUT_TONES.good.box, 'flex items-center gap-3 rounded-lg px-3.5 py-3')"
-    >
-      <CheckIcon aria-hidden="true" class="size-4.5 shrink-0" />
-      <div class="flex min-w-0 flex-1 flex-col">
-        <span :class="cn(CALLOUT_TONES.good.heading, 'font-medium break-words')">{{ connectedTitle }}</span>
-        <span class="text-[13px]">{{ connectedDetail }}</span>
-      </div>
-    </div>
+    <Alert v-if="connection.kind === 'connected'" role="none" variant="good">
+      <CheckIcon aria-hidden="true" />
+      <AlertTitle class="line-clamp-none break-words">{{ connectedTitle }}</AlertTitle>
+      <AlertDescription>{{ connectedDetail }}</AlertDescription>
+    </Alert>
 
-    <div
-      v-else-if="connection.kind === 'failed'"
-      :class="cn(CALLOUT_TONES.attention.box, 'flex flex-col gap-0.5 rounded-lg px-3.5 py-3')"
-    >
-      <span :class="cn(CALLOUT_TONES.attention.heading, 'font-medium break-words')">{{ failedTitle }}</span>
-      <span class="text-[13px] break-words">{{ connection.explanation.title }}</span>
-    </div>
+    <Alert v-else-if="connection.kind === 'failed'" role="none" variant="attention">
+      <CircleAlertIcon aria-hidden="true" />
+      <AlertTitle class="line-clamp-none break-words">{{ failedTitle }}</AlertTitle>
+      <AlertDescription class="break-words">{{ connection.explanation.title }}</AlertDescription>
+    </Alert>
 
-    <div
-      v-else-if="timedOut"
-      class="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-input px-3.5 py-3"
-    >
-      <span class="min-w-0 flex-[1_1_240px]">{{ TIMED_OUT_TEXT }}</span>
-      <Button class="min-h-11 px-3.5" type="button" variant="outline" @click="keepWaiting">
-        Keep waiting
-      </Button>
-    </div>
+    <Alert v-else-if="timedOut" role="none">
+      <AlertTitle class="line-clamp-none">{{ TIMED_OUT_TEXT }}</AlertTitle>
+      <AlertDescription class="mt-2">
+        <Button class="min-h-11 px-3.5" type="button" variant="outline" @click="keepWaiting">
+          Keep waiting
+        </Button>
+      </AlertDescription>
+    </Alert>
 
-    <div
+    <Alert
       v-else
       ref="waitingBox"
-      class="flex items-center gap-3 rounded-lg border border-dashed border-input px-3.5 py-3 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      class="outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      role="none"
       tabindex="-1"
     >
-      <span
-        aria-hidden="true"
-        class="size-4 shrink-0 rounded-full border-2 border-secondary border-t-link motion-safe:animate-spin"
-      />
-      <div class="flex min-w-0 flex-1 flex-col">
-        <span class="font-medium">Waiting for the device…</span>
-        <span class="text-[13px] text-muted-foreground">Nothing yet. You can leave this open.</span>
-      </div>
-    </div>
+      <Spinner aria-hidden="true" class="motion-reduce:animate-none" role="presentation" />
+      <AlertTitle>Waiting for the device…</AlertTitle>
+      <AlertDescription>Nothing yet. You can leave this open.</AlertDescription>
+    </Alert>
 
     <p class="sr-only" role="status">{{ announcement }}</p>
   </div>
@@ -52,13 +40,13 @@
 <script lang="ts" setup>
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import { CheckIcon } from "@lucide/vue";
-import { cn } from "@/lib/utils";
+import { CheckIcon, CircleAlertIcon } from "@lucide/vue";
 import { focusElement } from "@/lib/focus";
 import { countOf } from "@/utils/count";
 import { devicesQuery, statusQuery } from "@/api/syncQueries";
-import { CALLOUT_TONES } from "@/components/common/calloutTones";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { detectConnection, type Connection } from "./connectModel";
 
 const POLL_MS = 3_000;
@@ -69,7 +57,7 @@ const props = defineProps<{ apiKey: APIKey }>();
 
 const openedAt = Date.now();
 
-const waitingBox = useTemplateRef<HTMLElement>("waitingBox");
+const waitingBox = useTemplateRef<InstanceType<typeof Alert>>("waitingBox");
 const polling = ref(true);
 const timedOut = ref(false);
 let giveUpTimer: ReturnType<typeof setTimeout> | undefined;
@@ -148,7 +136,7 @@ const keepWaiting = async () => {
   polling.value = true;
   giveUpLater();
   await nextTick();
-  focusElement(waitingBox.value);
+  focusElement(waitingBox.value?.$el);
 };
 
 giveUpLater();
