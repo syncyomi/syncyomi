@@ -76,7 +76,7 @@ describe("ServerSettings", () => {
     expect(row("Address")).toContain("0.0.0.0:8282");
     expect(row("Address")).toContain("/");
     expect(row("Database")).toContain("SQLite");
-    expect(bodyText()).toContain("Change the address in config.toml, then restart the server.");
+    expect(bodyText()).toContain("Set in config.toml. Restart the server after changing them.");
   });
 
   it("names PostgreSQL when the server uses it", async () => {

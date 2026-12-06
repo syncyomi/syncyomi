@@ -41,7 +41,7 @@
         </dl>
         <CardContent class="border-t px-4 py-3 sm:px-5">
           <CardDescription class="text-[0.8125rem]">
-            Change the address in <code class="font-mono">config.toml</code>, then restart the server.
+            Set in <code class="font-mono">config.toml</code>. Restart the server after changing them.
           </CardDescription>
         </CardContent>
         <CardContent class="border-t px-4 py-2 sm:px-5">
