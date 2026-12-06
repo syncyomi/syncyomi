@@ -21,6 +21,8 @@ interface SyncStatus {
   chapter_count?: number;
   category_count?: number;
   history_limit?: number;
+  payload_due_at?: string | null;
+  payload_interval_seconds?: number;
 }
 
 interface SyncDevice {

@@ -67,7 +67,8 @@
               </tr>
               <tr>
                 <th class="text-left text-no-wrap">Stored payload</th>
-                <td :title="relativeDate(status.data_updated_at)">
+                <td v-if="isFirstPayloadPending">Not saved yet</td>
+                <td v-else :title="relativeDate(status.data_updated_at)">
                   {{ formatBytes(status.data_size) }}
                   <span v-if="status.data_updated_at">
                     · {{ simplifyDate(status.data_updated_at) }}</span
@@ -76,6 +77,28 @@
               </tr>
             </tbody>
           </v-table>
+          <template v-if="payloadPendingNote">
+            <v-divider />
+            <div
+              class="d-flex align-center ga-2 px-4 py-2 text-caption text-medium-emphasis"
+              :title="payloadPendingExplanation"
+            >
+              <v-progress-circular
+                v-if="payloadIsRebuilding"
+                indeterminate
+                size="14"
+                width="2"
+                aria-hidden="true"
+              />
+              <v-icon
+                v-else
+                icon="mdi-clock-outline"
+                size="small"
+                aria-hidden="true"
+              />
+              <span>{{ payloadPendingNote }}</span>
+            </div>
+          </template>
         </v-card>
       </v-col>
 
@@ -159,7 +182,10 @@
       </v-col>
 
       <v-col cols="12">
-        <v-card variant="outlined" title="History" :subtitle="historySubtitle">
+        <v-card variant="outlined" title="History">
+          <template v-if="historySubtitle" #subtitle>
+            <span class="text-wrap">{{ historySubtitle }}</span>
+          </template>
           <v-data-table
             :headers="historyHeaders"
             :items="history"
@@ -168,7 +194,7 @@
             item-value="id"
             density="compact"
             hide-default-footer
-            no-data-text="No previous payloads kept."
+            :no-data-text="historyEmptyText"
           >
             <template #[`item.created_at`]="{ item }">
               <span :title="relativeDate(item.created_at)">{{
@@ -242,7 +268,8 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
+import { formatDistanceStrict } from "date-fns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { APIClient } from "@/api/APIClient";
 import ConfirmationModal from "@/components/modals/DeleteConfirmationModal.vue";
@@ -264,11 +291,20 @@ const forgetConfirmationModal = ref<InstanceType<
 > | null>(null);
 const forgettingId = ref<number | null>(null);
 
+const MINUTE_MS = 60_000;
+const REBUILD_POLL_MS = 5_000;
+
 const statusQuery = useQuery({
   queryKey: ["syncStatus", props.apiKey],
   queryFn: () => APIClient.sync.status(props.apiKey).catch(() => null),
   retry: false,
   refetchOnWindowFocus: false,
+  refetchInterval: (query) => {
+    const dueAt = query.state.data?.payload_due_at;
+    if (!dueAt) return false;
+    const untilDue = new Date(dueAt).getTime() - Date.now();
+    return untilDue > 0 ? Math.min(untilDue, MINUTE_MS) : REBUILD_POLL_MS;
+  },
 });
 const devicesQuery = useQuery({
   queryKey: ["syncDevices", props.apiKey],
@@ -357,9 +393,72 @@ const hasLibraryStats = computed(() => {
   return !!s && ((s.manga_count ?? 0) > 0 || (s.category_count ?? 0) > 0);
 });
 
+const payloadDueAt = computed(() => status.value?.payload_due_at ?? null);
+
+const statusFetchedAt = computed(
+  () => statusQuery.dataUpdatedAt.value || Date.now(),
+);
+
+const payloadIsRebuilding = computed(
+  () =>
+    payloadDueAt.value !== null &&
+    new Date(payloadDueAt.value).getTime() <= statusFetchedAt.value,
+);
+
+const payloadDueIn = computed(() =>
+  payloadDueAt.value === null || payloadIsRebuilding.value
+    ? null
+    : formatDistanceStrict(
+        new Date(payloadDueAt.value),
+        statusFetchedAt.value,
+        { addSuffix: true, roundingMethod: "ceil" },
+      ),
+);
+
+const isFirstPayloadPending = computed(
+  () => payloadDueAt.value !== null && !status.value?.data_size,
+);
+
+const payloadPendingNote = computed(() => {
+  if (payloadIsRebuilding.value) return "Updating the stored payload…";
+  if (!payloadDueIn.value) return null;
+  return isFirstPayloadPending.value
+    ? `First stored payload is saved ${payloadDueIn.value}`
+    : `Stored payload updates ${payloadDueIn.value}`;
+});
+
+const payloadIntervalMinutes = computed(() => {
+  const seconds = status.value?.payload_interval_seconds;
+  return seconds ? Math.round(seconds / 60) : null;
+});
+
+const payloadPendingExplanation = computed(() => {
+  const every = payloadIntervalMinutes.value
+    ? `at most every ${payloadIntervalMinutes.value} minutes`
+    : "a few minutes after a sync";
+  return `Your syncs are already saved and reach your other devices straight away. The stored payload is a full backup the server rebuilds ${every}.`;
+});
+
 const historySubtitle = computed(() => {
   const limit = status.value?.history_limit;
-  return limit ? `Keeps the last ${limit} payloads.` : undefined;
+  if (!limit) return undefined;
+  const kept = `Keeps the last ${limit} payloads.`;
+  return payloadIntervalMinutes.value
+    ? `${kept} A new one is saved at most every ${payloadIntervalMinutes.value} minutes, not on every sync.`
+    : kept;
+});
+
+const historyEmptyText = computed(() => {
+  if (payloadIsRebuilding.value) return "The first payload is being saved now…";
+  return payloadDueIn.value
+    ? `The first payload is saved ${payloadDueIn.value}.`
+    : "No previous payloads kept.";
+});
+
+watch(payloadDueAt, (dueAt, previous) => {
+  if (previous && !dueAt) {
+    queryClient.invalidateQueries({ queryKey: ["syncHistory", props.apiKey] });
+  }
 });
 
 // v1 uploads carry no device identity; the server records them under "legacy"
