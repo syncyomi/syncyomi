@@ -23,6 +23,8 @@
 | `syncMaxBodySizeMB` | `64` | largest sync upload accepted (`413` above it); a gzipped payload may inflate to at most four times this size; `0` disables both limits |
 | `syncHistoryLimit` | `10` | previous sync payloads kept per API key for rollback; `0` disables history |
 
+Log files downloaded from the web UI have API keys, tokens, passwords and notification addresses (bot tokens, webhook and topic URLs) replaced with `REDACTED`, and lines over 1 MiB are cut short. The live log view and files read straight from disk are not filtered, so check a log before sharing it.
+
 Besides its size, an upload is limited by the number of records it holds (manga, chapters, history, tracking, strings, category ids and every other repeated entry): one record per 64 inflated bytes of the allowance above, about 4.2 million at the default `syncMaxBodySizeMB`. `syncMaxBodySizeMB = 0` disables this limit too. A larger `/sync/v2/merge` upload is answered with `413`; a larger v1 upload is stored and served back verbatim but never imported, and the log names `syncMaxBodySizeMB`.
 
 Sizing note: with history enabled the database holds up to `syncHistoryLimit + 1` payloads (v1 uploads and rendered backups) per API key plus one row per manga/chapter/category in `sync_item`. A large library is a few MB per payload and a similar amount of item rows.
@@ -133,7 +135,7 @@ Authorization: Bearer <token>        (only when a token is set)
 }
 ```
 
-- Any `2xx` response counts as delivered; anything else is logged with the status and up to 4 KiB of the response body, and *Test* reports it in the UI.
+- Any `2xx` response counts as delivered; anything else is logged with the status and a short summary (up to 200 characters, with the target address and token removed) of the response body, and *Test* reports it in the UI.
 - Requests time out after 30 seconds.
 - TLS certificates are verified, so a self-signed target on the LAN must be reached over `http://`.
 - `message` carries the same text as the other senders and may contain `**bold**` markdown.
