@@ -242,11 +242,40 @@ jobs:
           path: web/dist
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           check-latest: true
-          cache: true
+          cache: false
+
+      - name: Restore cross-compile cache
+        id: go-cross-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-cross-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: |
+            go-cross-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
+
+      - name: Compile every platform to fill the cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && steps.go-cross-cache.outputs.cache-hit != 'true'
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: build --snapshot --clean --parallelism 5
+
+      - name: Save cross-compile cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && steps.go-cross-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.go-cross-cache.outputs.cache-primary-key }}
 
       - name: Run GoReleaser build
         if: github.event_name == 'pull_request'
