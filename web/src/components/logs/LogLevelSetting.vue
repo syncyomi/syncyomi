@@ -15,7 +15,7 @@
         :id="selectId"
         :aria-describedby="hintId"
         :aria-disabled="setLevel.isPending.value ? 'true' : undefined"
-        class="min-h-11 w-full appearance-none rounded-md border border-input bg-background pr-10 pl-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:opacity-60"
+        class="peer min-h-11 w-full appearance-none rounded-md border border-input bg-background pr-10 pl-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:opacity-60"
         :value="selected"
         @change="onChange"
       >
@@ -24,7 +24,7 @@
         </option>
       </select>
       <ChevronDown
-        class="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+        class="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground peer-aria-disabled:opacity-60"
         aria-hidden="true"
       />
     </div>
