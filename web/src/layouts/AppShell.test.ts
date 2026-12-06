@@ -109,9 +109,11 @@ describe("AppShell", () => {
   it("skips to the main content without leaving the page", async () => {
     const { wrapper, router } = await mountAt("/keys");
 
-    await wrapper.get("a[href='#main-content']").trigger("click");
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    wrapper.get("a[href='#main-content']").element.dispatchEvent(click);
     await flushPromises();
 
+    expect(click.defaultPrevented).toBe(true);
     expect(router.currentRoute.value.fullPath).toBe("/keys");
     expect(document.activeElement?.id).toBe("main-content");
   });
@@ -133,6 +135,7 @@ describe("AppShell", () => {
     setWide(true);
 
     await vi.waitFor(() => expect(menuIsOpen()).toBe(false));
+    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
   });
 
   it("links to the four pages", async () => {
