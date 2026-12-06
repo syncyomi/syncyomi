@@ -10,19 +10,24 @@
       <p class="grow text-sm">Could not load the current level.</p>
       <Button class="min-h-11 px-4" variant="outline" @click="configResult.refetch()">Try again</Button>
     </div>
-    <select
-      v-else
-      :id="selectId"
-      :aria-describedby="hintId"
-      :aria-disabled="setLevel.isPending.value ? 'true' : undefined"
-      class="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:opacity-60"
-      :value="selected"
-      @change="onChange"
-    >
-      <option v-for="option in LEVELS" :key="option.value" :value="option.value">
-        {{ option.label }}
-      </option>
-    </select>
+    <div v-else class="relative">
+      <select
+        :id="selectId"
+        :aria-describedby="hintId"
+        :aria-disabled="setLevel.isPending.value ? 'true' : undefined"
+        class="min-h-11 w-full appearance-none rounded-md border border-input bg-background pr-10 pl-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:opacity-60"
+        :value="selected"
+        @change="onChange"
+      >
+        <option v-for="option in LEVELS" :key="option.value" :value="option.value">
+          {{ option.label }}
+        </option>
+      </select>
+      <ChevronDown
+        class="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+        aria-hidden="true"
+      />
+    </div>
     <span :id="hintId" class="text-[13px] text-muted-foreground">
       Use Debug while chasing a problem, Info otherwise. The choice is saved to config.toml.
     </span>
@@ -32,6 +37,7 @@
 <script lang="ts" setup>
 import { computed, ref, useId, watch } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { ChevronDown } from "@lucide/vue";
 import { toast } from "vue-sonner";
 import { APIClient } from "@/api/APIClient";
 import { CONFIG_KEY, configQuery } from "@/api/configQueries";
