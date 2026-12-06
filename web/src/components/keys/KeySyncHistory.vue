@@ -84,7 +84,7 @@ import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { focusElement } from "@/lib/focus";
-import { reloadNewestSyncLogPage, syncLogQuery } from "@/api/syncQueries";
+import { reloadSyncLog, syncLogQuery } from "@/api/syncQueries";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
@@ -153,7 +153,7 @@ const showEarlier = async () => {
 watch(
   () => syncActivityStamp(props.status),
   (_stamp, previous) => {
-    if (previous !== undefined) void reloadNewestSyncLogPage(queryClient, props.keyValue);
+    if (previous !== undefined) void reloadSyncLog(queryClient, props.keyValue);
   },
 );
 </script>
