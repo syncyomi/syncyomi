@@ -9,8 +9,10 @@ import {
   backupAnnouncement,
   deviceDetail,
   deviceStates,
+  deviceLagCounts,
   deviceSummary,
   keyHealth,
+  lagSummary,
   libraryCounts,
   olderMethodNotice,
   statusRefetchInterval,
@@ -195,6 +197,14 @@ describe("devices", () => {
 
   it("summarises how many devices are current", () => {
     expect(deviceSummary([device(), device({ id: 2, cursor: 3 })], 12)).toBe("1 up to date · 1 behind");
+  });
+
+  it("counts current and lagging devices so other pages can add them up", () => {
+    const devices = [device(), device({ id: 2, cursor: 3 }), device({ id: 3, protocol: "v1", cursor: 0 })];
+
+    expect(deviceLagCounts(devices, 12)).toEqual({ upToDate: 1, behind: 1 });
+    expect(lagSummary({ upToDate: 3, behind: 0 })).toBe("3 up to date");
+    expect(lagSummary({ upToDate: 0, behind: 0 })).toBe("");
   });
 
   it("names the device ID and explains the legacy row", () => {

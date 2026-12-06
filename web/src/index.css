@@ -113,7 +113,7 @@
   right: 0.25rem;
 }
 
-[data-slot="dialog-close"] {
+[data-slot="dialog-content"] > [data-slot="dialog-close"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -124,7 +124,7 @@
 }
 
 @media (pointer: coarse) {
-  [data-slot="dialog-close"] {
+  [data-slot="dialog-content"] > [data-slot="dialog-close"] {
     min-width: 44px;
     min-height: 44px;
     top: 0.25rem;

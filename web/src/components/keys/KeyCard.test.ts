@@ -231,6 +231,12 @@ describe("KeyCard", () => {
     expect(code.props("value")).toBe(KEY);
     expect(code.props("margin")).toBeGreaterThanOrEqual(4);
     expect(dialog().textContent).toContain(window.location.origin);
+    expect(dialog().textContent).not.toContain(KEY);
+    expect(dialog().textContent).toContain("Hidden key ending in 3f9a");
+
+    findButton("Show API key", dialog()).click();
+    await flushPromises();
+
     expect(dialog().textContent).toContain(KEY);
   });
 
