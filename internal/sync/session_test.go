@@ -359,3 +359,31 @@ func TestSessionTracker_ConcurrentUseIsConsistent(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionTracker_IgnoresAnOverlongDeviceIdentity(t *testing.T) {
+	tracker, _, log := newTestTracker()
+	huge := domain.DeviceInfo{ID: strings.Repeat("x", maxSessionDeviceKeyBytes+1)}
+
+	tracker.request("key1", huge)
+	tracker.started("key1", huge)
+	tracker.merged("key1", huge, mergeObservation{uploadedItems: 1})
+	tracker.finish("key1", huge, domain.SyncLogStatusSuccess, "")
+
+	if len(tracker.openSyncs("key1")) != 0 || len(log.all()) != 0 {
+		t.Errorf("a device with an overlong id opened or closed a session")
+	}
+}
+
+func TestSessionTracker_CleansTheReportedDeviceName(t *testing.T) {
+	tracker, _, log := newTestTracker()
+	named := domain.DeviceInfo{ID: "phone-1", Name: "Pix\x00el‮ " + strings.Repeat("n", 200)}
+
+	tracker.request("key1", named)
+	open := tracker.openSyncs("key1")
+	tracker.finish("key1", named, domain.SyncLogStatusSuccess, "")
+
+	want := "Pixel " + strings.Repeat("n", domain.MaxDeviceLabelRunes-len("Pixel "))
+	if open[0].DeviceName != want || log.only(t).entry.DeviceName != want {
+		t.Errorf("device name = %q open, %q closed, want %q", open[0].DeviceName, log.only(t).entry.DeviceName, want)
+	}
+}

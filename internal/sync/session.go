@@ -14,7 +14,14 @@ import (
 const (
 	sessionIdleTimeout    = 2 * time.Minute
 	maxOpenSessionsPerKey = 50
+
+	maxSessionDeviceKeyBytes = 128
 )
+
+func isTrackable(dev domain.DeviceInfo) bool {
+	key := dev.Key()
+	return key != "" && len(key) <= maxSessionDeviceKeyBytes
+}
 
 type mergeObservation struct {
 	full          bool
@@ -112,7 +119,7 @@ func (t *sessionTracker) touchLocked(apiKey string, dev domain.DeviceInfo, now t
 		sessions[dev.Key()] = session
 	}
 	session.lastActiveAt = now
-	if name := strings.ToValidUTF8(dev.Name, ""); name != "" {
+	if name := domain.CleanDeviceLabel(dev.Name); name != "" {
 		session.deviceName = name
 	}
 	return session, evicted
@@ -135,7 +142,7 @@ func (t *sessionTracker) makeRoomLocked(apiKey string, now time.Time) []closedSy
 }
 
 func (t *sessionTracker) observe(apiKey string, dev domain.DeviceInfo, update func(*syncSession)) {
-	if dev.Key() == "" {
+	if !isTrackable(dev) {
 		return
 	}
 	t.mu.Lock()
@@ -162,7 +169,7 @@ func (t *sessionTracker) merged(apiKey string, dev domain.DeviceInfo, o mergeObs
 
 // started treats a second start report as a new sync, because a client that crashed never reports the end of the first.
 func (t *sessionTracker) started(apiKey string, dev domain.DeviceInfo) {
-	if dev.Key() == "" {
+	if !isTrackable(dev) {
 		return
 	}
 	t.mu.Lock()
@@ -179,7 +186,7 @@ func (t *sessionTracker) started(apiKey string, dev domain.DeviceInfo) {
 }
 
 func (t *sessionTracker) finish(apiKey string, dev domain.DeviceInfo, status, message string) {
-	if dev.Key() == "" {
+	if !isTrackable(dev) {
 		return
 	}
 	t.mu.Lock()
@@ -188,7 +195,7 @@ func (t *sessionTracker) finish(apiKey string, dev domain.DeviceInfo, status, me
 	if session == nil {
 		session = &syncSession{deviceID: dev.Key(), startedAt: now}
 	}
-	if name := strings.ToValidUTF8(dev.Name, ""); name != "" {
+	if name := domain.CleanDeviceLabel(dev.Name); name != "" {
 		session.deviceName = name
 	}
 	t.removeLocked(apiKey, dev.Key())
