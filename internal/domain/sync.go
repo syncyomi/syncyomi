@@ -3,12 +3,20 @@ package domain
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/SyncYomi/SyncYomi/internal/merge"
 )
 
-var ErrNotFound = errors.New("not found")
+var (
+	ErrNotFound          = errors.New("not found")
+	ErrInvalidDeviceName = errors.New("invalid device name")
+)
+
+const MaxDeviceLabelRunes = 64
 
 type SyncHistoryEntry struct {
 	ID        int       `json:"id"`
@@ -21,6 +29,9 @@ type SyncDevice struct {
 	ID          int       `json:"id"`
 	DeviceID    string    `json:"device_id"`
 	DeviceName  string    `json:"device_name"`
+	DisplayName string    `json:"display_name"`
+	AppName     string    `json:"app_name"`
+	AppVersion  string    `json:"app_version"`
 	LastSeen    time.Time `json:"last_seen"`
 	LastEvent   string    `json:"last_event"`
 	LastStatus  string    `json:"last_status"`
@@ -51,8 +62,10 @@ type SyncStatus struct {
 }
 
 type DeviceInfo struct {
-	ID   string
-	Name string
+	ID         string
+	Name       string
+	AppName    string
+	AppVersion string
 }
 
 func (d DeviceInfo) Key() string {
@@ -60,6 +73,28 @@ func (d DeviceInfo) Key() string {
 		return d.ID
 	}
 	return d.Name
+}
+
+func CleanDeviceLabel(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) > MaxDeviceLabelRunes {
+		s = strings.TrimSpace(string([]rune(s)[:MaxDeviceLabelRunes]))
+	}
+	return s
+}
+
+func NormalizeDisplayName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) > MaxDeviceLabelRunes || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", ErrInvalidDeviceName
+	}
+	return name, nil
 }
 
 type SyncRepo interface {
@@ -74,6 +109,7 @@ type SyncRepo interface {
 	TouchDevice(ctx context.Context, apiKey string, dev DeviceInfo, event, status, message, protocol string) error
 	ListDevices(ctx context.Context, apiKey string) ([]SyncDevice, error)
 	DeleteDevice(ctx context.Context, apiKey string, id int) error
+	RenameDevice(ctx context.Context, apiKey string, id int, name string) (*SyncDevice, error)
 
 	UpsertStatus(ctx context.Context, apiKey string, st SyncStatus) error
 	GetStatus(ctx context.Context, apiKey string) (*SyncStatus, error)
