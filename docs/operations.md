@@ -14,6 +14,7 @@
 | `corsAllowedOrigins` | empty | origins (`scheme://host[:port]`, no path, default ports dropped) of pages on the same site, such as another port or a subdomain, that may send the web UI session cookie; every other origin can still make requests without credentials |
 | `webauthnOrigin` | empty | the exact address people use to open SyncYomi (for example `https://sync.example.com`); setting it turns passkeys on. Needs a domain name over https (plain http only for `localhost`); any other value is ignored with a warning in the log at start-up, and passkeys stay off |
 | `webauthnRpName` | `SyncYomi` | name shown by the browser's passkey prompt |
+| `publicUrl` | empty | the address people use to open SyncYomi (for example `https://sync.example.com`); setting it adds a link back to the web UI to [notifications](#notifications). Must start with `http://` or `https://`; `baseUrl` is added when the address does not already end with it. Any other value is ignored with a warning in the log at start-up, and notifications carry no link |
 | `logLevel` | `DEBUG` | `ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE` |
 | `logPath` | empty | log file path; empty logs to stdout only |
 | `logMaxSize`, `logMaxBackups` | `50`, `3` | log rotation (MB, files) |
@@ -117,9 +118,36 @@ The same view shows which devices have synced with the key, when they were last 
 
 ## Notifications
 
-Notification targets are managed on the *Notifications* page. Discord, Telegram, ntfy and Notifiarr have fixed formats; the *Webhook* type delivers to any HTTP endpoint you control.
+Notification targets are managed on the *Notifications* page. Every service gets the same facts, laid out for that service: a title (`Sync started`, `Sync completed`, `Sync failed`, `Sync error`, `Sync cancelled`, `Update available`, `Password changed`, `Passkey added`, `Login blocked`), a one-sentence summary such as `Pixel 9 finished syncing to phone.`, and, when known, the device, the API key, the app and the reason a sync failed. The device is shown by the name you gave it in the web UI, otherwise by the name it reports, and as `A device` when it has none.
 
-For a webhook target SyncYomi sends one `POST` per selected event:
+For a failed sync the message carries a short cause in plain words when the server recognises the app's error (the same causes the *Keys* page shows), and always the app's own message next to it.
+
+*Send a test* sends two samples through the same path, a completed and a failed sync, with titles starting `Test: `.
+
+### Link back to the web UI
+
+Set `publicUrl` in `config.toml` to the address you open SyncYomi at and restart. Messages then link to the *Keys* page for sync events, *What's new* for updates and *Settings* for password, passkey and login events. Without it no message carries a link.
+
+### What each service receives
+
+| Service | Message |
+|---|---|
+| Discord | One embed posted as `SyncYomi`: the title (a link when `publicUrl` is set), the summary with the cause on a second line, inline fields *Device*, *Key* and *App*, the app's own message in a *Details* code block, a colour by outcome, the time of the event and a footer with the server version. Names are escaped so they show as typed, and mentions are switched off, so a device or key called `@everyone` pings nobody. Text is cut to Discord's limits with an ellipsis. |
+| Telegram | HTML: the title in bold, then the summary, the cause, a `Device: … · Key: …` line, the app's own message as code and an *Open SyncYomi* link when `publicUrl` is set. Everything is escaped and the message is cut to 4096 characters. |
+| ntfy | The title as the notification title and the summary, cause and app's own message as plain text (cut to 4096 bytes). Priority 4 for a failed sync, a sync error and a blocked login, 2 for a started, completed or cancelled sync, 3 otherwise. One tag by outcome (`white_check_mark`, `x`, `warning`, `arrows_counterclockwise`, `lock`, `arrow_up`). Tapping the notification opens the link when `publicUrl` is set. |
+| Notifiarr | The same route and envelope as before (`{"event": …, "data": {…}}`). `data` holds `subject`, `message`, `event`, `timestamp` and the structured objects of the webhook schema below. |
+| Webhook | JSON, see below. |
+
+### Delivery
+
+- Requests time out after 30 seconds.
+- When a service answers `429`, SyncYomi waits as long as the service asks (`Retry-After`, or `retry_after` in a Discord or Telegram answer), at most 30 seconds, and tries once more. A second `429` is logged as a warning and the message is dropped.
+- A failed send is logged as a warning with the service, the status and a short summary (up to 200 characters) of the answer. The target address, tokens and the message itself are never logged. *Send a test* reports the failure in the UI.
+- TLS certificates are verified for every service. A self-hosted ntfy server or webhook target with a self-signed certificate must use a certificate this computer trusts, or be reached over `http://`. Before, Discord, Telegram, ntfy and Notifiarr accepted any certificate.
+
+### Webhook
+
+The *Webhook* type delivers to any HTTP endpoint you control. SyncYomi sends one `POST` per selected event:
 
 ```
 POST <webhook>
@@ -128,18 +156,40 @@ User-Agent: SyncYomi
 Authorization: Bearer <token>        (only when a token is set)
 
 {
-  "event": "SYNC_SUCCESS",
-  "subject": "Sync Completed Successfully!",
-  "message": "Sync Completed BETWEEN DEVICE **Pixel 8** AND SERVER **home**",
-  "timestamp": "2026-10-10T12:30:00Z"
+  "version": 2,
+  "event": "SYNC_FAILED",
+  "subject": "Sync failed",
+  "message": "Pixel 9 could not sync to phone. The reverse proxy could not reach SyncYomi.",
+  "timestamp": "2026-10-10T12:30:00Z",
+  "protocol": "v2",
+  "key": { "name": "phone" },
+  "device": { "id": "0c1f…", "name": "Pixel 9", "app_name": "TachiyomiSY", "app_version": "1.12.0" },
+  "failure": {
+    "cause": "The reverse proxy could not reach SyncYomi.",
+    "detail": "Failed to sync: 502 Bad Gateway"
+  },
+  "link": "https://sync.example.com/keys"
 }
 ```
 
-- Any `2xx` response counts as delivered; anything else is logged with the status and a short summary (up to 200 characters, with the target address and token removed) of the response body, and *Test* reports it in the UI.
-- Requests time out after 30 seconds.
-- TLS certificates are verified, so a self-signed target on the LAN must be reached over `http://`.
-- `message` carries the same text as the other senders and may contain `**bold**` markdown.
-- `timestamp` is RFC 3339 in UTC.
+| Field | Sent | Meaning |
+|---|---|---|
+| `version` | always | schema version, `2`. Bodies without it are the older schema, which had only the next four fields |
+| `event` | always | `SYNC_STARTED`, `SYNC_SUCCESS`, `SYNC_FAILED`, `SYNC_ERROR`, `SYNC_CANCELLED`, `SERVER_UPDATE_AVAILABLE`, `PASSWORD_CHANGED`, `PASSKEY_ADDED` or `LOGIN_BLOCKED` |
+| `subject` | always | the title, plain text |
+| `message` | always | the summary, followed by the cause when one is known; plain text without markup |
+| `timestamp` | always | RFC 3339 in UTC |
+| `protocol` | sync events, when known | `v1` or `v2`, the sync protocol the device last used |
+| `key` | sync events, when the key has a name | `name` of the API key |
+| `device` | sync events, when the device identified itself | `id`, `name` (the name you gave it, else the name it reports), `app_name`, `app_version`; each left out when unknown |
+| `failure` | a failed, errored or cancelled sync that came with a message | `cause` (a short sentence, left out when the error is not recognised) and `detail` (the app's own message, unchanged) |
+| `update` | `SERVER_UPDATE_AVAILABLE` | `current_version`, `new_version`, `release_url` |
+| `login_block` | `LOGIN_BLOCKED` | `address` and `duration_seconds` |
+| `passkey` | `PASSKEY_ADDED` | `name` of the new passkey |
+| `link` | when `publicUrl` is set | the page of the web UI that belongs to the event |
+
+- Objects that do not apply or are not known are left out, never sent as `null`. New fields may be added; ignore the ones you do not know.
+- Any `2xx` response counts as delivered.
 - The URL must use `http` or `https` and include a host; anything else is rejected when the target is saved or tested. Private and loopback addresses are allowed on purpose so local automation (Home Assistant, n8n, a script) can receive events.
 - Like the Discord and ntfy senders, the webhook target can point at any address the server can reach, and any API-key holder or logged-in user can configure one. Treat notification access as trusted.
 
