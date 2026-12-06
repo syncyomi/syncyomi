@@ -157,6 +157,11 @@ export const technicalToggleLabel = (count: number, expanded: boolean): string =
 
 export const contributorUrl = (login: string): string => `${PROFILE_BASE}${encodeURIComponent(login)}`;
 
+const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+
+export const avatarUrl = (login: string): string | undefined =>
+  GITHUB_LOGIN.test(login) ? `${PROFILE_BASE}${login}.png?size=64` : undefined;
+
 export const hasPullRequest = (pr: number): boolean => Number.isSafeInteger(pr) && pr > 0;
 
 export const pullRequestUrl = (pr: number): string => `${PULL_REQUEST_BASE}${pr}`;

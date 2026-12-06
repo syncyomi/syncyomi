@@ -140,7 +140,10 @@ describe("WhatsNewView", () => {
     expect(pr.getAttribute("href")).toBe("https://github.com/SyncYomi/SyncYomi/pull/381");
     expect(pr.getAttribute("rel")).toBe("noopener noreferrer");
     expect(card.textContent).toContain("First contribution");
-    expect(card.querySelectorAll("img")).toHaveLength(0);
+    const avatar = card.querySelector("img[src=\"https://github.com/new-contributor.png?size=64\"]");
+    expect(avatar).not.toBeNull();
+    expect(avatar?.getAttribute("alt")).toBe("");
+    expect(avatar?.getAttribute("referrerpolicy")).toBe("no-referrer");
   });
 
   it("leaves out the credit parts an entry does not have", async () => {
