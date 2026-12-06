@@ -36,6 +36,10 @@ func loadPending(dir string) ([]pendingFile, []error) {
 			continue
 		}
 		relative := path.Join(changesDir, name)
+		if entry.Type()&fs.ModeSymlink != 0 {
+			problems = append(problems, fmt.Errorf("%s: symlinks are not allowed as change files", relative))
+			continue
+		}
 		content, err := os.ReadFile(filepath.Join(dir, relative))
 		if err != nil {
 			problems = append(problems, fmt.Errorf("%s: %w", relative, err))

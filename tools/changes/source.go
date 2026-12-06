@@ -22,7 +22,6 @@ const (
 
 var (
 	repositoryPattern  = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
-	loginPattern       = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$`)
 	pullRequestPattern = regexp.MustCompile(`\(#(\d+)\)$`)
 )
 
@@ -130,7 +129,7 @@ func (r resolver) resolve(file pendingFile) changelog.Pending {
 	switch {
 	case err != nil:
 		r.warn(file, "no author recorded: "+err.Error())
-	case !loginPattern.MatchString(login) || login == "null":
+	case !changelog.ValidLogin(login) || login == "null":
 		r.warn(file, fmt.Sprintf("no author recorded: commit %s has no usable GitHub login", added.SHA))
 	default:
 		pending.Author = login

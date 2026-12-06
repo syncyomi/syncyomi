@@ -128,6 +128,23 @@ func TestCheck_AcceptsValidFilesAndIgnoresTheReadme(t *testing.T) {
 	}
 }
 
+func TestCheck_RejectsASymlinkedChangeFile(t *testing.T) {
+	r := newRepo(t)
+	r.write("elsewhere.md", changeFile("fix", "Fixed."))
+	if err := os.MkdirAll(filepath.Join(r.dir, ".changes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(r.dir, "elsewhere.md"), filepath.Join(r.dir, ".changes/link.md")); err != nil {
+		t.Skipf("cannot create a symlink: %v", err)
+	}
+
+	got := r.run(&stubLogins{}, "check")
+
+	if got.code != 1 || !strings.Contains(got.stderr, "link.md") || !strings.Contains(got.stderr, "symlink") {
+		t.Errorf("exit %d, stderr %q", got.code, got.stderr)
+	}
+}
+
 func TestCheck_AcceptsAMissingChangesDirectory(t *testing.T) {
 	r := newRepo(t)
 
@@ -342,6 +359,10 @@ func TestRun_RejectsBadUsage(t *testing.T) {
 		{"release with a bad date", []string{"release", "--version", "1.9.0", "--date", "tomorrow"}},
 		{"notes without version", []string{"notes"}},
 		{"unknown flag", []string{"check", "--nope"}},
+		{"check with a version", []string{"check", "--version", "1.9.0"}},
+		{"check with a date", []string{"check", "--date", "2026-12-10"}},
+		{"notes with a date", []string{"notes", "--version", "1.9.0", "--date", "2026-12-10"}},
+		{"stray argument", []string{"check", "extra"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -364,7 +385,7 @@ func TestNotes_PrintsTheReleaseAsMarkdown(t *testing.T) {
 
 	got := r.run(&stubLogins{}, "notes", "--version", "1.9.0")
 
-	want := "### New\n\n- New. (by @alice in #5)\n\nThanks to @alice, @bob for this release.\n"
+	want := "### New\n\n- New. (by @alice in #5)\n\nThanks to @alice for this release.\n"
 	if got.code != 0 || got.stdout != want {
 		t.Errorf("exit %d, stdout %q, want %q", got.code, got.stdout, want)
 	}

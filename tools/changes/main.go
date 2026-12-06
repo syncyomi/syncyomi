@@ -1,12 +1,12 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"time"
 
 	"github.com/SyncYomi/SyncYomi/internal/changelog"
@@ -20,8 +20,6 @@ const (
 	exitProblem = 1
 	exitUsage   = 2
 )
-
-var versionFlagPattern = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
 type deps struct {
 	history func(dir string) history
@@ -52,15 +50,38 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	dir := flags.String("dir", ".", "repository root")
-	version := flags.String("version", "", "release version, MAJOR.MINOR.PATCH")
-	date := flags.String("date", "", "release date, YYYY-MM-DD (default today, UTC)")
 
+	var execute func() int
 	switch args[0] {
-	case "check", "release", "notes":
+	case "check":
+		execute = func() int { return runCheck(*dir, stdout, stderr) }
+	case "release":
+		version := flags.String("version", "", "release version, MAJOR.MINOR.PATCH")
+		date := flags.String("date", "", "release date, YYYY-MM-DD (default today, UTC)")
+		execute = func() int {
+			if *date == "" {
+				*date = d.now().UTC().Format(time.DateOnly)
+			}
+			if err := errors.Join(changelog.CheckVersion(*version), changelog.CheckDate(*date)); err != nil {
+				fmt.Fprintln(stderr, "changes:", err)
+				return exitUsage
+			}
+			return runRelease(*dir, *version, *date, stderr, d)
+		}
+	case "notes":
+		version := flags.String("version", "", "release version, MAJOR.MINOR.PATCH")
+		execute = func() int {
+			if err := changelog.CheckVersion(*version); err != nil {
+				fmt.Fprintln(stderr, "changes:", err)
+				return exitUsage
+			}
+			return runNotes(*dir, *version, stdout, stderr)
+		}
 	default:
 		fmt.Fprintf(stderr, "changes: unknown subcommand %q\n", args[0])
 		return exitUsage
 	}
+
 	if err := flags.Parse(args[1:]); err != nil {
 		return exitUsage
 	}
@@ -68,31 +89,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		fmt.Fprintf(stderr, "changes: unexpected argument %q\n", flags.Arg(0))
 		return exitUsage
 	}
-
-	switch args[0] {
-	case "check":
-		return runCheck(*dir, stdout, stderr)
-	case "release":
-		if !versionFlagPattern.MatchString(*version) {
-			fmt.Fprintf(stderr, "changes: --version must be MAJOR.MINOR.PATCH, got %q\n", *version)
-			return exitUsage
-		}
-		releaseDate := *date
-		if releaseDate == "" {
-			releaseDate = d.now().UTC().Format(time.DateOnly)
-		}
-		if _, err := time.Parse(time.DateOnly, releaseDate); err != nil {
-			fmt.Fprintf(stderr, "changes: --date must be YYYY-MM-DD, got %q\n", releaseDate)
-			return exitUsage
-		}
-		return runRelease(*dir, *version, releaseDate, stderr, d)
-	default:
-		if !versionFlagPattern.MatchString(*version) {
-			fmt.Fprintf(stderr, "changes: --version must be MAJOR.MINOR.PATCH, got %q\n", *version)
-			return exitUsage
-		}
-		return runNotes(*dir, *version, stdout, stderr)
-	}
+	return execute()
 }
 
 func runCheck(dir string, stdout, stderr io.Writer) int {
