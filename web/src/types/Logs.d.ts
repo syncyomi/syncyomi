@@ -3,3 +3,7 @@ export type LogEvent = {
   level: string;
   message: string;
 };
+
+export type StoredLogEvent = LogEvent & { seq: number };
+
+export type LevelFilter = "all" | "warnings" | "errors";

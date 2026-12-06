@@ -28,6 +28,9 @@ importers:
       '@tanstack/vue-query':
         specifier: ^5.108.4
         version: 5.108.4(vue@3.5.46(typescript@6.0.3))
+      '@tanstack/vue-virtual':
+        specifier: ^3.13.58
+        version: 3.13.58(vue@3.5.46(typescript@6.0.3))
       '@vueuse/core':
         specifier: ^14.1.0
         version: 14.4.0(vue@3.5.46(typescript@6.0.3))

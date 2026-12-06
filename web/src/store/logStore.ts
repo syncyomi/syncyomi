@@ -1,35 +1,39 @@
-import {defineStore} from "pinia";
-import {ref} from "vue";
-import {LogEvent} from "@/types/Logs";
+import { defineStore } from "pinia";
+import { ref, shallowRef, triggerRef } from "vue";
+import type { LevelFilter, LogEvent, StoredLogEvent } from "@/types/Logs";
 
-export const useLogsStore = defineStore('logsStore', () => {
-  const logs = ref<LogEvent[]>([]);
-  const scrollOnNewLog = ref(false);
-  const indentLogLines = ref(false);
-  const hideWrappedText = ref(false);
-  const searchFilter = ref('');
-  const filteredLogs = ref<LogEvent[]>([]);
-  const isInvalidRegex = ref(false);
+export const MAX_LOG_LINES = 10_000;
+
+export const useLogsStore = defineStore("logsStore", () => {
+  const logs = shallowRef<StoredLogEvent[]>([]);
+  let nextSeq = 0;
+  const capped = ref(false);
+  const scrollOnNewLog = ref(true);
+  const searchFilter = ref("");
+  const levelFilter = ref<LevelFilter>("all");
 
   const addLog = (log: LogEvent) => {
-    logs.value.push(log);
+    const lines = logs.value;
+    lines.push({ ...log, seq: nextSeq++ });
+    if (lines.length > MAX_LOG_LINES) {
+      lines.splice(0, lines.length - MAX_LOG_LINES);
+      capped.value = true;
+    }
+    triggerRef(logs);
   };
 
   const clearLogs = () => {
     logs.value = [];
-    filteredLogs.value = [];
+    capped.value = false;
   };
-
 
   return {
     logs,
+    capped,
     scrollOnNewLog,
-    indentLogLines,
-    hideWrappedText,
     searchFilter,
-    filteredLogs,
-    isInvalidRegex,
+    levelFilter,
     addLog,
-    clearLogs
-  }
+    clearLogs,
+  };
 });

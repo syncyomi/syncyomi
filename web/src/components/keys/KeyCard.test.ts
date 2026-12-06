@@ -3,7 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { reactive } from "vue";
 import Qrcode from "qrcode.vue";
 import { ApiError } from "@/api/ApiError";
-import { bodyText, dialog, findButton, isDialogOpen, mountWithToaster } from "./testHarness";
+import { bodyText, dialog, findButton, isDialogOpen, mountWithProviders } from "@/test/mountWithProviders";
 
 const { apikeys, sync } = vi.hoisted(() => {
   window.APP = { baseUrl: "/" };
@@ -53,7 +53,7 @@ const mountCard = async (expanded = false) => {
     }),
     onDeleted: vi.fn(),
   });
-  const mounted = mountWithToaster(KeyCard, props);
+  const mounted = mountWithProviders(KeyCard, props);
   await flushPromises();
   return { ...mounted, props };
 };
@@ -265,7 +265,7 @@ describe("KeyCard", () => {
     findButton("Delete key", dialog()).click();
     await flushPromises();
     const busy = findButton("Deleting…", dialog());
-    expect(busy.disabled).toBe(true);
+    expect(busy.getAttribute("aria-disabled")).toBe("true");
     busy.click();
     await flushPromises();
     expect(apikeys.delete).toHaveBeenCalledTimes(1);

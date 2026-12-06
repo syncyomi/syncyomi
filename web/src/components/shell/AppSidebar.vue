@@ -47,6 +47,7 @@ import { RouterLink, useRouter } from "vue-router";
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { APIClient } from "@/api/APIClient";
+import { configQuery } from "@/api/configQueries";
 import { useAuthStore } from "@/store/auth/authStore";
 import { Button } from "@/components/ui/button";
 import ThemeControl from "@/components/shell/ThemeControl.vue";
@@ -65,12 +66,7 @@ const emit = defineEmits<{ navigate: [] }>();
 const router = useRouter();
 const authStore = useAuthStore();
 
-const { data: config } = useQuery({
-  queryKey: ["config"],
-  queryFn: () => APIClient.config.get(),
-  retry: false,
-  refetchOnWindowFocus: false,
-});
+const { data: config } = useQuery(configQuery);
 
 const serverVersion = computed(() => {
   const version = config.value?.version;

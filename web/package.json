@@ -18,6 +18,7 @@
     "@lucide/vue": "^1.88.0",
     "@mdi/font": "7.4.47",
     "@tanstack/vue-query": "^5.108.4",
+    "@tanstack/vue-virtual": "^3.13.58",
     "@vueuse/core": "^14.1.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

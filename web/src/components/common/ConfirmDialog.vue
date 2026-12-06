@@ -7,9 +7,20 @@
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel as-child>
-          <Button class="min-h-11" :disabled="pending" variant="outline">Cancel</Button>
+          <Button
+            :aria-disabled="pending ? 'true' : undefined"
+            class="min-h-11 aria-disabled:opacity-60"
+            variant="outline"
+          >
+            Cancel
+          </Button>
         </AlertDialogCancel>
-        <Button class="min-h-11" :disabled="pending" variant="destructive" @click="emit('confirm')">
+        <Button
+          :aria-disabled="pending ? 'true' : undefined"
+          class="min-h-11 aria-disabled:opacity-60"
+          variant="destructive"
+          @click="confirm"
+        >
           {{ pending ? pendingLabel : confirmLabel }}
         </Button>
       </AlertDialogFooter>
@@ -38,6 +49,10 @@ const props = defineProps<{
 }>();
 const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ confirm: []; closeAutoFocus: [event: Event] }>();
+
+const confirm = () => {
+  if (!props.pending) emit("confirm");
+};
 
 const onOpenChange = (next: boolean) => {
   if (!next && props.pending) return;
