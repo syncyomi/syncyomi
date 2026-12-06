@@ -19,7 +19,7 @@
         <Alert>
           <AlertTitle class="line-clamp-none">Could not load the server details.</AlertTitle>
           <AlertDescription class="mt-2">
-            <Button class="min-h-11 px-4" variant="outline" @click="configResult.refetch()">Try again</Button>
+            <Button class="min-h-11" variant="outline" @click="configResult.refetch()">Try again</Button>
           </AlertDescription>
         </Alert>
       </CardContent>
@@ -46,7 +46,7 @@
         </dl>
         <CardContent class="border-t px-4 py-3 sm:px-5">
           <CardDescription class="text-[13px]">
-            The address is set in <span class="font-mono">config.toml</span>. Restart the server after
+            The address is set in <code class="font-mono">config.toml</code>. Restart the server after
             changing it.
           </CardDescription>
         </CardContent>

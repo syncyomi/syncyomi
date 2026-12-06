@@ -65,7 +65,7 @@
 
     <template #footer>
       <p class="text-[13px] text-muted-foreground">
-        Forgot the password? Run <span class="font-mono whitespace-nowrap text-foreground">syncyomi reset-password</span>
+        Forgot the password? Run <code class="font-mono whitespace-nowrap text-foreground">syncyomi reset-password</code>
         on the server.
       </p>
     </template>

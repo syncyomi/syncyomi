@@ -302,3 +302,7 @@
     @apply bg-background text-foreground;
   }
 }
+
+[data-slot="alert"].text-destructive > [data-slot="alert-description"] {
+  color: var(--destructive);
+}

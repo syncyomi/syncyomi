@@ -12,7 +12,7 @@
     <InputGroupAddon align="inline-end">
       <InputGroupButton
         :aria-label="`${revealed ? 'Hide' : 'Show'} ${noun}`"
-        class="min-w-16"
+        class="min-w-16!"
         size="sm"
         type="button"
         @click="revealed = !revealed"

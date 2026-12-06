@@ -22,7 +22,7 @@
         <Alert v-if="loadFailed">
           <AlertTitle class="line-clamp-none">{{ TEXT.loadFailed }}</AlertTitle>
           <AlertDescription class="mt-2">
-            <Button class="min-h-11 px-4" variant="outline" @click="retryLoad">Try again</Button>
+            <Button class="min-h-11" variant="outline" @click="retryLoad">Try again</Button>
           </AlertDescription>
         </Alert>
 

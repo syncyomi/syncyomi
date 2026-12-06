@@ -87,7 +87,7 @@
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button
             :aria-disabled="mutation.isPending.value ? 'true' : undefined"
-            class="min-h-11 px-4 aria-disabled:opacity-60"
+            class="min-h-11 aria-disabled:opacity-60"
             type="submit"
           >
             {{ mutation.isPending.value ? "Changing password…" : "Change password" }}
