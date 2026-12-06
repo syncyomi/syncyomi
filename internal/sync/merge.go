@@ -289,7 +289,7 @@ func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *pr
 		if err != nil {
 			return err
 		}
-		changes = countChanges(view, applied.Writes, s.appliedTombstones(ctx, tx, applied, appliedTombstones))
+		changes = s.countApplied(ctx, tx, view, applied, appliedTombstones)
 		storeMoved = newSeq != seqBefore
 		return tx.SetDeviceCursor(ctx, domain.DeviceCursor{Device: req.Device, Cursor: newSeq, Protocol: ProtocolV2})
 	})
@@ -745,7 +745,7 @@ func (s *service) DeleteItems(ctx context.Context, apiKey string, dev domain.Dev
 			return err
 		}
 		applied = appliedTombstones
-		changes = countChanges(view, res.Writes, s.appliedTombstones(ctx, tx, res, appliedTombstones))
+		changes = s.countApplied(ctx, tx, view, res, appliedTombstones)
 		return nil
 	})
 	if err != nil {
