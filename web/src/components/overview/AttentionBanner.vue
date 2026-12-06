@@ -18,7 +18,7 @@
             </span>
             <Button
               as-child
-              class="h-auto min-h-11 min-w-0 justify-start px-0 text-left whitespace-normal wrap-anywhere"
+              class="h-auto min-h-11 min-w-0 justify-start px-0 text-left whitespace-normal wrap-anywhere underline"
               variant="link"
             >
               <RouterLink :to="{ name: 'Keys', query: { key: item.apiKey.name } }">

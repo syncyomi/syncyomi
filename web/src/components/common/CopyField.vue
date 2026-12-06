@@ -1,6 +1,6 @@
 <template>
   <InputGroup>
-    <code class="min-w-0 flex-1 px-3 py-2.5 font-mono text-[13px] break-all text-foreground">
+    <code class="min-w-0 flex-1 px-3 py-2.5 font-mono text-[13px] wrap-anywhere text-foreground">
       <slot>{{ value }}</slot>
     </code>
     <InputGroupAddon align="inline-end">
