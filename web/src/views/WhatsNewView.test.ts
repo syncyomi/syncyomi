@@ -212,6 +212,31 @@ describe("WhatsNewView", () => {
     expect(() => findButton("Show older releases")).toThrow();
   });
 
+  it("reveals a long history ten releases at a time", async () => {
+    api.changelog.mockResolvedValue(manyReleases(30));
+    await mountPage();
+    expect(headings("h2")).toHaveLength(5);
+
+    findButton("Show older releases").click();
+    await flushPromises();
+
+    expect(headings("h2")).toHaveLength(15);
+    expect(document.activeElement?.textContent?.trim()).toBe("v1.25.0");
+
+    findButton("Show older releases").click();
+    await flushPromises();
+
+    expect(headings("h2")).toHaveLength(25);
+    expect(document.activeElement?.textContent?.trim()).toBe("v1.15.0");
+
+    findButton("Show older releases").click();
+    await flushPromises();
+
+    expect(headings("h2")).toHaveLength(30);
+    expect(document.activeElement?.textContent?.trim()).toBe("v1.5.0");
+    expect(() => findButton("Show older releases")).toThrow();
+  });
+
   it("offers no older releases when there are five or fewer", async () => {
     api.changelog.mockResolvedValue(manyReleases(5));
 

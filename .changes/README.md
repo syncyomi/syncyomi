@@ -50,3 +50,11 @@ author: your-github-username
 ```
 
 It must be a plain GitHub username of a person, not a bot, and it wins over the account of the commit. `go run ./tools/changes check` lists every file that carries an author line, and `release` refuses a line that names a bot.
+
+## Releases from before change files
+
+Releases older than 1.8.0 were never written as change files. `go run ./tools/changes backfill` rebuilds them and adds them to `internal/changelog/releases.json` below the compiled ones. It needs `git` with the release tags and a signed-in `gh`.
+
+For each release it uses the first source that has it: the section in `CHANGELOG.md`, the GitHub release notes of the tag, or the commit subjects since the previous tag. The commit type becomes the entry type (`feat` is a feature, `fix` and `perf` are fixes, `docs` is docs, everything else is internal), the subject becomes the text, and the PR author is credited unless GitHub marks the account as a bot.
+
+It is safe to re-run: a release that is already in the file is never changed, so a second run adds nothing. To rebuild an old release, delete it from the file first.

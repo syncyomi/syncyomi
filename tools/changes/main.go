@@ -23,6 +23,7 @@ const (
 
 type deps struct {
 	history  func(dir string) history
+	archive  func(dir string) archive
 	accounts accountLookup
 	now      func() time.Time
 }
@@ -35,6 +36,7 @@ func main() {
 	}
 	d := deps{
 		history:  func(dir string) history { return gitHistory{dir: dir} },
+		archive:  func(dir string) archive { return gitArchive{dir: dir, repository: repository} },
 		accounts: ghAccounts{repository: repository},
 		now:      time.Now,
 	}
@@ -43,7 +45,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer, d deps) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: changes check | release --version X.Y.Z [--date YYYY-MM-DD] | notes --version X.Y.Z  (all take [--dir DIR])")
+		fmt.Fprintln(stderr, "usage: changes check | release --version X.Y.Z [--date YYYY-MM-DD] | notes --version X.Y.Z | backfill  (all take [--dir DIR])")
 		return exitUsage
 	}
 
@@ -77,6 +79,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			}
 			return runNotes(*dir, *version, stdout, stderr)
 		}
+	case "backfill":
+		execute = func() int { return runBackfill(*dir, stdout, stderr, d) }
 	default:
 		fmt.Fprintf(stderr, "changes: unknown subcommand %q\n", args[0])
 		return exitUsage
