@@ -4,6 +4,7 @@ import { QueryClient } from "@tanstack/vue-query";
 import { createPinia, setActivePinia } from "pinia";
 import { ApiError } from "@/api/ApiError";
 import { useAuthStore } from "@/store/auth/authStore";
+import { installFakeCredentialStore } from "@/test/fakeCredentialStore";
 import { bodyText, findButton, mountWithProviders } from "@/test/mountWithProviders";
 
 const { changePasswordMock, capabilitiesMock, listPasskeysMock } = vi.hoisted(() => ({
@@ -77,6 +78,7 @@ describe("PasswordSettings", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -95,6 +97,20 @@ describe("PasswordSettings", () => {
     expect(field("Current password").autocomplete).toBe("current-password");
     expect(field("New password").autocomplete).toBe("new-password");
     expect(field("Repeat new password").autocomplete).toBe("new-password");
+  });
+
+  it("tells password generators the length rules on the new password fields only", async () => {
+    await mountForm();
+
+    for (const label of ["New password", "Repeat new password"]) {
+      expect(field(label).getAttribute("passwordrules")).toBe("minlength: 8; maxlength: 128;");
+      expect(field(label).getAttribute("minlength")).toBe("8");
+    }
+    const current = field("Current password");
+    expect(current.hasAttribute("passwordrules")).toBe(false);
+    expect(current.hasAttribute("minlength")).toBe(false);
+    const username = document.querySelector<HTMLInputElement>('input[autocomplete="username"]');
+    expect(username?.hasAttribute("passwordrules")).toBe(false);
   });
 
   it("names each missing field next to it and focuses the first", async () => {
@@ -157,6 +173,64 @@ describe("PasswordSettings", () => {
     expect(field("New password").value).toBe("");
     expect(field("Current password").getAttribute("aria-invalid")).toBeNull();
     expect(document.querySelector<HTMLInputElement>('input[autocomplete="username"]')?.value).toBe("admin");
+  });
+
+  it("asks the browser to save the new password for the signed in user", async () => {
+    const { store, created } = installFakeCredentialStore();
+    changePasswordMock.mockResolvedValue(undefined);
+    await mountForm();
+    await fill({ current: CURRENT, next: NEXT, confirm: NEXT });
+
+    await submit();
+
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(created[0]).toMatchObject({ id: "admin", password: NEXT, name: "admin" });
+  });
+
+  it("does not ask the browser to save anything when the change fails", async () => {
+    const { store } = installFakeCredentialStore();
+    changePasswordMock.mockRejectedValue(new Error("Current password is incorrect\n"));
+    await mountForm();
+    await fill({ current: CURRENT, next: NEXT, confirm: NEXT });
+
+    await submit();
+
+    expect(store).not.toHaveBeenCalled();
+  });
+
+  it("does not ask the browser to save anything when the form is invalid", async () => {
+    const { store } = installFakeCredentialStore();
+    await mountForm();
+    await fill({ current: CURRENT, next: "short", confirm: "short" });
+
+    await submit();
+
+    expect(store).not.toHaveBeenCalled();
+  });
+
+  it("still reports success in a browser without PasswordCredential", async () => {
+    vi.stubGlobal("PasswordCredential", undefined);
+    changePasswordMock.mockResolvedValue(undefined);
+    await mountForm();
+    await fill({ current: CURRENT, next: NEXT, confirm: NEXT });
+
+    await submit();
+
+    expect(buttonRowMessage("status")).toContain("Password changed.");
+  });
+
+  it("still reports success and clears the form when the browser refuses to store the password", async () => {
+    installFakeCredentialStore({ store: () => Promise.reject(new DOMException("refused", "NotAllowedError")) });
+    changePasswordMock.mockResolvedValue(undefined);
+    await mountForm();
+    await fill({ current: CURRENT, next: NEXT, confirm: NEXT });
+
+    await submit();
+
+    expect(buttonRowMessage("status")).toContain("Password changed.");
+    expect(field("Current password").value).toBe("");
+    expect(field("New password").value).toBe("");
+    expect(field("Repeat new password").value).toBe("");
   });
 
   describe("with registered passkeys", () => {

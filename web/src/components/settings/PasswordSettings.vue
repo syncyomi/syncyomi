@@ -62,6 +62,7 @@
           autocomplete="new-password"
           :monospace="false"
           noun="repeated password"
+          v-bind="NEW_PASSWORD_ATTRS"
         />
         <p v-if="errors.confirm" :id="confirmErrorId" class="text-sm text-destructive">
           {{ errors.confirm }}
@@ -110,7 +111,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { APIClient } from "@/api/APIClient";
 import { PASSKEYS_KEY, capabilitiesQuery, passkeysQuery } from "@/api/passkeyQueries";
 import { useAuthStore } from "@/store/auth/authStore";
-import { confirmationProblem, newPasswordProblem } from "@/domain/passwordRules";
+import { NEW_PASSWORD_ATTRS, confirmationProblem, newPasswordProblem } from "@/domain/passwordRules";
+import { savePasswordToBrowser } from "@/utils/passwordCredential";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import NewPasswordField from "@/components/common/NewPasswordField.vue";
@@ -185,6 +187,7 @@ const mutation = useMutation({
   mutationFn: (request: { current: string; next: string; revokePasskeys: boolean }) =>
     APIClient.auth.changePassword(request.current, request.next, request.revokePasskeys),
   onSuccess: async (_, request) => {
+    void savePasswordToBrowser(username.value, request.next);
     clearPasswords();
     revokePasskeys.value = false;
     status.value = {

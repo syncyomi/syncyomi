@@ -23,6 +23,22 @@ async function openSettings(page: Page) {
   await expect(page).toHaveURL(/\/settings$/);
 }
 
+async function recordStoredCredentials(page: Page) {
+  await page.addInitScript(() => {
+    const stored: { id: string; password: unknown }[] = [];
+    Object.assign(window, { storedCredentials: stored });
+    const original = navigator.credentials.store.bind(navigator.credentials);
+    navigator.credentials.store = (credential) => {
+      stored.push({ id: credential.id, password: Reflect.get(credential, "password") });
+      return original(credential);
+    };
+  });
+}
+
+async function storedCredentials(page: Page) {
+  return page.evaluate(() => Reflect.get(window, "storedCredentials"));
+}
+
 async function fillPasswordForm(page: Page, current: string, next: string) {
   await page
     .getByRole("textbox", { name: "Current password", exact: true })
@@ -41,6 +57,7 @@ async function fillPasswordForm(page: Page, current: string, next: string) {
 // test gets a fresh browser context, so no cookie/localStorage leaks between them.
 test.describe.serial("auth", () => {
   test("onboarding creates the first account", async ({ page }) => {
+    await recordStoredCredentials(page);
     await page.goto("/");
     // Fresh DB has no users, so /login bounces to onboarding.
     await expect(page).toHaveURL(/onboard/);
@@ -53,6 +70,7 @@ test.describe.serial("auth", () => {
     // Onboard awaits its login before navigating, so the session cookie is set
     // and the app loads: the root lands on /overview without bouncing to login.
     await expect(page).toHaveURL(/\/overview$/);
+    expect(await storedCredentials(page)).toEqual([{ id: USER, password: PASS }]);
   });
 
   test("login sets a working, non-Secure session cookie over http", async ({
@@ -89,6 +107,25 @@ test.describe.serial("auth", () => {
     page,
   }) => {
     await page.goto("/settings");
+    await expect(page).toHaveURL(/login/);
+  });
+
+  test("the change password address of password managers opens settings once signed in", async ({
+    page,
+  }) => {
+    await login(page);
+
+    await page.goto("/.well-known/change-password");
+
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByRole("heading", { level: 2, name: "Password" })).toBeVisible();
+  });
+
+  test("the change password address of password managers asks a signed out visitor to sign in", async ({
+    page,
+  }) => {
+    await page.goto("/.well-known/change-password");
+
     await expect(page).toHaveURL(/login/);
   });
 
@@ -129,6 +166,7 @@ test.describe.serial("auth", () => {
     browser,
   }) => {
     test.slow();
+    await recordStoredCredentials(page);
     await login(page);
     const otherContext = await browser.newContext();
     const otherPage = await otherContext.newPage();
@@ -137,6 +175,7 @@ test.describe.serial("auth", () => {
     await openSettings(page);
     await fillPasswordForm(page, PASS, NEW_PASS);
     await expect(page.getByText(/password changed/i)).toBeVisible();
+    expect(await storedCredentials(page)).toEqual([{ id: USER, password: NEW_PASS }]);
 
     await page.reload();
     await expect(page).toHaveURL(/settings/);

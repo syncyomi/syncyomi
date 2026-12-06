@@ -6,6 +6,13 @@ import {
 } from "@/domain/passwordPolicy";
 import type { PasswordStrengthLabel } from "@/utils/passwordStrength";
 
+const GENERATED_PASSWORD_MAX_LENGTH = 128;
+
+export const NEW_PASSWORD_ATTRS = {
+  minlength: MIN_PASSWORD_LENGTH,
+  passwordrules: `minlength: ${MIN_PASSWORD_LENGTH}; maxlength: ${GENERATED_PASSWORD_MAX_LENGTH};`,
+} as const;
+
 export const LENGTH_HINT = `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
 
 const ADVICE = {

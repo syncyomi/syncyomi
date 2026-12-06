@@ -39,6 +39,7 @@
           autocomplete="new-password"
           :monospace="false"
           noun="repeated password"
+          v-bind="NEW_PASSWORD_ATTRS"
         />
         <p v-if="errors.repeat" :id="errorId('repeat')" class="text-sm text-destructive">
           {{ errors.repeat }}
@@ -65,7 +66,8 @@ import { useMutation } from "@tanstack/vue-query";
 import { APIClient } from "@/api/APIClient";
 import { focusElement } from "@/lib/focus";
 import { useAuthStore } from "@/store/auth/authStore";
-import { confirmationProblem, newPasswordProblem } from "@/domain/passwordRules";
+import { NEW_PASSWORD_ATTRS, confirmationProblem, newPasswordProblem } from "@/domain/passwordRules";
+import { savePasswordToBrowser } from "@/utils/passwordCredential";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -113,6 +115,7 @@ const mutation = useMutation({
   onSuccess: async (_, values) => {
     authStore.login(values.username);
     await APIClient.auth.login(values.username, values.password);
+    void savePasswordToBrowser(values.username, values.password);
     await router.push("/");
   },
   onError: (error) => {

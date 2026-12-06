@@ -5,6 +5,7 @@
       :id="inputId"
       ref="input"
       v-model="model"
+      v-bind="NEW_PASSWORD_ATTRS"
       :aria-describedby="describedBy"
       :aria-invalid="error ? 'true' : undefined"
       autocomplete="new-password"
@@ -19,7 +20,7 @@
 
 <script lang="ts" setup>
 import { computed, useId, useTemplateRef } from "vue";
-import { LENGTH_HINT } from "@/domain/passwordRules";
+import { LENGTH_HINT, NEW_PASSWORD_ATTRS } from "@/domain/passwordRules";
 import { Label } from "@/components/ui/label";
 import PasswordStrengthMeter from "./PasswordStrengthMeter.vue";
 import SecretInput from "./SecretInput.vue";

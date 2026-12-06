@@ -220,6 +220,8 @@ func (s Server) Handler() http.Handler {
 		})
 	})
 
+	registerChangePasswordRedirect(r, s.config.Config.BaseURL)
+
 	web.RegisterHandler(r, s.version, s.config.Config.BaseURL)
 
 	return r
