@@ -3,6 +3,7 @@
     <a
       class="sr-only rounded-md bg-background font-medium text-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-3 focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-ring"
       href="#main-content"
+      @click.prevent="focusMain"
     >
       Skip to content
     </a>
@@ -37,7 +38,7 @@
             @close-auto-focus="onMenuCloseAutoFocus"
           >
             <SheetTitle class="sr-only">Menu</SheetTitle>
-            <AppSidebar />
+            <AppSidebar @navigate="closeMenuForNavigation" />
           </SheetContent>
         </Sheet>
         <span class="text-base font-semibold">SyncYomi</span>
@@ -60,15 +61,23 @@
 <script lang="ts" setup>
 import { nextTick, ref, useTemplateRef, watch } from "vue";
 import { useRoute } from "vue-router";
+import { useMediaQuery } from "@vueuse/core";
 import { MenuIcon } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import AppSidebar from "@/components/shell/AppSidebar.vue";
 
+const SIDEBAR_LAYOUT_QUERY = "(min-width: 48rem)";
+
 const route = useRoute();
 const mainElement = useTemplateRef<HTMLElement>("mainElement");
+const isSidebarLayout = useMediaQuery(SIDEBAR_LAYOUT_QUERY);
 const menuOpen = ref(false);
 let navigatedFromMenu = false;
+
+const focusMain = () => {
+  mainElement.value?.focus();
+};
 
 const focusPageHeading = () => {
   const main = mainElement.value;
@@ -77,23 +86,29 @@ const focusPageHeading = () => {
 };
 
 const onMenuCloseAutoFocus = (event: Event) => {
-  if (!navigatedFromMenu) return;
+  if (!navigatedFromMenu && !isSidebarLayout.value) return;
   navigatedFromMenu = false;
   event.preventDefault();
   focusPageHeading();
 };
 
+const closeMenuForNavigation = () => {
+  if (!menuOpen.value) return;
+  navigatedFromMenu = true;
+  menuOpen.value = false;
+};
+
 watch(
   () => route.fullPath,
   async () => {
-    if (menuOpen.value) {
-      navigatedFromMenu = true;
-      menuOpen.value = false;
-      return;
-    }
+    closeMenuForNavigation();
     await nextTick();
     focusPageHeading();
   },
   { flush: "post" },
 );
+
+watch(isSidebarLayout, (sidebarLayout) => {
+  if (sidebarLayout) menuOpen.value = false;
+});
 </script>

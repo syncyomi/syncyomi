@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, RouterView } from "vue-router";
 import { createPinia, setActivePinia } from "pinia";
@@ -54,6 +54,40 @@ const mountAt = async (path: string) => {
   return { wrapper, router };
 };
 
+const stubViewportWidth = (initiallyWide: boolean) => {
+  let wide = initiallyWide;
+  const widthListeners = new Set<(event: { matches: boolean }) => void>();
+  vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
+    const tracksWidth = query.includes("min-width");
+    return {
+      get matches() {
+        return tracksWidth && wide;
+      },
+      media: query,
+      addEventListener: (_type: string, listener: (event: { matches: boolean }) => void) => {
+        if (tracksWidth) widthListeners.add(listener);
+      },
+      removeEventListener: (_type: string, listener: (event: { matches: boolean }) => void) => {
+        widthListeners.delete(listener);
+      },
+    } as unknown as MediaQueryList;
+  });
+  return (nextWide: boolean) => {
+    wide = nextWide;
+    widthListeners.forEach((listener) => listener({ matches: nextWide }));
+  };
+};
+
+const openMenu = async (wrapper: Awaited<ReturnType<typeof mountAt>>["wrapper"]) => {
+  await wrapper.get("button[aria-label='Open menu']").trigger("click");
+  await flushPromises();
+  const dialog = document.querySelector<HTMLElement>("[role='dialog']");
+  if (!dialog) throw new Error("Menu did not open");
+  return dialog;
+};
+
+const menuIsOpen = () => document.querySelector("[role='dialog']") !== null;
+
 const signOutButton = (wrapper: Awaited<ReturnType<typeof mountAt>>["wrapper"]) => {
   const button = wrapper.findAll("button").find((b) => b.text() === "Sign out");
   if (!button) throw new Error("Sign out button not rendered");
@@ -66,6 +100,39 @@ describe("AppShell", () => {
     document.body.replaceChildren();
     Object.values(mocks).forEach((mock) => mock.mockReset());
     mocks.getConfig.mockResolvedValue({ version: "1.8.1" });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("skips to the main content without leaving the page", async () => {
+    const { wrapper, router } = await mountAt("/keys");
+
+    await wrapper.get("a[href='#main-content']").trigger("click");
+    await flushPromises();
+
+    expect(router.currentRoute.value.fullPath).toBe("/keys");
+    expect(document.activeElement?.id).toBe("main-content");
+  });
+
+  it("closes the menu when the current page's link is chosen", async () => {
+    const { wrapper } = await mountAt("/keys");
+    const menu = await openMenu(wrapper);
+
+    menu.querySelector<HTMLElement>("a[href='/keys']")?.click();
+
+    await vi.waitFor(() => expect(menuIsOpen()).toBe(false));
+  });
+
+  it("closes the menu when the window widens to the sidebar layout", async () => {
+    const setWide = stubViewportWidth(false);
+    const { wrapper } = await mountAt("/keys");
+    await openMenu(wrapper);
+
+    setWide(true);
+
+    await vi.waitFor(() => expect(menuIsOpen()).toBe(false));
   });
 
   it("links to the four pages", async () => {
