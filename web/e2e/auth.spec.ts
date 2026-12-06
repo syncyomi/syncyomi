@@ -294,7 +294,10 @@ test.describe.serial("auth", () => {
     const connect = page.getByRole("dialog", { name: 'Connect a device to "phone"' });
     await expect(connect.getByText("Waiting for the device…")).toBeVisible();
     await connect.getByRole("button", { name: "Show API key" }).click();
-    await expect(connect.getByText("A phone can't reach this address")).toBeVisible();
+    const serverAddress = connect.locator("dt", { hasText: "Server address" }).locator("xpath=following-sibling::dd[1]");
+    await expect(serverAddress).toContainText(/This computer's address on your network\.|A phone can't reach localhost\./);
+    await expect(serverAddress).not.toContainText("127.0.0.1");
+    await expect(serverAddress).not.toContainText("192.168.1.20");
     const keyValue = connect.locator("dt", { hasText: "API key" }).locator("xpath=following-sibling::dd[1]//code");
     const apiKey = (await keyValue.textContent())?.trim() ?? "";
     expect(apiKey).toMatch(/^[0-9a-f]{32}$/);

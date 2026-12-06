@@ -25,6 +25,7 @@ const config = (extra: Partial<Config> = {}): Config => ({
   version: "dev",
   commit: "",
   date: "",
+  network_addresses: [],
   ...extra,
 });
 

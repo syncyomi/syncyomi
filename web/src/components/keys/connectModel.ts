@@ -9,9 +9,9 @@ interface ConnectBaseline {
 
 type ConnectAddress =
   | { readonly kind: "reachable"; readonly address: string }
-  | { readonly kind: "this-computer"; readonly example: string };
+  | { readonly kind: "network"; readonly addresses: readonly [string, ...string[]] }
+  | { readonly kind: "this-computer" };
 
-const EXAMPLE_HOST = "192.168.1.20";
 const LOOPBACK_HOSTS = [/^localhost$/, /\.localhost$/, /^127\.\d+\.\d+\.\d+$/, /^0\.0\.0\.0$/, /^::1?$/, /^::ffff:7f[0-9a-f]{2}:/, /^::ffff:127\./];
 
 export type Connection =
@@ -27,12 +27,17 @@ const isThisComputer = (hostname: string): boolean => {
   return LOOPBACK_HOSTS.some((pattern) => pattern.test(host));
 };
 
-export const connectAddress = (origin: string, basePath: string): ConnectAddress => {
+export const connectAddress = (
+  origin: string,
+  basePath: string,
+  networkAddresses: readonly string[],
+): ConnectAddress => {
   const url = new URL(basePath, origin);
   const path = url.pathname.replace(/\/$/, "");
   if (!isThisComputer(url.hostname)) return { kind: "reachable", address: `${url.origin}${path}` };
   const port = url.port ? `:${url.port}` : "";
-  return { kind: "this-computer", example: `${url.protocol}//${EXAMPLE_HOST}${port}${path}` };
+  const [first, ...others] = networkAddresses.map((ip) => `${url.protocol}//${ip}${port}${path}`);
+  return first === undefined ? { kind: "this-computer" } : { kind: "network", addresses: [first, ...others] };
 };
 
 const newestNewDevice = (baseline: ConnectBaseline, devices: readonly SyncDevice[]): SyncDevice | undefined => {

@@ -7,10 +7,11 @@ import { ApiError } from "@/api/ApiError";
 import { syncKeys } from "@/api/syncQueries";
 import { bodyText, dialog, findButton, isDialogOpen, mountWithProviders } from "@/test/mountWithProviders";
 
-const { apikeys, sync } = vi.hoisted(() => {
+const { apikeys, sync, config } = vi.hoisted(() => {
   window.APP = { baseUrl: "/" };
   return {
     apikeys: { delete: vi.fn() },
+    config: { get: vi.fn() },
     sync: {
       status: vi.fn(),
       devices: vi.fn(),
@@ -22,7 +23,7 @@ const { apikeys, sync } = vi.hoisted(() => {
   };
 });
 
-vi.mock("@/api/APIClient", () => ({ APIClient: { apikeys, sync } }));
+vi.mock("@/api/APIClient", () => ({ APIClient: { apikeys, sync, config } }));
 
 import KeyCard from "./KeyCard.vue";
 
@@ -102,6 +103,7 @@ describe("KeyCard", () => {
     sync.status.mockResolvedValue(syncedStatus());
     sync.devices.mockResolvedValue([]);
     sync.history.mockResolvedValue([]);
+    config.get.mockResolvedValue({ network_addresses: [] });
   });
 
   afterEach(() => {
@@ -276,7 +278,7 @@ describe("KeyCard", () => {
     const code = wrapper.findComponent(Qrcode);
     expect(code.props("value")).toBe(KEY);
     expect(code.props("margin")).toBeGreaterThanOrEqual(4);
-    expect(dialog().textContent).toContain("such as http://192.168.1.20:3000");
+    expect(dialog().textContent).toContain("A phone can't reach localhost.");
     expect(dialog().textContent).not.toContain(KEY);
     expect(dialog().textContent).toContain("Hidden key ending in 3f9a");
 
