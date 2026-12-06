@@ -25,7 +25,7 @@
         size="sm"
       >
         <ItemContent class="min-w-0 basis-48 gap-0.5">
-          <ItemTitle class="break-words">{{ deviceName(device) }}</ItemTitle>
+          <ItemTitle class="block w-full wrap-anywhere">{{ deviceName(device) }}</ItemTitle>
           <ItemDescription v-if="deviceDetail(device)" class="line-clamp-none break-words">
             {{ deviceDetail(device) }}
           </ItemDescription>
