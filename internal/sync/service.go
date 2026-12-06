@@ -56,7 +56,8 @@ func NewService(log logger.Logger, repo domain.SyncRepo, store domain.SyncStore,
 		bookkeeping:         make(chan func(), bookkeepingQueue),
 	}
 	s.scheduleImport = newImporter(importDelay, s.runImport).schedule
-	s.scheduleSnapshot = newSnapshotThrottle(snapshotInterval, s.runSnapshot).schedule
+	s.snapshots = newSnapshotThrottle(snapshotInterval, s.runSnapshot)
+	s.scheduleSnapshot = s.snapshots.schedule
 	go s.runBookkeeping()
 	return s
 }
@@ -71,6 +72,7 @@ type service struct {
 	locks               *keyLocks
 	scheduleImport      func(apiKey string)
 	scheduleSnapshot    func(apiKey string)
+	snapshots           *snapshotThrottle
 	bookkeeping         chan func()
 	bg                  gosync.WaitGroup
 }
@@ -103,13 +105,19 @@ func (i *importer) schedule(apiKey string) {
 
 type snapshotThrottle struct {
 	mu       gosync.Mutex
-	armed    map[string]struct{}
+	armed    map[string]time.Time
+	running  map[string]time.Time
 	interval time.Duration
 	run      func(apiKey string)
 }
 
 func newSnapshotThrottle(interval time.Duration, run func(apiKey string)) *snapshotThrottle {
-	return &snapshotThrottle{armed: map[string]struct{}{}, interval: interval, run: run}
+	return &snapshotThrottle{
+		armed:    map[string]time.Time{},
+		running:  map[string]time.Time{},
+		interval: interval,
+		run:      run,
+	}
 }
 
 func (t *snapshotThrottle) schedule(apiKey string) {
@@ -118,13 +126,32 @@ func (t *snapshotThrottle) schedule(apiKey string) {
 	if _, ok := t.armed[apiKey]; ok {
 		return
 	}
-	t.armed[apiKey] = struct{}{}
+	due := time.Now().Add(t.interval)
+	t.armed[apiKey] = due
 	time.AfterFunc(t.interval, func() {
 		t.mu.Lock()
 		delete(t.armed, apiKey)
+		t.running[apiKey] = due
 		t.mu.Unlock()
+
 		t.run(apiKey)
+
+		t.mu.Lock()
+		if t.running[apiKey].Equal(due) {
+			delete(t.running, apiKey)
+		}
+		t.mu.Unlock()
 	})
+}
+
+func (t *snapshotThrottle) dueAt(apiKey string) (time.Time, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if due, ok := t.running[apiKey]; ok {
+		return due, true
+	}
+	due, ok := t.armed[apiKey]
+	return due, ok
 }
 
 func (s *service) runSnapshot(apiKey string) {
@@ -216,7 +243,47 @@ func (s *service) GetHistoryData(ctx context.Context, apiKey string, id int) ([]
 }
 
 func (s *service) GetStatus(ctx context.Context, apiKey string) (*domain.SyncStatus, error) {
-	return s.repo.GetStatus(ctx, apiKey)
+	st, err := s.repo.GetStatus(ctx, apiKey)
+	if err != nil || st == nil {
+		return st, err
+	}
+	st.PayloadIntervalSeconds = int64(snapshotInterval / time.Second)
+	due, scheduled := s.snapshots.dueAt(apiKey)
+	if !scheduled {
+		return st, nil
+	}
+	current, err := s.payloadIsCurrent(ctx, apiKey)
+	if err != nil {
+		return nil, err
+	}
+	if !current {
+		st.PayloadDueAt = &due
+	}
+	return st, nil
+}
+
+func (s *service) payloadIsCurrent(ctx context.Context, apiKey string) (bool, error) {
+	current := false
+	err := s.store.ReadTx(ctx, apiKey, func(tx domain.SyncStoreReader) error {
+		raw, err := tx.RawState(ctx)
+		if err != nil {
+			return err
+		}
+		if raw != nil && raw.Pending {
+			return nil
+		}
+		if raw != nil && raw.Seq == tx.Seq() {
+			current = true
+			return nil
+		}
+		render, err := tx.RenderState(ctx)
+		if err != nil {
+			return err
+		}
+		current = isRenderCurrent(render, tx.Seq())
+		return nil
+	})
+	return current, err
 }
 
 // bookkeep exists because v1 clients hang up after 10 s, which a held SQLite write lock can exceed.
