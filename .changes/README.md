@@ -1,0 +1,41 @@
+# Change files
+
+Every pull request that changes what someone running SyncYomi sees adds one small file here. The files become the release notes shown in the web UI and on the GitHub release, so write them for the person running the server, not for reviewers.
+
+## When you need one
+
+Add a change file when the PR changes behaviour, fixes a bug someone could hit, or adds or corrects documentation people read.
+
+You do not need one for PRs titled `chore`, `ci`, `build`, `style`, `test`, `deps`, `refactor` or `revert`, for dependabot and release-please PRs, or when a maintainer adds the `no-changelog` label to the PR. The `change-file` check passes in those cases.
+
+## Format
+
+Create `.changes/<short-kebab-name>.md`:
+
+```markdown
+---
+type: feature
+---
+Sign in with a passkey: your fingerprint, face or a security key.
+```
+
+- `type` is one of `feature`, `fix`, `docs` or `internal`. Nothing else is allowed in the front matter.
+- The text is one paragraph of plain text, 1 to 300 characters: no headings, no lists, no blank lines.
+- Say what the person running the server gets or no longer suffers from. Leave out class names, internal endpoints and PR numbers.
+
+Check your file with `go run ./tools/changes check`.
+
+## Types
+
+| Type | Use it for | Example |
+|---|---|---|
+| `feature` | something new or visibly better | `Sign in with a passkey: your fingerprint, face or a security key.` |
+| `fix` | a bug someone could hit | `A passkey address that cannot work no longer stops the server at start-up.` |
+| `docs` | documentation people read | `A new guide explains how to run SyncYomi behind an SSO proxy.` |
+| `internal` | protocol or test plumbing nobody running the server notices | `Deltas now carry deletions explicitly, so clients can learn about them without a full sync.` |
+
+Entries of type `internal` are kept in the history but left out of the GitHub release notes.
+
+## Author and PR number
+
+Leave them out. When the release PR is prepared, the `change-notes` workflow looks up the commit that added each file, takes the PR number from the squash commit title and the author from GitHub, then moves the entries into `internal/changelog/releases.json` and deletes the files. Do not edit `releases.json` by hand.
