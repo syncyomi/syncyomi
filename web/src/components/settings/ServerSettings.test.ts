@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { QueryClient } from "@tanstack/vue-query";
+import { createPinia } from "pinia";
 import { bodyText, findButton, mountWithProviders } from "@/test/mountWithProviders";
+import { createTestRouter } from "@/test/testRouter";
 
 const { api } = vi.hoisted(() => ({
   api: { getConfig: vi.fn(), updateConfig: vi.fn(), latest: vi.fn(), check: vi.fn() },
@@ -32,7 +34,8 @@ const config = (extra: Partial<Config> = {}): Config => ({
 });
 
 const mountServer = async (queryClient = new QueryClient()) => {
-  const mounted = mountWithProviders(ServerSettings, {}, queryClient);
+  const router = await createTestRouter("/settings");
+  const mounted = mountWithProviders(ServerSettings, {}, queryClient, createPinia(), [router]);
   await flushPromises();
   return mounted;
 };
@@ -88,7 +91,7 @@ describe("ServerSettings", () => {
     expect(row("Version").trim()).toBe("Versionv1.8.1");
   });
 
-  it("links to the release page when a newer version is out", async () => {
+  it("links to the what's new page when a newer version is out", async () => {
     api.latest.mockResolvedValue({
       tag_name: "v1.9.0",
       name: "v1.9.0",
@@ -98,20 +101,19 @@ describe("ServerSettings", () => {
     await mountServer();
 
     const link = document.querySelector<HTMLAnchorElement>("dl a");
-    expect(link?.textContent).toContain("v1.9.0 available");
-    expect(link?.textContent).toContain("opens in a new tab");
-    expect(link?.target).toBe("_blank");
-    expect(link?.getAttribute("href")).toBe("https://github.com/SyncYomi/SyncYomi/releases/tag/v1.9.0");
+    expect(link?.textContent?.trim()).toBe("v1.9.0 available");
+    expect(link?.getAttribute("href")).toBe("/whats-new");
+    expect(link?.getAttribute("target")).toBeNull();
   });
 
   it.each(["javascript:alert(document.cookie)", "https://example.com/SyncYomi/releases/tag/v1.9.0"])(
-    "does not link a release whose page is %s",
+    "never links the release page itself, here %s",
     async (url) => {
       api.latest.mockResolvedValue({ tag_name: "v1.9.0", name: "v1.9.0", html_url: url });
 
       await mountServer();
 
-      expect(document.querySelector("dl a")).toBeNull();
+      expect(document.querySelector("dl a")?.getAttribute("href")).toBe("/whats-new");
     },
   );
 

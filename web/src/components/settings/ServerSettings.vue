@@ -28,15 +28,13 @@
           <dt class="flex-[0_0_160px] text-muted-foreground">{{ item.label }}</dt>
           <dd class="flex min-w-0 flex-[1_1_240px] flex-wrap items-center gap-x-2 gap-y-1 break-words">
             <span :class="item.monospace && 'font-mono text-[13px]'">{{ item.value }}</span>
-            <a
+            <RouterLink
               v-if="item.kind === 'version' && release"
-              class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 underline-offset-2 hover:underline dark:bg-[#2A1F08] dark:text-amber-300"
-              :href="release.url"
-              rel="noopener noreferrer"
-              target="_blank"
+              class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:bg-[#2A1F08] dark:text-amber-300"
+              :to="{ name: 'WhatsNew' }"
             >
-              {{ release.name }} available<span class="sr-only"> (opens in a new tab)</span>
-            </a>
+              {{ displayVersion(normalizeVersion(release.tag_name)) }} available
+            </RouterLink>
             <span v-if="item.extra" class="font-mono text-[13px] text-muted-foreground">{{ item.extra }}</span>
           </dd>
         </div>
@@ -68,19 +66,19 @@
 
 <script lang="ts" setup>
 import { computed, useId } from "vue";
+import { RouterLink } from "vue-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { format, isValid } from "date-fns";
 import { toast } from "vue-sonner";
 import { APIClient } from "@/api/APIClient";
 import { CONFIG_KEY, configQuery } from "@/api/configQueries";
-import { displayVersion, isDevelopmentVersion, releasePageUrl } from "@/utils/version";
-import type { GithubRelease } from "@/types/Update";
+import { UPDATES_KEY, useAvailableRelease } from "@/api/updateQueries";
+import { displayVersion, normalizeVersion } from "@/utils/version";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 
-const UPDATES_KEY = ["updates"] as const;
 const ROW_CLASS = "flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py-3 sm:px-5";
 const SHORT_COMMIT = 7;
 
@@ -92,27 +90,7 @@ const queryClient = useQueryClient();
 const configResult = useQuery(configQuery);
 const config = computed(() => configResult.data.value);
 
-const updates = useQuery({
-  queryKey: UPDATES_KEY,
-  enabled: computed(() => !!config.value && !isDevelopmentVersion(config.value.version)),
-  queryFn: () => APIClient.updates.getLatestRelease(),
-  retry: false,
-  refetchOnWindowFocus: false,
-});
-
-const isRelease = (value: unknown): value is GithubRelease =>
-  typeof value === "object" &&
-  value !== null &&
-  "html_url" in value &&
-  typeof value.html_url === "string" &&
-  value.html_url !== "";
-
-const release = computed(() => {
-  const latest = updates.data.value;
-  if (!isRelease(latest)) return null;
-  const url = releasePageUrl(latest.html_url);
-  return url ? { name: latest.tag_name || latest.name, url } : null;
-});
+const release = useAvailableRelease();
 
 const builtOn = computed(() => {
   const date = config.value?.date ? new Date(config.value.date) : null;
