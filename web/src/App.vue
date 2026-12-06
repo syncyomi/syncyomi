@@ -1,18 +1,25 @@
 <template>
   <v-app>
-    <v-main>
-      <router-view name="navbar" />
-      <router-view />
-    </v-main>
+    <router-view />
+    <Toaster :theme="themeStore.resolved" />
   </v-app>
 </template>
 
 <script lang="ts" setup>
+import { watch } from "vue";
 import { useTheme } from "vuetify";
+import { Toaster } from "@/components/ui/sonner";
+import { useThemeStore } from "@/store/themeStore";
+import "vue-sonner/style.css";
 
-const theme = useTheme();
+const themeStore = useThemeStore();
+const vuetifyTheme = useTheme();
 
-// Set theme based on local storage value
-const themePreference = localStorage.getItem("theme");
-theme.global.name.value = themePreference === "light" ? "light" : "dark";
+watch(
+  () => themeStore.resolved,
+  (theme) => {
+    vuetifyTheme.global.name.value = theme;
+  },
+  { immediate: true },
+);
 </script>

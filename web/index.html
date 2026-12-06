@@ -11,6 +11,18 @@
         window.APP = {}
         window.APP.baseUrl = "{{.BaseUrl}}"
     </script>
+    <script>
+        (function () {
+            var preference = null;
+            try {
+                preference = localStorage.getItem("theme");
+            } catch (error) {}
+            var dark = preference === "system"
+                ? window.matchMedia("(prefers-color-scheme: dark)").matches
+                : preference !== "light";
+            document.documentElement.classList.toggle("dark", dark);
+        })();
+    </script>
 </head>
 
 <body>

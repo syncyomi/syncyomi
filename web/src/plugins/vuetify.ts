@@ -25,8 +25,20 @@ export default createVuetify({
     themes: {
       light: {
         colors: {
-          primary: "#1867C0",
-          secondary: "#5CBBF6",
+          background: "#FAFAFA",
+          "on-background": "#09090B",
+          surface: "#FFFFFF",
+          "on-surface": "#09090B",
+          primary: "#2563EB",
+        },
+      },
+      dark: {
+        colors: {
+          background: "#0A0A0A",
+          "on-background": "#FAFAFA",
+          surface: "#171717",
+          "on-surface": "#FAFAFA",
+          primary: "#60A5FA",
         },
       },
     },

@@ -154,34 +154,6 @@
           </v-col>
         </v-row>
       </v-card-item>
-      <v-divider></v-divider>
-
-      <v-card-item>
-        <v-row>
-          <v-col cols="12">
-            <v-row class="align-center">
-              <v-col>
-                <span class="text-title-large font-weight-bold">Theme</span>
-                <v-row>
-                  <v-col class="text-title-small">
-                    Switch between dark and light theme.
-                  </v-col>
-                </v-row>
-              </v-col>
-              <v-col class="d-flex justify-end">
-                <div class="mr-1">
-                  <v-switch
-                    v-model="toggleTheme"
-                    class="text-center"
-                    color="black"
-                    hide-details
-                  ></v-switch>
-                </div>
-              </v-col>
-            </v-row>
-          </v-col>
-        </v-row>
-      </v-card-item>
     </div>
 
     <v-snackbar
@@ -199,33 +171,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { APIClient } from "@/api/APIClient";
 import { computed, Ref, ref, watch } from "vue";
-import { useTheme } from "vuetify";
 import { simplifyDate } from "@/utils";
 
-const toggleTheme: Ref<boolean> = ref(true);
 const snackbarVisible: Ref<boolean> = ref(false);
 const snackbarMessage: Ref<string> = ref("Config updated successfully!");
 const snackbarColor: Ref<string> = ref("success");
-const theme = useTheme();
 
 // Get QueryClient from context
 const queryClient = useQueryClient();
 
-const localStoredTheme = localStorage.getItem("theme");
-toggleTheme.value = localStoredTheme !== "light";
-
 const updateDataUrl = computed(() => {
   return updateData?.value?.url || "#";
-});
-
-watch(toggleTheme, (newValue) => {
-  if (newValue) {
-    theme.global.name.value = "dark";
-    localStorage.removeItem("theme");
-  } else {
-    theme.global.name.value = "light";
-    localStorage.setItem("theme", "light");
-  }
 });
 
 const { isLoading, data, isError } = useQuery({
