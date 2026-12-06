@@ -33,7 +33,7 @@
                   <ItemTitle><h3 class="text-[15px] font-semibold">Scan this code, or type the two values</h3></ItemTitle>
                   <ItemDescription class="line-clamp-none">The code fills in the key for you.</ItemDescription>
                 </div>
-                <div class="flex flex-wrap items-start gap-4">
+                <div class="flex flex-wrap items-stretch gap-4">
                   <div
                     aria-label="QR code with the API key"
                     class="shrink-0 overflow-hidden rounded-lg bg-white"
@@ -49,22 +49,15 @@
                       :value="apiKey.key"
                     />
                   </div>
-                  <dl class="flex min-w-0 flex-[1_1_240px] flex-col gap-3">
+                  <dl class="flex min-w-0 flex-[1_1_240px] flex-col justify-between gap-3">
                     <div class="flex flex-col gap-1">
                       <dt class="text-[13px] text-muted-foreground">Server address</dt>
                       <dd v-if="address.kind === 'reachable'">
                         <CopyField subject="server address" :value="address.address" />
                       </dd>
-                      <dd v-else>
-                        <Alert role="note">
-                          <AlertDescription>
-                            <p>
-                              You opened SyncYomi on this computer's own address, which a phone cannot reach. In the
-                              app, use this computer's network address or your domain, for example
-                              <code class="font-mono text-[13px] break-all">{{ address.example }}</code>.
-                            </p>
-                          </AlertDescription>
-                        </Alert>
+                      <dd v-else class="text-sm text-muted-foreground" role="note">
+                        A phone can't reach this address. In the app, use your network address or domain, such as
+                        <code class="font-mono text-[13px] break-all text-foreground">{{ address.example }}</code>.
                       </dd>
                     </div>
                     <div class="flex flex-col gap-1">
@@ -109,17 +102,23 @@
             </Item>
           </ol>
 
-          <CollapsibleContent class="flex flex-col gap-2 border-t border-border px-4 py-4 sm:px-6">
-            <h3 class="text-[15px] font-semibold">If the device does not connect</h3>
-            <ul class="flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
-              <li>Open the server address in the device's browser. It should show the SyncYomi sign-in page.</li>
-              <li>If the server is behind a reverse proxy with HTTPS, the address starts with https://.</li>
-              <li>Copy the key in full, with no space before or after it.</li>
-              <li>
-                Each request the device makes shows in the
-                <RouterLink :class="INLINE_LINK" :to="{ name: 'Logs' }">server logs</RouterLink>.
-              </li>
-            </ul>
+          <CollapsibleContent
+            ref="help"
+            class="overflow-hidden border-t border-border data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down motion-reduce:animate-none"
+            @animationend="showHelp"
+          >
+            <div class="flex flex-col gap-2 px-4 py-4 sm:px-6">
+              <h3 class="text-[15px] font-semibold">If the device does not connect</h3>
+              <ul class="flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
+                <li>Open the server address in the device's browser. It should show the SyncYomi sign-in page.</li>
+                <li>If the server is behind a reverse proxy with HTTPS, the address starts with https://.</li>
+                <li>Copy the key in full, with no space before or after it.</li>
+                <li>
+                  Each request the device makes shows in the
+                  <RouterLink :class="INLINE_LINK" :to="{ name: 'Logs' }">server logs</RouterLink>.
+                </li>
+              </ul>
+              </div>
           </CollapsibleContent>
         </div>
 
@@ -127,6 +126,10 @@
           <CollapsibleTrigger as-child>
             <Button class="min-h-11 grow justify-start px-0 sm:grow-0" type="button" variant="link">
               It is not connecting
+              <ChevronDownIcon
+                aria-hidden="true"
+                :class="cn('transition-transform motion-reduce:transition-none', helpOpen && 'rotate-180')"
+              />
             </Button>
           </CollapsibleTrigger>
           <Button class="ml-auto min-h-11 px-5" type="button" @click="open = false">Done</Button>
@@ -137,11 +140,12 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { RouterLink } from "vue-router";
+import { ChevronDownIcon } from "@lucide/vue";
 import Qrcode from "qrcode.vue";
+import { cn } from "@/lib/utils";
 import { baseUrl } from "@/utils";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -169,6 +173,17 @@ const emit = defineEmits<{ closeAutoFocus: [event: Event] }>();
 
 const revealed = ref(false);
 const helpOpen = ref(false);
+const help = useTemplateRef<{ $el: HTMLElement }>("help");
+
+const showHelp = () => {
+  if (helpOpen.value) help.value?.$el.scrollIntoView?.({ block: "nearest" });
+};
+
+watch(helpOpen, async (isOpen) => {
+  if (!isOpen) return;
+  await nextTick();
+  showHelp();
+});
 
 const address = computed(() => connectAddress(window.location.origin, baseUrl()));
 
