@@ -77,28 +77,32 @@
               </tr>
             </tbody>
           </v-table>
-          <template v-if="payloadPendingNote">
-            <v-divider />
-            <div
-              class="d-flex align-center ga-2 px-4 py-2 text-caption text-medium-emphasis"
-              :title="payloadPendingExplanation"
-            >
-              <v-progress-circular
-                v-if="payloadIsRebuilding"
-                indeterminate
-                size="14"
-                width="2"
-                aria-hidden="true"
-              />
-              <v-icon
-                v-else
-                icon="mdi-clock-outline"
-                size="small"
-                aria-hidden="true"
-              />
-              <span>{{ payloadPendingNote }}</span>
-            </div>
-          </template>
+          <div role="status" aria-live="polite">
+            <template v-if="payloadPendingNote">
+              <v-divider />
+              <div class="d-flex ga-2 px-4 py-2 text-caption text-medium-emphasis">
+                <v-progress-circular
+                  v-if="payloadIsRebuilding"
+                  class="mt-1 flex-shrink-0"
+                  indeterminate
+                  size="14"
+                  width="2"
+                  aria-hidden="true"
+                />
+                <v-icon
+                  v-else
+                  class="flex-shrink-0"
+                  icon="mdi-clock-outline"
+                  size="small"
+                  aria-hidden="true"
+                />
+                <div>
+                  <div class="text-high-emphasis">{{ payloadPendingNote }}</div>
+                  <div>{{ payloadPendingExplanation }}</div>
+                </div>
+              </div>
+            </template>
+          </div>
         </v-card>
       </v-col>
 
@@ -456,7 +460,7 @@ const historyEmptyText = computed(() => {
 });
 
 watch(payloadDueAt, (dueAt, previous) => {
-  if (previous && !dueAt) {
+  if (previous && dueAt !== previous) {
     queryClient.invalidateQueries({ queryKey: ["syncHistory", props.apiKey] });
   }
 });

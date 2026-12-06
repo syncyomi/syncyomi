@@ -19,13 +19,13 @@ const { sync } = vi.hoisted(() => ({
 
 vi.mock("@/api/APIClient", () => ({ APIClient: { sync } }));
 
-const mountDetails = async () => {
+const mountDetails = async (queryClient = new QueryClient()) => {
   const wrapper = mount(SyncKeyDetails, {
     props: { apiKey: "key1" },
     global: {
       plugins: [
         vuetify,
-        [VueQueryPlugin, { queryClient: new QueryClient() }],
+        [VueQueryPlugin, { queryClient }],
       ],
       stubs: { ConfirmationModal: true },
     },
@@ -307,5 +307,25 @@ describe("SyncKeyDetails", () => {
 
     expect(wrapper.text()).not.toContain("Stored payload updates");
     expect(wrapper.text()).toContain("No previous payloads kept.");
+  });
+
+  it("reloads history when one pending payload is replaced by the next", async () => {
+    const firstDue = new Date(Date.now() - 5_000).toISOString();
+    const nextDue = new Date(Date.now() + 14 * 60_000).toISOString();
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: firstDue }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockClear();
+    sync.history.mockResolvedValue([]);
+    const queryClient = new QueryClient();
+
+    const wrapper = await mountDetails(queryClient);
+    expect(sync.history).toHaveBeenCalledTimes(1);
+
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: nextDue }));
+    await queryClient.refetchQueries({ queryKey: ["syncStatus", "key1"] });
+    await flushPromises();
+
+    expect(sync.history).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
   });
 });
