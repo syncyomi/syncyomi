@@ -81,6 +81,7 @@ describe("ConnectDeviceDialog", () => {
   beforeEach(() => {
     visitAt("http://192.168.1.20:8282/keys");
     vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-06T12:30:00Z"));
     document.body.replaceChildren();
     sync.status.mockReset();
     sync.devices.mockReset();
@@ -237,6 +238,19 @@ describe("ConnectDeviceDialog", () => {
     await poll();
 
     expect(liveText()).toContain("Pixel 9 is connected");
+  });
+
+  it("takes a device created after the dialog opened as new even when a failed first check let it into the starting list", async () => {
+    sync.devices.mockRejectedValueOnce(new Error("offline"));
+    await mountDialog();
+
+    sync.devices.mockResolvedValue([
+      device({ id: 12, device_id: "kindle", device_name: "Kindle", created_at: "2026-12-06T12:30:02Z" }),
+      device(),
+    ]);
+    await poll();
+
+    expect(liveText()).toContain("Kindle is connected");
   });
 
   it("takes the first device list it loads as the starting point when nothing was loaded before", async () => {

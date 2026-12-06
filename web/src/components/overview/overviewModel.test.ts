@@ -361,6 +361,15 @@ describe("summaryTiles", () => {
     expect(tile(tiles, "Devices")?.detail).toBe("1 up to date · 1 key not counted");
   });
 
+  it("says the last sync is unknown when a key could not be counted and nothing else synced", () => {
+    const tiles = summaryTiles(
+      [snapshot("phone", { status: null }), snapshot("family", { status: undefined })],
+      NOW,
+    );
+
+    expect(tile(tiles, "Last sync")).toMatchObject({ value: "Unknown", detail: "1 key not counted" });
+  });
+
   it("says what is missing before anything is counted", () => {
     const tiles = summaryTiles([snapshot("phone", { status: null, devices: [] })], NOW);
 

@@ -4,6 +4,7 @@ import { deviceName } from "./syncKeyModel";
 interface ConnectBaseline {
   readonly deviceIds: ReadonlySet<number> | null;
   readonly hadStatus: boolean | null;
+  readonly openedAt?: number;
 }
 
 type ConnectAddress =
@@ -22,7 +23,7 @@ const mangaCountOf = (status: SyncStatus | null | undefined): number | null =>
   status?.manga_count ? status.manga_count : null;
 
 const isThisComputer = (hostname: string): boolean => {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   return LOOPBACK_HOSTS.some((pattern) => pattern.test(host));
 };
 
@@ -35,10 +36,11 @@ export const connectAddress = (origin: string, basePath: string): ConnectAddress
 };
 
 const newestNewDevice = (baseline: ConnectBaseline, devices: readonly SyncDevice[]): SyncDevice | undefined => {
-  const known = baseline.deviceIds;
-  if (!known) return undefined;
+  const { deviceIds, openedAt } = baseline;
+  const createdSinceOpening = (device: SyncDevice): boolean =>
+    openedAt !== undefined && Date.parse(device.created_at) > openedAt;
   return devices
-    .filter((device) => !known.has(device.id))
+    .filter((device) => (deviceIds !== null && !deviceIds.has(device.id)) || createdSinceOpening(device))
     .toSorted((a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen))[0];
 };
 

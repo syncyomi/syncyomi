@@ -129,6 +129,8 @@ describe("connectAddress", () => {
     ["http://[::1]:8282", "/", "http://192.168.1.20:8282"],
     ["http://[::ffff:127.0.0.1]:8282", "/", "http://192.168.1.20:8282"],
     ["http://0.0.0.0:8282", "/sync/", "http://192.168.1.20:8282/sync"],
+    ["http://localhost.:8282", "/", "http://192.168.1.20:8282"],
+    ["http://foo.localhost.:8282", "/", "http://192.168.1.20:8282"],
   ])("does not offer %s with base %s, and gives an example with its port and path", (origin, base, example) => {
     expect(connectAddress(origin, base)).toEqual({ kind: "this-computer", example });
   });
@@ -141,4 +143,19 @@ describe("connectAddress", () => {
   ])("offers %s with base %s as %s", (origin, base, address) => {
     expect(connectAddress(origin, base)).toEqual({ kind: "reachable", address });
   });
+  it("takes a device created after the dialog opened as new even when it is in the starting list", () => {
+    const openedAt = Date.parse("2026-12-06T12:00:00Z");
+    const late = device({ id: 7, device_name: "Kindle", created_at: "2026-12-06T12:00:30Z" });
+    const baseline = { deviceIds: new Set([1, 7]), hadStatus: true, openedAt };
+
+    expect(detectConnection(baseline, [late, device()], status())).toMatchObject({ kind: "connected", device: "Kindle" });
+  });
+
+  it("keeps waiting for devices created before the dialog opened", () => {
+    const openedAt = Date.parse("2026-12-06T13:00:00Z");
+    const baseline = { deviceIds: new Set([1]), hadStatus: true, openedAt };
+
+    expect(detectConnection(baseline, [device()], status())).toEqual({ kind: "waiting" });
+  });
+
 });

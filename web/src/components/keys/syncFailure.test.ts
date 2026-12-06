@@ -8,6 +8,7 @@ const REDIRECT =
   "The sync server address redirects elsewhere. Enter the final address of the server in the sync settings.";
 const INVALID_HEADER =
   "The sync API key or the device name has a character that cannot be sent. Enter the API key again.";
+const LOGIN_HINT = "A login page, access proxy or firewall rule in front of SyncYomi can cause this.";
 const NGINX_502 =
   "Failed to sync: 502 <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n";
 
@@ -79,7 +80,6 @@ describe("explainFailure", () => {
   it.each([
     ['Failed to sync: 400 {"message":"missing or invalid X-Device-ID"}\n', "missing or invalid X-Device-ID"],
     ['Failed to sync: 400 {"message":"X-Sync-Part requires X-Sync-Full: true"}\n', "X-Sync-Part requires X-Sync-Full: true"],
-    ["Failed to sync: 403 Forbidden", "Forbidden"],
   ])("shows the server's own words for a refused request in %j", (message, answer) => {
     const explanation = explainFailure(message, "Pixel 9");
 
@@ -89,7 +89,30 @@ describe("explainFailure", () => {
     expect(explanation.nothingLost).toBe(true);
   });
 
-  it.each([NGINX_502, "Failed to sync: 503 ", "Failed to sync: 504 ", "Server answered 502"])(
+  it.each(["Failed to sync: 401 Unauthorized", "Failed to sync: 403 Forbidden", "Failed to sync: 404 Not Found"])(
+    "points at a login, access proxy or path rule in front of the server for %j",
+    (message) => {
+      const explanation = explainFailure(message, "Pixel 9");
+
+      expect(explanation.kind).toBe("blocked");
+      expect(explanation.title).toBe("Something in front of SyncYomi turned away the sync from Pixel 9");
+      expect(explanation.detail).toContain(LOGIN_HINT);
+      expect(explanation.fix?.text).not.toContain("Update the app");
+      expect(explanation.nothingLost).toBe(true);
+    },
+  );
+
+  it.each([
+    NGINX_502,
+    "Failed to sync: 503 ",
+    "Failed to sync: 504 ",
+    "Server answered 502",
+    "Failed to sync: 520 ",
+    "Failed to sync: 521 ",
+    "Failed to sync: 522 ",
+    "Failed to sync: 523 ",
+    "Failed to sync: 524 ",
+  ])(
     "blames the reverse proxy for a gateway error in %j",
     (message) => {
       const explanation = explainFailure(message, "Pixel 9");
@@ -101,6 +124,13 @@ describe("explainFailure", () => {
     },
   );
 
+  it("says a large first sync can outlast the proxy's time limit on a 524", () => {
+    expect(explainFailure("Failed to sync: 524 ", "Pixel 9").detail).toContain(
+      "A large first sync can take longer than the proxy's time limit.",
+    );
+    expect(explainFailure("Failed to sync: 502 ", "Pixel 9").detail).not.toContain("time limit");
+  });
+
   it("does not promise nothing was lost when the server itself failed", () => {
     const explanation = explainFailure("Failed to sync: 500 ", "Pixel 9");
 
@@ -109,17 +139,23 @@ describe("explainFailure", () => {
     expect(explanation.nothingLost).toBe(false);
   });
 
-  it("explains a device that ran out of memory", () => {
-    const explanation = explainFailure("OutOfMemoryError", "Kindle");
+  it.each(["OutOfMemoryError", "Not enough memory to sync this library"])(
+    "explains a device that ran out of memory from %j",
+    (message) => {
+      const explanation = explainFailure(message, "Kindle");
 
-    expect(explanation).toMatchObject({
-      kind: "out-of-memory",
-      title: "Kindle ran out of memory preparing the library",
-      detail: "The library is too large for the device to prepare in one go.",
-      fix: { text: "Update the app on Kindle. Newer versions send a large library in parts." },
-      nothingLost: false,
-    });
-  });
+      expect(explanation).toMatchObject({
+        kind: "out-of-memory",
+        title: "Kindle ran out of memory preparing the library",
+        detail: "The device did not have enough free memory to prepare the library for the upload.",
+        fix: {
+          text: "Close other apps on Kindle and sync again, or sync first from a device with more memory.",
+        },
+        nothingLost: false,
+      });
+      expect(JSON.stringify(explanation)).not.toContain("in parts");
+    },
+  );
 
   it("explains a failed capabilities check, pointing at a login in front of the server for 401 and 403", () => {
     const forbidden = explainFailure("Failed to probe server capabilities: 403", "Pixel 9");
@@ -127,11 +163,12 @@ describe("explainFailure", () => {
 
     expect(forbidden.kind).toBe("capabilities");
     expect(forbidden.title).toBe("Pixel 9 could not ask the server what it supports");
-    expect(forbidden.detail).toBe(
-      "The server address answered with status 403. A login page or access proxy in front of SyncYomi can cause this.",
-    );
+    expect(forbidden.detail).toBe(`The server address answered with status 403. ${LOGIN_HINT}`);
     expect(forbidden.nothingLost).toBe(true);
-    expect(missing.detail).toBe("The server address answered with status 404.");
+    expect(missing.detail).toBe(`The server address answered with status 404. ${LOGIN_HINT}`);
+    expect(explainFailure("Failed to probe server capabilities: 400", "Pixel 9").detail).toBe(
+      "The server address answered with status 400.",
+    );
   });
 
   it("treats a gateway error on the capabilities check as a proxy problem", () => {

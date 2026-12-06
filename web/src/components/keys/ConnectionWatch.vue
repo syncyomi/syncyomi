@@ -67,6 +67,8 @@ const TIMED_OUT_TEXT = "Still waiting. Check the address and key in the app, the
 
 const props = defineProps<{ apiKey: APIKey }>();
 
+const openedAt = Date.now();
+
 const waitingBox = useTemplateRef<HTMLElement>("waitingBox");
 const polling = ref(true);
 const timedOut = ref(false);
@@ -100,7 +102,7 @@ watch(
 
 const connection = computed<Connection>(() =>
   detectConnection(
-    { deviceIds: knownDeviceIds.value, hadStatus: hadStatus.value },
+    { deviceIds: knownDeviceIds.value, hadStatus: hadStatus.value, openedAt },
     devices.data.value ?? [],
     status.data.value,
   ),

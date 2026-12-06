@@ -260,7 +260,9 @@ export const summaryTiles = (snapshots: readonly KeySnapshot[], now: number): Ov
       statusesMissing,
       last
         ? { time: last.at, value: "", detail: last.device ? `${last.device} on "${last.keyName}"` : `On "${last.keyName}"` }
-        : { time: null, value: "Not yet", detail: "No device has uploaded a library." },
+        : statusesMissing
+          ? { time: null, value: "Unknown", detail: "" }
+          : { time: null, value: "Not yet", detail: "No device has uploaded a library." },
     ),
     tile("Devices", devicesLoading || statusesLoading, devicesMissing, {
       time: null,
