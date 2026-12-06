@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Changelog, ChangelogEntry, ChangelogRelease } from "@/types/Changelog";
 import {
+  avatarUrl,
   contributorUrl,
   entryGroups,
   formatPublishedDate,
@@ -321,6 +322,16 @@ describe("formatting", () => {
   it("links contributors and pull requests on GitHub", () => {
     expect(contributorUrl("kaiserbh")).toBe("https://github.com/kaiserbh");
     expect(pullRequestUrl(376)).toBe("https://github.com/SyncYomi/SyncYomi/pull/376");
+  });
+
+  it("builds the avatar address of a GitHub login, and none for anything else", () => {
+    expect(avatarUrl("kaiserbh")).toBe("https://github.com/kaiserbh.png?size=64");
+    expect(avatarUrl("Lolle2000la")).toBe("https://github.com/Lolle2000la.png?size=64");
+    expect(avatarUrl("some-user")).toBe("https://github.com/some-user.png?size=64");
+    expect(avatarUrl("")).toBeUndefined();
+    expect(avatarUrl("a/b")).toBeUndefined();
+    expect(avatarUrl("../x")).toBeUndefined();
+    expect(avatarUrl("name with space")).toBeUndefined();
   });
 
   it("uses the first letter of a login for its initial", () => {

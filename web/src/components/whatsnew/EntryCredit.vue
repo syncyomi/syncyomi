@@ -2,6 +2,12 @@
   <span class="inline-flex flex-wrap items-center gap-x-2 text-[0.8125rem] text-muted-foreground">
     <template v-if="entry.author">
       <Avatar aria-hidden="true" class="size-5.5">
+        <AvatarImage
+          v-if="avatarUrl(entry.author)"
+          alt=""
+          referrer-policy="no-referrer"
+          :src="avatarUrl(entry.author) ?? ''"
+        />
         <AvatarFallback class="text-[0.6875rem] font-semibold text-foreground">
           {{ initialOf(entry.author) }}
         </AvatarFallback>
@@ -27,11 +33,11 @@
 
 <script lang="ts" setup>
 import type { ChangelogEntry } from "@/types/Changelog";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import ExternalLink from "@/components/common/ExternalLink.vue";
-import { contributorUrl, hasPullRequest, initialOf, pullRequestUrl } from "./changelogModel";
+import { avatarUrl, contributorUrl, hasPullRequest, initialOf, pullRequestUrl } from "./changelogModel";
 
 const LINK_CLASS = "h-auto min-h-11 px-0 text-[0.8125rem] font-normal sm:min-h-10";
 
