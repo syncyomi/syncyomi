@@ -61,6 +61,7 @@ func newTestService(t testing.TB) (*service, *database.DB) {
 		}
 	}
 	svc.scheduleSnapshot = func(string) {}
+	t.Cleanup(svc.Close)
 	return svc, db
 }
 

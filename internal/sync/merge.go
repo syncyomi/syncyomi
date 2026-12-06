@@ -38,6 +38,7 @@ type MergeRequest struct {
 	Part              *Part
 	Backup            *pb.Backup
 	DeletedCategories []int64
+	BodyBytes         int64
 }
 
 type MergeResponse struct {
@@ -46,6 +47,8 @@ type MergeResponse struct {
 	Changed       bool
 	FullRequested bool
 	Part          *Part
+
+	sentItems int
 }
 
 type Snapshot struct {
@@ -168,7 +171,7 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (resp *MergeRespo
 	if err != nil {
 		return nil, err
 	}
-	applied, storeMoved, err := s.writeMerge(ctx, req, prepared)
+	applied, changes, storeMoved, err := s.writeMerge(ctx, req, prepared)
 	trace.lap(&trace.write)
 	if storeMoved {
 		s.scheduleSnapshot(req.APIKey)
@@ -176,9 +179,15 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (resp *MergeRespo
 	if err != nil {
 		return nil, err
 	}
+	s.sessions.merged(req.APIKey, req.Device, mergeObservation{
+		full: req.Full || req.Part != nil, uploadedItems: len(items), bytesReceived: req.BodyBytes, changes: changes,
+	})
 	trace.written, trace.tombstones = len(applied.Writes), len(applied.Tombstones)
 	resp, err = s.respondMerge(ctx, req, prepared, applied)
 	trace.lap(&trace.respond)
+	if err == nil {
+		s.sessions.merged(req.APIKey, req.Device, mergeObservation{sentItems: resp.sentItems})
+	}
 	return resp, err
 }
 
@@ -245,42 +254,48 @@ type preparedMerge struct {
 	seq   int64
 	items []*merge.Item
 	res   *merge.Result
+	view  *storeView
 }
 
 func (s *service) prepareMerge(ctx context.Context, req MergeRequest, items []*merge.Item) (*preparedMerge, error) {
 	var prepared *preparedMerge
 	err := s.store.ReadTx(ctx, req.APIKey, func(tx domain.SyncStoreReader) error {
-		res, err := s.mergeBackup(ctx, tx, items, req.Device.Key(), req.DeletedCategories)
+		res, view, err := s.mergeWithView(ctx, tx, items, req.Device.Key(), req.DeletedCategories)
 		if err != nil {
 			return err
 		}
-		prepared = &preparedMerge{seq: tx.Seq(), items: items, res: res}
+		prepared = &preparedMerge{seq: tx.Seq(), items: items, res: res, view: view}
 		return nil
 	})
 	return prepared, err
 }
 
-func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *preparedMerge) (applied *merge.Result, storeMoved bool, err error) {
+func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *preparedMerge) (applied *merge.Result, changes domain.SyncChanges, storeMoved bool, err error) {
 	err = s.store.Tx(ctx, req.APIKey, func(tx domain.SyncStoreTx) error {
 		seqBefore := tx.Seq()
+		view := prepared.view
 		applied = prepared.res
 		if seqBefore != prepared.seq {
 			fresh, err := splitBackup(req.Backup)
 			if err != nil {
 				return err
 			}
-			if applied, err = s.mergeBackup(ctx, tx, fresh, req.Device.Key(), req.DeletedCategories); err != nil {
+			if applied, view, err = s.mergeWithView(ctx, tx, fresh, req.Device.Key(), req.DeletedCategories); err != nil {
 				return err
 			}
 		}
-		newSeq, _, err := tx.Apply(ctx, applied, req.Device.Key())
+		newSeq, appliedTombstones, err := tx.Apply(ctx, applied, req.Device.Key())
 		if err != nil {
 			return err
 		}
+		changes = countChanges(view, applied, appliedTombstones)
 		storeMoved = newSeq != seqBefore
 		return tx.SetDeviceCursor(ctx, domain.DeviceCursor{Device: req.Device, Cursor: newSeq, Protocol: ProtocolV2})
 	})
-	return applied, storeMoved && err == nil, err
+	if err != nil {
+		return applied, domain.SyncChanges{}, false, err
+	}
+	return applied, changes, storeMoved, nil
 }
 
 func (s *service) respondMerge(ctx context.Context, req MergeRequest, prepared *preparedMerge, applied *merge.Result) (*MergeResponse, error) {
@@ -304,6 +319,7 @@ func (s *service) respondMerge(ctx context.Context, req MergeRequest, prepared *
 		var (
 			out     *pb.Backup
 			changed bool
+			sent    int
 			err     error
 		)
 		switch {
@@ -316,12 +332,15 @@ func (s *service) respondMerge(ctx context.Context, req MergeRequest, prepared *
 			}
 			changed = true
 		default:
-			out, changed, err = s.delta(ctx, tx, cursor, req.Device.Key(), applied)
+			out, sent, changed, err = s.delta(ctx, tx, cursor, req.Device.Key(), applied)
 		}
 		if err != nil {
 			return err
 		}
-		resp = &MergeResponse{Backup: out, Cursor: tx.Seq(), Changed: changed, FullRequested: fullRequested, Part: req.Part}
+		if full || cursor == 0 {
+			sent = renderedItemCount(out)
+		}
+		resp = &MergeResponse{Backup: out, Cursor: tx.Seq(), Changed: changed, FullRequested: fullRequested, Part: req.Part, sentItems: sent}
 		return nil
 	})
 	return resp, err
@@ -691,6 +710,11 @@ func splitBackup(b *pb.Backup) ([]*merge.Item, error) {
 }
 
 func (s *service) mergeBackup(ctx context.Context, tx domain.SyncStoreReader, items []*merge.Item, device string, deletedCategories []int64) (*merge.Result, error) {
+	res, _, err := s.mergeWithView(ctx, tx, items, device, deletedCategories)
+	return res, err
+}
+
+func (s *service) mergeWithView(ctx context.Context, tx domain.SyncStoreReader, items []*merge.Item, device string, deletedCategories []int64) (*merge.Result, *storeView, error) {
 	tombstones := make([]merge.Tombstone, 0, len(deletedCategories))
 	for _, uid := range deletedCategories {
 		tombstones = append(tombstones, merge.Tombstone{Kind: merge.KindCategory, Key: "uid:" + strconv.FormatInt(uid, 10)})
@@ -698,14 +722,17 @@ func (s *service) mergeBackup(ctx context.Context, tx domain.SyncStoreReader, it
 
 	view, err := loadStoreView(ctx, tx, items, tombstones)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	return merge.Merge(view, merge.Request{DeviceID: device, Items: items, Tombstones: tombstones}), nil
+	return merge.Merge(view, merge.Request{DeviceID: device, Items: items, Tombstones: tombstones}), view, nil
 }
 
 func (s *service) DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error) {
-	var applied int
+	var (
+		applied int
+		changes domain.SyncChanges
+	)
 	err := s.writeTx(ctx, apiKey, func(ctx context.Context, tx domain.SyncStoreTx) error {
 		view, err := loadStoreView(ctx, tx, nil, tombstones)
 		if err != nil {
@@ -717,11 +744,13 @@ func (s *service) DeleteItems(ctx context.Context, apiKey string, dev domain.Dev
 			return err
 		}
 		applied = appliedTombstones
+		changes = countChanges(view, res, appliedTombstones)
 		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
+	s.sessions.merged(apiKey, dev, mergeObservation{changes: changes})
 	return applied, nil
 }
 
@@ -827,11 +856,12 @@ func (v *storeView) CategoryByName(name string) *merge.Item {
 	return nil
 }
 
-func (s *service) delta(ctx context.Context, tx domain.SyncStoreReader, cursor int64, device string, res *merge.Result) (out *pb.Backup, changed bool, err error) {
+func (s *service) delta(ctx context.Context, tx domain.SyncStoreReader, cursor int64, device string, res *merge.Result) (out *pb.Backup, sent int, changed bool, err error) {
 	since, err := tx.ItemsSince(ctx, cursor)
 	if err != nil {
-		return nil, false, err
+		return nil, 0, false, err
 	}
+	sent = newsForDevice(since, cursor, device, res)
 
 	want := itemSet{}
 
@@ -851,11 +881,11 @@ func (s *service) delta(ctx context.Context, tx domain.SyncStoreReader, cursor i
 	}
 
 	if err := want.addReturned(ctx, tx, res); err != nil {
-		return nil, false, err
+		return nil, 0, false, err
 	}
 
 	out, err = want.render(ctx, tx)
-	return out, changed, err
+	return out, sent, changed, err
 }
 
 func (s *service) refreshRenderCache(ctx context.Context, tx domain.SyncStoreTx) error {
