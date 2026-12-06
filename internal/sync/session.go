@@ -173,14 +173,14 @@ func (s *syncSession) evictionRank() int {
 	switch {
 	case s.inFlight > 0:
 		return 2
-	case s.hasMerged:
+	case s.hasMerged || s.startReported:
 		return 1
 	}
 	return 0
 }
 
 func (s *syncSession) evictsBefore(o *syncSession) bool {
-	return cmp.Or(cmp.Compare(s.evictionRank(), o.evictionRank()), s.startedAt.Compare(o.startedAt)) < 0
+	return cmp.Or(cmp.Compare(s.evictionRank(), o.evictionRank()), s.lastActiveAt.Compare(o.lastActiveAt)) < 0
 }
 
 func (t *sessionTracker) observe(apiKey string, dev domain.DeviceInfo, update func(*syncSession)) {

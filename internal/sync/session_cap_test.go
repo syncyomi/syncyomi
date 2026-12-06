@@ -21,55 +21,99 @@ func openDeviceIDs(tracker *sessionTracker) []string {
 	return ids
 }
 
-func TestSessionTracker_AtTheCapDropsASessionThatNeverMergedBeforeAMergedOne(t *testing.T) {
-	tracker, clock, _ := newTestTracker()
-	tracker.merged("key1", capDevice(0), mergeObservation{uploadedItems: 1})
-	clock.Advance(time.Second)
-	tracker.request("key1", capDevice(1))
-	clock.Advance(time.Second)
-	tracker.started("key1", capDevice(2))
-	for i := 3; i < maxOpenSessionsPerKey; i++ {
-		clock.Advance(time.Second)
+func TestSessionTracker_AtTheCapDropsTheSessionLeastWorthKeeping(t *testing.T) {
+	merge := func(tracker *sessionTracker, i int) {
 		tracker.merged("key1", capDevice(i), mergeObservation{uploadedItems: 1})
 	}
-
-	tracker.request("key1", domain.DeviceInfo{ID: "one-more"})()
-
-	open := openDeviceIDs(tracker)
-	if slices.Contains(open, "device-02") || !slices.Contains(open, "device-00") || !slices.Contains(open, "device-01") {
-		t.Errorf("open = %v, want only device-02 dropped: it never merged and has no request in flight", open)
+	tests := []struct {
+		name     string
+		first    func(tracker *sessionTracker, clock *fakeClock)
+		dropped  string
+		because  string
+		restFrom int
+	}{
+		{
+			name: "one that never merged or reported a start, before an older merged one",
+			first: func(tracker *sessionTracker, clock *fakeClock) {
+				merge(tracker, 0)
+				clock.Advance(time.Second)
+				tracker.request("key1", capDevice(1))()
+			},
+			dropped:  "device-01",
+			because:  "it holds nothing worth recording",
+			restFrom: 2,
+		},
+		{
+			name: "a long idle merged one, before one that reported a start and has not merged yet",
+			first: func(tracker *sessionTracker, clock *fakeClock) {
+				merge(tracker, 0)
+				clock.Advance(time.Second)
+				tracker.started("key1", capDevice(1))
+			},
+			dropped:  "device-00",
+			because:  "its activity is the oldest and the started sync is still expected",
+			restFrom: 2,
+		},
+		{
+			name: "the one idle longest, not the one that began first",
+			first: func(tracker *sessionTracker, clock *fakeClock) {
+				merge(tracker, 0)
+				clock.Advance(time.Second)
+				merge(tracker, 1)
+				clock.Advance(time.Second)
+				merge(tracker, 0)
+			},
+			dropped:  "device-01",
+			because:  "device-00 was active after it",
+			restFrom: 2,
+		},
+		{
+			name: "an idle one, before an older one with a request in flight",
+			first: func(tracker *sessionTracker, clock *fakeClock) {
+				tracker.request("key1", capDevice(0))
+				clock.Advance(time.Second)
+				merge(tracker, 1)
+			},
+			dropped:  "device-01",
+			because:  "device-00 still has a request in flight",
+			restFrom: 2,
+		},
+		{
+			name: "the oldest with a request in flight when every session has one",
+			first: func(tracker *sessionTracker, clock *fakeClock) {
+				for i := range maxOpenSessionsPerKey {
+					tracker.request("key1", capDevice(i))
+					clock.Advance(time.Second)
+				}
+			},
+			dropped:  "device-00",
+			because:  "nothing else is left",
+			restFrom: maxOpenSessionsPerKey,
+		},
 	}
-}
 
-func TestSessionTracker_AtTheCapDropsAnIdleMergedSessionBeforeOneWithARequestInFlight(t *testing.T) {
-	tracker, clock, log := newTestTracker()
-	tracker.request("key1", capDevice(0))
-	for i := 1; i < maxOpenSessionsPerKey; i++ {
-		clock.Advance(time.Second)
-		tracker.merged("key1", capDevice(i), mergeObservation{uploadedItems: 1})
-	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tracker, clock, _ := newTestTracker()
+			tc.first(tracker, clock)
+			for i := tc.restFrom; i < maxOpenSessionsPerKey; i++ {
+				clock.Advance(time.Second)
+				merge(tracker, i)
+			}
+			before := openDeviceIDs(tracker)
 
-	tracker.request("key1", domain.DeviceInfo{ID: "one-more"})()
+			tracker.request("key1", domain.DeviceInfo{ID: "one-more"})()
 
-	if got := log.only(t).entry.DeviceID; got != "device-01" {
-		t.Errorf("dropped = %q, want device-01, the oldest session with no request in flight", got)
-	}
-	if open := openDeviceIDs(tracker); !slices.Contains(open, "device-00") {
-		t.Errorf("open = %v, want device-00 kept while its request is in flight", open)
-	}
-}
-
-func TestSessionTracker_AtTheCapDropsTheOldestRequestInFlightOnlyWhenNothingElseIsLeft(t *testing.T) {
-	tracker, clock, _ := newTestTracker()
-	for i := range maxOpenSessionsPerKey {
-		tracker.request("key1", capDevice(i))
-		clock.Advance(time.Second)
-	}
-
-	tracker.request("key1", domain.DeviceInfo{ID: "one-more"})()
-
-	open := openDeviceIDs(tracker)
-	if len(open) != maxOpenSessionsPerKey || slices.Contains(open, "device-00") || !slices.Contains(open, "one-more") {
-		t.Errorf("open = %v, want the cap kept by dropping device-00, the oldest", open)
+			open := openDeviceIDs(tracker)
+			var dropped []string
+			for _, id := range before {
+				if !slices.Contains(open, id) {
+					dropped = append(dropped, id)
+				}
+			}
+			if len(open) != maxOpenSessionsPerKey || len(dropped) != 1 || dropped[0] != tc.dropped {
+				t.Errorf("dropped %v leaving %d open, want only %s dropped: %s", dropped, len(open), tc.dropped, tc.because)
+			}
+		})
 	}
 }
