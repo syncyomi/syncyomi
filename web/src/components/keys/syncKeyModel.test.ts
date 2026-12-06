@@ -7,7 +7,9 @@ import {
   backupPendingNote,
   backupSchedule,
   backupAnnouncement,
+  appLine,
   deviceDetail,
+  deviceName,
   deviceStates,
   deviceLagCounts,
   deviceSummary,
@@ -15,6 +17,7 @@ import {
   lagSummary,
   libraryCounts,
   olderMethodNotice,
+  shownDeviceName,
   statusRefetchInterval,
   statusSummary,
   visibleDevices,
@@ -45,6 +48,9 @@ const device = (extra: Partial<SyncDevice> = {}): SyncDevice => ({
   id: 1,
   device_id: "pixel-9",
   device_name: "Pixel 9",
+  display_name: "",
+  app_name: "",
+  app_version: "",
   last_seen: minutesAgo(2),
   last_event: "",
   last_status: "",
@@ -124,7 +130,7 @@ describe("statusRefetchInterval", () => {
 
 describe("statusSummary", () => {
   it("says when and where the key last synced", () => {
-    expect(statusSummary(status(), "in-sync")).toEqual({
+    expect(statusSummary(status(), "in-sync", [])).toEqual({
       before: "Last synced ",
       time: minutesAgo(2),
       after: " from Pixel 9",
@@ -134,7 +140,7 @@ describe("statusSummary", () => {
   it("says when a running sync started", () => {
     const running = status({ last_status: "running", last_event_at: minutesAgo(2) });
 
-    expect(statusSummary(running, "syncing")).toEqual({
+    expect(statusSummary(running, "syncing", [])).toEqual({
       before: "Sync started ",
       time: minutesAgo(2),
       after: " from Pixel 9",
@@ -144,7 +150,7 @@ describe("statusSummary", () => {
   it("says an unfinished sync did not finish", () => {
     const stale = status({ last_status: "running", last_event_at: minutesAgo(40) });
 
-    expect(statusSummary(stale, "stalled")).toEqual({
+    expect(statusSummary(stale, "stalled", [])).toEqual({
       before: "A sync started ",
       time: minutesAgo(40),
       after: " from Pixel 9 and did not finish",
@@ -154,29 +160,95 @@ describe("statusSummary", () => {
   it("says which device tried to sync when one failed", () => {
     const failed = status({ last_status: "error", last_device: "Kindle", last_event_at: minutesAgo(5) });
 
-    expect(statusSummary(failed, "failed")).toEqual({
+    expect(statusSummary(failed, "failed", [])).toEqual({
       before: "Kindle tried to sync ",
       time: minutesAgo(5),
       after: "",
     });
   });
 
+  it("names the device in the status by the name it was given", () => {
+    const renamed = [device({ display_name: "Kitchen tablet" })];
+    const failed = status({ last_status: "error", last_event_at: minutesAgo(5) });
+
+    expect(statusSummary(status(), "in-sync", renamed).after).toBe(" from Kitchen tablet");
+    expect(statusSummary(failed, "failed", renamed).before).toBe("Kitchen tablet tried to sync ");
+  });
+
   it("explains how to start with a key that was never used", () => {
-    expect(statusSummary(null, "not-used").before).toBe(
+    expect(statusSummary(null, "not-used", []).before).toBe(
       "Add this key in the app's sync settings, or scan its QR code, to start.",
     );
   });
 
   it("says the status could not be loaded", () => {
-    expect(statusSummary(undefined, "unavailable").before).toBe(
+    expect(statusSummary(undefined, "unavailable", []).before).toBe(
       "Could not load this key's status. It will retry.",
     );
   });
 });
 
+describe("device names", () => {
+  it.each([
+    ["the name a user gave it", { display_name: "Kitchen tablet" }, "Kitchen tablet"],
+    ["the name it reports", {}, "Pixel 9"],
+    ["the legacy row's name", { device_id: "legacy", device_name: "" }, "Legacy device"],
+    ["its ID when it reports no name", { device_name: "" }, "pixel-9"],
+  ] as const)("shows %s", (_case, extra: Partial<SyncDevice>, shown) => {
+    expect(deviceName(device(extra))).toBe(shown);
+  });
+
+  it("maps a name from the status to the name a user gave that device", () => {
+    const devices = [device({ display_name: "Kitchen tablet" }), device({ id: 2, device_name: "Kindle" })];
+
+    expect(shownDeviceName("Pixel 9", devices)).toBe("Kitchen tablet");
+    expect(shownDeviceName("Kindle", devices)).toBe("Kindle");
+  });
+
+  it("keeps a reported name it cannot map to one device", () => {
+    const twins = [device({ display_name: "Kitchen" }), device({ id: 2, display_name: "Bedroom" })];
+
+    expect(shownDeviceName("Pixel 9", twins)).toBe("Pixel 9");
+    expect(shownDeviceName("Unknown phone", twins)).toBe("Unknown phone");
+    expect(shownDeviceName("", twins)).toBe("");
+  });
+
+  it("maps a name that two rows of one renamed device share", () => {
+    const sameName = [device({ display_name: "Kitchen" }), device({ id: 2, display_name: "Kitchen" })];
+
+    expect(shownDeviceName("Pixel 9", sameName)).toBe("Kitchen");
+  });
+
+  it.each([
+    ["app and version", { app_name: "TachiyomiSY", app_version: "1.12.0" }, "TachiyomiSY 1.12.0"],
+    ["app without a version", { app_name: "TachiyomiSY" }, "TachiyomiSY"],
+    ["nothing when no app is reported", { app_version: "1.12.0" }, ""],
+  ] as const)("describes the app as %s", (_case, extra: Partial<SyncDevice>, line) => {
+    expect(appLine(device(extra))).toBe(line);
+  });
+});
+
 describe("devices", () => {
+  it("asks a device on the older sync method to update the app", () => {
+    const old = device({ protocol: "v1", cursor: 0 });
+
+    expect(deviceStates(old, [old], 12)).toEqual([
+      { label: "Update the app", tone: "attention", title: "Uses the older, slower sync method." },
+    ]);
+  });
+
+  it("asks a device behind another one's app version to update next to its lag", () => {
+    const behind = device({ app_name: "TachiyomiSY", app_version: "1.12.0" });
+    const ahead = device({ id: 2, app_name: "TachiyomiSY", app_version: "1.12.1" });
+
+    expect(deviceStates(behind, [ahead, behind], 12).map((state) => state.label)).toEqual([
+      "Update the app",
+      "Up to date",
+    ]);
+  });
+
   it("counts changes a device has not pulled yet", () => {
-    expect(deviceStates(device({ cursor: 9 }), 12)).toEqual([
+    expect(deviceStates(device({ cursor: 9 }), [], 12)).toEqual([
       {
         label: "3 changes behind",
         tone: "attention",
@@ -186,12 +258,12 @@ describe("devices", () => {
   });
 
   it("marks a device that has everything as up to date", () => {
-    expect(deviceStates(device(), 12)).toEqual([{ label: "Up to date", tone: "good" }]);
+    expect(deviceStates(device(), [], 12)).toEqual([{ label: "Up to date", tone: "good" }]);
   });
 
   it("does not invent a lag for an event-only v1 row", () => {
-    expect(deviceStates(device({ protocol: "v1", cursor: 0 }), 12).map((s) => s.label)).toEqual([
-      "Older sync method",
+    expect(deviceStates(device({ protocol: "v1", cursor: 0 }), [], 12).map((s) => s.label)).toEqual([
+      "Update the app",
     ]);
   });
 
@@ -208,12 +280,17 @@ describe("devices", () => {
   });
 
   it("names the device ID and explains the legacy row", () => {
-    expect(deviceDetail(device({ device_id: "abc123" }))).toBe("ID: abc123");
-    expect(deviceDetail(device({ device_id: "legacy", device_name: "" }))).toBe(
-      "One or more older apps that do not name themselves share this row.",
-    );
-    expect(deviceDetail(device())).toBe("ID: pixel-9");
-    expect(deviceDetail(device({ device_id: "Pixel 9" }))).toBeUndefined();
+    expect(deviceDetail(device({ device_id: "abc123" }))).toEqual({ kind: "id", id: "abc123" });
+    expect(deviceDetail(device({ device_id: "legacy", device_name: "" }))).toEqual({
+      kind: "note",
+      text: "One or more older apps that do not name themselves share this row.",
+    });
+    expect(deviceDetail(device())).toEqual({ kind: "id", id: "pixel-9" });
+    expect(deviceDetail(device({ device_id: "Pixel 9" }))).toBeNull();
+    expect(deviceDetail(device({ device_id: "pixel-9", device_name: "", display_name: "Kitchen" }))).toEqual({
+      kind: "id",
+      id: "pixel-9",
+    });
   });
 
   it("hides the legacy aggregate once a named device is tagged v1", () => {
@@ -230,6 +307,9 @@ describe("devices", () => {
       "A device on this key still uses the older sync method. Updating the app on it makes syncing faster.",
     );
     expect(olderMethodNotice(status(), [device()])).toBeNull();
+    expect(olderMethodNotice(status(), [device({ protocol: "v1", cursor: 0, display_name: "Old tablet" })])).toBe(
+      "Old tablet still uses the older sync method. Updating the app on it makes syncing faster.",
+    );
   });
 });
 

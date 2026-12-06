@@ -8,6 +8,7 @@ import {
   formatBytes,
   keyHealth,
   lagSummary,
+  shownDeviceName,
   visibleDevices,
   type BackupSchedule,
   type KeyHealth,
@@ -108,7 +109,7 @@ export const attentionItems = (snapshots: readonly KeySnapshot[], now: number): 
     }
     if (health !== "failed" || !snapshot.status) return [];
     const { last_message, last_device, last_event_at } = snapshot.status;
-    const summary = explainFailure(last_message, last_device).summary;
+    const summary = explainFailure(last_message, shownDeviceName(last_device, snapshot.devices ?? [])).summary;
     return [
       {
         kind: "failed",
@@ -120,8 +121,8 @@ export const attentionItems = (snapshots: readonly KeySnapshot[], now: number): 
     ];
   });
 
-const lastUploader = (status: SyncStatus): string =>
-  status.last_status === "success" || status.last_status === "" ? status.last_device : "";
+const lastUploader = (status: SyncStatus, devices: readonly SyncDevice[]): string =>
+  status.last_status === "success" || status.last_status === "" ? shownDeviceName(status.last_device, devices) : "";
 
 export const latestSync = (snapshots: readonly KeySnapshot[]): LatestSync | null => {
   let latest: LatestSync | null = null;
@@ -129,7 +130,7 @@ export const latestSync = (snapshots: readonly KeySnapshot[]): LatestSync | null
     const at = status.last_synced_at;
     if (!at || !Number.isFinite(timeOf(at))) continue;
     if (latest === null || timeOf(at) > timeOf(latest.at)) {
-      latest = { at, device: lastUploader(status), keyName: snapshot.apiKey.name };
+      latest = { at, device: lastUploader(status, snapshot.devices ?? []), keyName: snapshot.apiKey.name };
     }
   }
   return latest;

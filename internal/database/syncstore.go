@@ -646,14 +646,16 @@ func (t *syncStoreTx) SetDeviceCursor(ctx context.Context, dc domain.DeviceCurso
 	}
 	now := time.Now().UTC()
 	_, err := t.tx.ExecContext(ctx, `
-		INSERT INTO sync_device (user_api_key, device_id, device_name, last_seen, last_cursor, protocol, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO sync_device (user_api_key, device_id, device_name, app_name, app_version, last_seen, last_cursor, protocol, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (user_api_key, device_id) DO UPDATE SET
 			device_name = CASE WHEN EXCLUDED.device_name = '' THEN sync_device.device_name ELSE EXCLUDED.device_name END,
+			app_name    = CASE WHEN EXCLUDED.app_name = '' THEN sync_device.app_name ELSE EXCLUDED.app_name END,
+			app_version = CASE WHEN EXCLUDED.app_version = '' THEN sync_device.app_version ELSE EXCLUDED.app_version END,
 			last_seen   = EXCLUDED.last_seen,
 			last_cursor = EXCLUDED.last_cursor,
 			protocol    = EXCLUDED.protocol`,
-		t.apiKey, deviceKey, dc.Device.Name, now, dc.Cursor, dc.Protocol, now)
+		t.apiKey, deviceKey, dc.Device.Name, dc.Device.AppName, dc.Device.AppVersion, now, dc.Cursor, dc.Protocol, now)
 	if err != nil {
 		return errors.Wrap(err, "error updating device cursor")
 	}

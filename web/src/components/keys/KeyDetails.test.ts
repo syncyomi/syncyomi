@@ -45,7 +45,9 @@ const section = (heading: string): HTMLElement => {
   return container;
 };
 
-const rows = (heading: string): HTMLElement[] => [...section(heading).querySelectorAll("li")];
+const rows = (heading: string): HTMLElement[] => [
+  ...section(heading).querySelectorAll<HTMLElement>("li, [role='listitem']"),
+];
 
 const tile = (label: string): string => {
   const term = [...document.querySelectorAll("dt")].find((dt) => dt.textContent?.trim() === label);
@@ -56,6 +58,9 @@ const device = (overrides: Partial<SyncDevice>): SyncDevice => ({
   id: 1,
   device_id: "dev-a",
   device_name: "",
+  display_name: "",
+  app_name: "",
+  app_version: "",
   last_seen: "2026-08-30T15:04:27Z",
   last_event: "",
   last_status: "",
@@ -122,7 +127,7 @@ describe("KeyDetails", () => {
     expect(deviceRows[0]?.textContent).toContain("Phone");
     expect(deviceRows[0]?.textContent).not.toContain("Up to date");
     expect(deviceRows[1]?.textContent).toContain("dev-b");
-    expect(deviceRows[1]?.textContent).toContain("Older sync method");
+    expect(deviceRows[1]?.textContent).toContain("Update the app");
 
     const backupRows = rows("Backups");
     expect(backupRows).toHaveLength(2);
@@ -409,7 +414,7 @@ describe("KeyDetails", () => {
     await mountDetails();
 
     const deviceRows = rows("Devices");
-    expect(deviceRows[0]?.textContent).toContain("ID: pixel-9-id");
+    expect(deviceRows[0]?.querySelector("code")?.textContent).toBe("pixel-9-id");
     expect(deviceRows[1]?.textContent).toContain(
       "One or more older apps that do not name themselves share this row.",
     );

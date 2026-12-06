@@ -648,6 +648,8 @@ paths:
         - $ref: '#/components/parameters/IfNoneMatch'
         - $ref: '#/components/parameters/DeviceId'
         - $ref: '#/components/parameters/DeviceName'
+        - $ref: '#/components/parameters/AppName'
+        - $ref: '#/components/parameters/AppVersion'
       responses:
         '200':
           description: Sync payload
@@ -693,6 +695,8 @@ paths:
         - $ref: '#/components/parameters/IfMatch'
         - $ref: '#/components/parameters/DeviceId'
         - $ref: '#/components/parameters/DeviceName'
+        - $ref: '#/components/parameters/AppName'
+        - $ref: '#/components/parameters/AppVersion'
         - name: Content-Encoding
           in: header
           required: false
@@ -740,6 +744,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/DeviceId'
         - $ref: '#/components/parameters/DeviceName'
+        - $ref: '#/components/parameters/AppName'
+        - $ref: '#/components/parameters/AppVersion'
       requestBody:
         required: true
         content:
@@ -852,6 +858,8 @@ paths:
             maxLength: 128
           description: Stable identifier of the device
         - $ref: '#/components/parameters/DeviceName'
+        - $ref: '#/components/parameters/AppName'
+        - $ref: '#/components/parameters/AppVersion'
         - name: X-Sync-Cursor
           in: header
           required: false
@@ -971,6 +979,8 @@ paths:
             maxLength: 128
           description: Stable identifier of the device
         - $ref: '#/components/parameters/DeviceName'
+        - $ref: '#/components/parameters/AppName'
+        - $ref: '#/components/parameters/AppVersion'
         - name: Content-Encoding
           in: header
           required: false
@@ -1120,6 +1130,73 @@ paths:
                   $ref: '#/components/schemas/SyncDevice'
         '401':
           description: Unauthorized
+        '500':
+          description: Internal server error
+  /sync/admin/{apikey}/devices/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ApiKeyPath'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: The `id` of the device in the list, not its `device_id`
+    patch:
+      tags:
+        - Sync Admin
+      summary: Rename a device
+      description: |
+        Sets the name the web UI shows for the device. The name is trimmed and at most 64
+        characters, without control characters; an empty name clears it. Sync requests never
+        change it, even when the device later reports a different `X-Device-Name`.
+      operationId: renameSyncDevice
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  maxLength: 64
+      responses:
+        '200':
+          description: The updated device
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncDevice'
+        '400':
+          description: Malformed JSON, missing `name`, a name that is too long or has control characters, or a non-numeric id
+        '401':
+          description: Unauthorized
+        '404':
+          description: No such device for this API key
+        '413':
+          description: Body larger than 4 KiB
+        '500':
+          description: Internal server error
+    delete:
+      tags:
+        - Sync Admin
+      summary: Forget a device
+      operationId: deleteSyncDevice
+      security:
+        - CookieAuth: []
+      responses:
+        '204':
+          description: Device removed from the list
+        '400':
+          description: Non-numeric id
+        '401':
+          description: Unauthorized
+        '404':
+          description: No such device for this API key
         '500':
           description: Internal server error
   /sync/admin/{apikey}/history:
@@ -1281,6 +1358,26 @@ components:
       schema:
         type: string
       description: Human readable device name (optional)
+    AppName:
+      name: X-App-Name
+      in: header
+      required: false
+      schema:
+        type: string
+        maxLength: 64
+      description: |
+        Name of the client app, for example `TachiyomiSY` (optional). Untrusted: the server trims
+        it, drops control characters and cuts it to 64 characters. When empty or absent the stored
+        value is kept.
+    AppVersion:
+      name: X-App-Version
+      in: header
+      required: false
+      schema:
+        type: string
+        maxLength: 64
+      description: |
+        Version of the client app, for example `1.12.0` (optional). Handled like `X-App-Name`.
   schemas:
     APIKey:
       type: object
@@ -1631,6 +1728,16 @@ components:
           type: string
         device_name:
           type: string
+          description: The name the device reports in `X-Device-Name`; the latest non-empty value wins
+        display_name:
+          type: string
+          description: Name set by the user with `PATCH /sync/admin/{apikey}/devices/{id}`; empty when unset. Sync requests never change it
+        app_name:
+          type: string
+          description: Client app name from `X-App-Name`; empty when the device never sent one
+        app_version:
+          type: string
+          description: Client app version from `X-App-Version`; empty when the device never sent one
         last_seen:
           type: string
           format: date-time

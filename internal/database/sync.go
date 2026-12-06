@@ -244,16 +244,18 @@ func (r SyncRepo) TouchDevice(ctx context.Context, apiKey string, dev domain.Dev
 
 	now := time.Now().UTC()
 	_, err := r.db.handler.ExecContext(ctx, `
-		INSERT INTO sync_device (user_api_key, device_id, device_name, last_seen, last_event, last_status, last_message, protocol, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO sync_device (user_api_key, device_id, device_name, app_name, app_version, last_seen, last_event, last_status, last_message, protocol, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (user_api_key, device_id) DO UPDATE SET
 			device_name  = CASE WHEN EXCLUDED.device_name = '' THEN sync_device.device_name ELSE EXCLUDED.device_name END,
+			app_name     = CASE WHEN EXCLUDED.app_name = '' THEN sync_device.app_name ELSE EXCLUDED.app_name END,
+			app_version  = CASE WHEN EXCLUDED.app_version = '' THEN sync_device.app_version ELSE EXCLUDED.app_version END,
 			last_seen    = EXCLUDED.last_seen,
 			last_event   = CASE WHEN EXCLUDED.last_event = '' THEN sync_device.last_event ELSE EXCLUDED.last_event END,
 			last_status  = CASE WHEN EXCLUDED.last_status = '' THEN sync_device.last_status ELSE EXCLUDED.last_status END,
 			last_message = CASE WHEN EXCLUDED.last_event = '' THEN sync_device.last_message ELSE EXCLUDED.last_message END,
 			protocol     = CASE WHEN sync_device.protocol = '' THEN EXCLUDED.protocol ELSE sync_device.protocol END`,
-		apiKey, deviceKey, dev.Name, now, event, status, message, protocol, now)
+		apiKey, deviceKey, dev.Name, dev.AppName, dev.AppVersion, now, event, status, message, protocol, now)
 	if err != nil {
 		return errors.Wrap(err, "error upserting device")
 	}
@@ -276,9 +278,46 @@ func (r SyncRepo) DeleteDevice(ctx context.Context, apiKey string, id int) error
 	return nil
 }
 
+var syncDeviceColumns = []string{"id", "device_id", "device_name", "display_name", "app_name", "app_version", "last_seen", "last_event", "last_status", "last_message", "protocol", "last_cursor", "created_at"}
+
+func scanSyncDevice(row rowScanner) (domain.SyncDevice, error) {
+	var d domain.SyncDevice
+	err := row.Scan(&d.ID, &d.DeviceID, &d.DeviceName, &d.DisplayName, &d.AppName, &d.AppVersion, &d.LastSeen, &d.LastEvent, &d.LastStatus, &d.LastMessage, &d.Protocol, &d.Cursor, &d.CreatedAt)
+	return d, err
+}
+
+func (r SyncRepo) RenameDevice(ctx context.Context, apiKey string, id int, name string) (*domain.SyncDevice, error) {
+	result, err := r.db.squirrel.
+		Update("sync_device").
+		Set("display_name", name).
+		Where(sq.Eq{"user_api_key": apiKey, "id": id}).
+		RunWith(r.db.handler).
+		ExecContext(ctx)
+	if err != nil {
+		return nil, errors.Wrap(err, "error renaming device")
+	}
+	if n, err := result.RowsAffected(); err == nil && n == 0 {
+		return nil, domain.ErrNotFound
+	}
+
+	d, err := scanSyncDevice(r.db.squirrel.
+		Select(syncDeviceColumns...).
+		From("sync_device").
+		Where(sq.Eq{"user_api_key": apiKey, "id": id}).
+		RunWith(r.db.handler).
+		QueryRowContext(ctx))
+	if err != nil {
+		if stderrors.Is(err, sql.ErrNoRows) {
+			return nil, domain.ErrNotFound
+		}
+		return nil, errors.Wrap(err, "error reading renamed device")
+	}
+	return &d, nil
+}
+
 func (r SyncRepo) ListDevices(ctx context.Context, apiKey string) ([]domain.SyncDevice, error) {
 	rows, err := r.db.squirrel.
-		Select("id", "device_id", "device_name", "last_seen", "last_event", "last_status", "last_message", "protocol", "last_cursor", "created_at").
+		Select(syncDeviceColumns...).
 		From("sync_device").
 		Where(sq.Eq{"user_api_key": apiKey}).
 		OrderBy("last_seen DESC", "id DESC").
@@ -291,8 +330,8 @@ func (r SyncRepo) ListDevices(ctx context.Context, apiKey string) ([]domain.Sync
 
 	devices := make([]domain.SyncDevice, 0)
 	for rows.Next() {
-		var d domain.SyncDevice
-		if err := rows.Scan(&d.ID, &d.DeviceID, &d.DeviceName, &d.LastSeen, &d.LastEvent, &d.LastStatus, &d.LastMessage, &d.Protocol, &d.Cursor, &d.CreatedAt); err != nil {
+		d, err := scanSyncDevice(rows)
+		if err != nil {
 			return nil, errors.Wrap(err, "error scanning row")
 		}
 		devices = append(devices, d)

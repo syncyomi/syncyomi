@@ -35,6 +35,9 @@ erDiagram
     sync_device {
         text device_id
         text device_name
+        text display_name
+        text app_name
+        text app_version
         bigint last_cursor
         text protocol
     }
@@ -62,6 +65,17 @@ is plain `TEXT`, so they need no schema change).
 
 The server never parses the payload beyond what the merge keys need, which is what will let
 end-to-end encryption reuse the same store.
+
+## sync_device
+
+One row per device a key has seen, unique on (`user_api_key`, `device_id`).
+
+| Column | Meaning |
+|---|---|
+| `device_name` | the name the device reports (`X-Device-Name`); a non-empty value replaces the stored one |
+| `display_name` | the name a user set in the web UI; empty by default and written only by the rename endpoint, never by a sync request |
+| `app_name`, `app_version` | the client app from `X-App-Name` and `X-App-Version`, sanitised and at most 64 characters; a non-empty value replaces the stored one, an empty one keeps it |
+| `last_cursor`, `protocol` | the last `seq` the device received and the protocol (`v1` or `v2`) it last used |
 
 ## seq and cursors
 

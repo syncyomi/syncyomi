@@ -1,5 +1,5 @@
 import { explainFailure, type FailureExplanation } from "./syncFailure";
-import { deviceName } from "./syncKeyModel";
+import { deviceName, shownDeviceName } from "./syncKeyModel";
 
 interface ConnectBaseline {
   readonly deviceIds: ReadonlySet<number> | null;
@@ -57,9 +57,9 @@ export const detectConnection = (
       : { kind: "connected", device: name, mangaCount: mangaCountOf(status) };
   }
   if (baseline.hadStatus !== false || !status) return { kind: "waiting" };
-  const name = status.last_device || null;
+  const name = shownDeviceName(status.last_device, devices) || null;
   if (status.last_status === "error") {
-    return { kind: "failed", device: name, explanation: explainFailure(status.last_message, status.last_device) };
+    return { kind: "failed", device: name, explanation: explainFailure(status.last_message, name ?? "") };
   }
   if (status.last_synced_at || status.last_status === "success") {
     return { kind: "connected", device: name, mangaCount: mangaCountOf(status) };

@@ -5,6 +5,9 @@ const device = (extra: Partial<SyncDevice> = {}): SyncDevice => ({
   id: 1,
   device_id: "pixel-9",
   device_name: "Pixel 9",
+  display_name: "",
+  app_name: "",
+  app_version: "",
   last_seen: "2026-12-06T12:00:00Z",
   last_event: "SYNC_SUCCESS",
   last_status: "success",
@@ -99,6 +102,25 @@ describe("detectConnection", () => {
     );
 
     expect(connection).toMatchObject({ kind: "failed", device: "Kindle" });
+  });
+
+  it("calls a device by the name it was given", () => {
+    const baseline = { deviceIds: new Set<number>(), hadStatus: false };
+
+    expect(detectConnection(baseline, [device({ display_name: "Kitchen tablet" })], status())).toMatchObject({
+      kind: "connected",
+      device: "Kitchen tablet",
+    });
+  });
+
+  it("maps the name in a first sync's status to the name the listed device was given", () => {
+    const baseline = { deviceIds: new Set([1]), hadStatus: false };
+    const renamed = [device({ display_name: "Kitchen tablet" })];
+
+    expect(detectConnection(baseline, renamed, status())).toMatchObject({ kind: "connected", device: "Kitchen tablet" });
+    expect(
+      detectConnection(baseline, renamed, status({ last_status: "error", last_synced_at: null, last_message: "boom" })),
+    ).toMatchObject({ kind: "failed", device: "Kitchen tablet" });
   });
 
   it("ignores new-looking devices until a device list has loaded once", () => {
