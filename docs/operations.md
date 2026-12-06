@@ -91,13 +91,13 @@ Back up the config directory (SQLite) or take a PostgreSQL dump. Sync payloads a
 
 ## Rolling back sync data
 
-Every v1 upload and every rendered backup is kept (up to `syncHistoryLimit`). The full backup is rendered on demand, when a v1 device downloads it or a v2 device fetches a snapshot, and at most every 15 minutes per API key after a change, so a busy v2 library gains at most one entry per 15 minutes rather than one per sync. While a change is waiting for that, the key's *Status* card says when the stored payload updates next; the synced changes themselves are already saved and reach other devices straight away. In the web UI, open *Settings → API Keys → Details* for the key and pick *Restore* on an older entry. The restored payload becomes current under a new ETag; each device downloads it on its next sync (a device that tries to upload with a stale `If-Match` gets `412` and re-syncs). Each entry can also be downloaded; entries marked *device upload* are complete backup files the apps can import directly.
+Every v1 upload and every rendered backup is kept (up to `syncHistoryLimit`). The full backup is rendered on demand, when a v1 device downloads it or a v2 device fetches a snapshot, and at most every 15 minutes per API key after a change, so a busy v2 library gains at most one entry per 15 minutes rather than one per sync. While a change is waiting for that, the key's card on the *API keys* page says when the next backup is saved; the synced changes themselves are already saved and reach other devices straight away. In the web UI, open the *API keys* page, choose *Show details* on the key and pick *Restore* on an older backup. The restored payload becomes current under a new ETag; each device downloads it on its next sync (a device that tries to upload with a stale `If-Match` gets `412` and re-syncs). Each entry can also be downloaded; entries marked *uploaded by a device* are complete backup files the apps can import directly.
 
 The same view shows which devices have synced with the key, when they were last seen and the last status they reported. Devices appear once they report sync events or send the `X-Device-ID`/`X-Device-Name` headers.
 
 ## Web UI password and login protection
 
-- **Change the password** under *Settings → Security*. It needs the current password, at least 8 characters, and signs every other browser and device out; the one you used stays signed in.
+- **Change the password** on the *Settings* page. It needs the current password, at least 8 characters, and signs every other browser and device out; the one you used stays signed in.
 - **Failed logins are rate limited.** After 5 attempts within 15 minutes (login, or changing the password; a successful one resets the count, and IPv6 clients count per /64) the client address is refused with `429` and a `Retry-After` header until the 15 minutes are over, even with the right password. The counter lives in memory, so a restart clears it, and it is per address on purpose: a per-username lock would let anyone lock you out. The address comes from `True-Client-IP`, `X-Real-IP` or the leftmost `X-Forwarded-For` entry, in that order, so run the server behind a reverse proxy that sets all three itself (see [access-proxy.md](access-proxy.md#forward-the-client-address)). A server exposed directly trusts whatever the client sends, which makes the limit easy to evade.
 - **Locked out? Reset the password from the command line**, on the machine or container that has the config directory. The server may keep running; every web UI session is signed out.
 
@@ -112,12 +112,12 @@ The same view shows which devices have synced with the key, when they were last 
   ```
 
   It never takes the password as an argument or environment variable (those end up in shell history and process lists), works for both SQLite and PostgreSQL (it uses the database from `config.toml`), and refuses to run until the account exists. The new password follows the same rules as in the UI (at least 8 characters, at most 1024 bytes), which also apply when the account is first created. This does not send a *Password Changed* notification.
-- **Passkeys** let you sign in without typing the password. Set `webauthnOrigin` to the exact address you use (a domain name served over https, or `http://localhost:<port>` for local use) and restart; the login page then shows *Sign in with passkey*, and the Security tab lists your passkeys and lets you add or remove them. Registering a passkey asks for the current password, and the password keeps working. Changing the password keeps passkeys unless you tick *Also remove my passkeys* (or the request sets `revoke_passkeys`). Passkeys are bound to that domain: if the address changes, add them again. They cannot work on a plain `http://IP:port` address, because browsers only offer passkeys on secure origins. A failed passkey sign-in counts towards the same limit as a wrong password. `reset-password` removes every passkey, since a lockout reset may follow a compromise; add `--keep-passkeys` to keep them.
+- **Passkeys** let you sign in without typing the password. Set `webauthnOrigin` to the exact address you use (a domain name served over https, or `http://localhost:<port>` for local use) and restart; the sign-in page then shows *Use a passkey*, and the *Settings* page lists your passkeys and lets you add or remove them. Registering a passkey asks for the current password, and the password keeps working. Changing the password keeps passkeys unless you tick *Also remove my passkeys* (or the request sets `revoke_passkeys`). Passkeys are bound to that domain: if the address changes, add them again. They cannot work on a plain `http://IP:port` address, because browsers only offer passkeys on secure origins. A failed passkey sign-in counts towards the same limit as a wrong password. `reset-password` removes every passkey, since a lockout reset may follow a compromise; add `--keep-passkeys` to keep them.
 - **Notifications:** the *Password Changed* and *Login Blocked* events can be enabled per notification target. *Login Blocked* is sent once when an address becomes blocked, not on every refused attempt. *Passkey Added* is sent when a passkey is registered.
 
 ## Notifications
 
-Notification targets are managed under *Settings → Notifications*. Discord, Telegram, ntfy and Notifiarr have fixed formats; the *Webhook* type delivers to any HTTP endpoint you control.
+Notification targets are managed on the *Notifications* page. Discord, Telegram, ntfy and Notifiarr have fixed formats; the *Webhook* type delivers to any HTTP endpoint you control.
 
 For a webhook target SyncYomi sends one `POST` per selected event:
 
@@ -174,7 +174,7 @@ Authorization: Bearer <token>        (only when a token is set)
   never bump `version` (v1-era builds) propagate changes instead of being stuck at their
   first upload forever.
 - If a library got stuck while syncing v1 clients through 1.3/1.4: restore a history entry
-  with a `uuid=…` etag (a device upload) from *Settings → API Keys → Details*, or push a
+  uploaded by a device from the key's details on the *API keys* page, or push a
   full library from the device with the most complete state.
 - Large libraries: a v1 upload is answered in well under a second whatever its size. In
   1.3–1.5 the import ran inside the request and a library of a few thousand manga exceeded
