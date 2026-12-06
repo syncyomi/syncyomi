@@ -8,7 +8,7 @@ import { createTestRouter } from "@/test/testRouter";
 import { SidebarProvider } from "@/components/ui/sidebar";
 
 const { api } = vi.hoisted(() => ({
-  api: { getConfig: vi.fn(), latest: vi.fn(), logout: vi.fn() },
+  api: { getConfig: vi.fn(), latest: vi.fn(), logout: vi.fn(), keys: vi.fn(), status: vi.fn() },
 }));
 
 vi.mock("@/api/APIClient", () => ({
@@ -16,6 +16,8 @@ vi.mock("@/api/APIClient", () => ({
     config: { get: api.getConfig },
     updates: { getLatestRelease: api.latest },
     auth: { logout: api.logout },
+    apikeys: { getAll: api.keys },
+    sync: { status: api.status },
   },
 }));
 
@@ -28,9 +30,9 @@ const InProvider = defineComponent({
   setup: (props) => () => h(SidebarProvider, { defaultOpen: props.open }, () => h(AppSidebar)),
 });
 
-const mountSidebar = async (path = "/keys", { open = true } = {}) => {
+const mountSidebar = async (path = "/keys", { open = true, queryClient = new QueryClient() } = {}) => {
   const router = await createTestRouter(path);
-  const mounted = mountWithProviders(InProvider, { open }, new QueryClient(), createPinia(), [router]);
+  const mounted = mountWithProviders(InProvider, { open }, queryClient, createPinia(), [router]);
   await flushPromises();
   return { ...mounted, router };
 };
@@ -48,6 +50,37 @@ const whatsNewLink = (): HTMLAnchorElement => {
   const link = document.querySelector<HTMLAnchorElement>("nav[aria-label='More'] a");
   if (!link) throw new Error("No what's new link");
   return link;
+};
+
+const keysLink = (): HTMLAnchorElement => {
+  const link = document.querySelector<HTMLAnchorElement>("nav[aria-label='Main'] a[href='/keys']");
+  if (!link) throw new Error("No API keys link");
+  return link;
+};
+
+const keysBadge = (): Element | null => document.querySelector("nav[aria-label='Main'] [data-sidebar='menu-badge']");
+
+const apiKey = (key: string): APIKey => ({ name: key, key, scopes: [], created_at: new Date("2026-12-01T09:00:00Z") });
+
+const syncStatus = (extra: Partial<SyncStatus>): SyncStatus => ({
+  last_synced_at: "2026-12-07T14:00:00Z",
+  last_event_at: "2026-12-07T14:00:00Z",
+  last_event: "SYNC_SUCCESS",
+  last_status: "success",
+  last_device: "Pixel",
+  last_message: "",
+  data_size: 0,
+  data_updated_at: null,
+  ...extra,
+});
+
+const clientKnowing = (statuses: Record<string, SyncStatus>, updatedAt = Date.now()): QueryClient => {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(["apiKeys"], Object.keys(statuses).map(apiKey));
+  for (const [key, status] of Object.entries(statuses)) {
+    queryClient.setQueryData(["syncStatus", key], status, { updatedAt });
+  }
+  return queryClient;
 };
 
 const whatsNewBadge = (): Element | null => document.querySelector("nav[aria-label='More'] [data-sidebar='menu-badge']");
@@ -141,6 +174,57 @@ describe("AppSidebar", () => {
       await mountSidebar();
 
       expect(whatsNewBadge()).toBeNull();
+    });
+
+    it("badges API keys with the syncs the app already knows about", async () => {
+      const queryClient = clientKnowing({ key1: syncStatus({ syncing: 1 }), key2: syncStatus({ syncing: 2 }) });
+
+      await mountSidebar("/overview", { queryClient });
+
+      expect(accessibleName(keysBadge())).toBe("3 syncing");
+      expect(keysBadge()?.getAttribute("aria-hidden")).toBe("true");
+      expect(accessibleName(keysLink())).toBe("API keys (3 syncing)");
+    });
+
+    it("styles the syncing badge like the update badge", async () => {
+      api.latest.mockResolvedValue(NEW_RELEASE);
+
+      await mountSidebar("/overview", { queryClient: clientKnowing({ key1: syncStatus({ syncing: 1 }) }) });
+
+      const pill = (badge: Element | null) => badge?.querySelector("[data-slot='badge']")?.className;
+      expect(pill(keysBadge())).toBeTruthy();
+      expect(pill(keysBadge())).toBe(pill(whatsNewBadge()));
+      expect(keysBadge()?.className).toBe(whatsNewBadge()?.className);
+    });
+
+    it("counts a running sync on a server that does not count them", async () => {
+      const running = syncStatus({ last_status: "running", last_event_at: new Date().toISOString() });
+
+      await mountSidebar("/overview", { queryClient: clientKnowing({ key1: running }) });
+
+      expect(accessibleName(keysBadge())).toBe("1 syncing");
+    });
+
+    it("gives API keys no badge while nothing syncs", async () => {
+      await mountSidebar("/overview", { queryClient: clientKnowing({ key1: syncStatus({ syncing: 0 }) }) });
+
+      expect(keysBadge()).toBeNull();
+      expect(accessibleName(keysLink())).toBe("API keys");
+    });
+
+    it("drops the badge when no page has refreshed the status for a while", async () => {
+      const stale = clientKnowing({ key1: syncStatus({ syncing: 1 }) }, Date.now() - 3 * 60_000);
+
+      await mountSidebar("/logs", { queryClient: stale });
+
+      expect(keysBadge()).toBeNull();
+    });
+
+    it("asks the server for no keys or statuses of its own", async () => {
+      await mountSidebar("/logs", { queryClient: clientKnowing({ key1: syncStatus({ syncing: 1 }) }) });
+
+      expect(api.keys).not.toHaveBeenCalled();
+      expect(api.status).not.toHaveBeenCalled();
     });
 
     it("adds no tooltips to the links while the sidebar is expanded", async () => {
