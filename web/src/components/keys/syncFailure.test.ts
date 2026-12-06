@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { explainFailure } from "./syncFailure";
+import sharedCases from "../../../../internal/notification/testdata/failure_causes.json";
 
 const TOO_LARGE = "The upload is larger than the server's limit. Raise syncMaxBodySizeMB on the server.";
 const PARTS_TOO_LARGE =
@@ -13,6 +14,10 @@ const NGINX_502 =
   "Failed to sync: 502 <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n";
 
 describe("explainFailure", () => {
+  it.each(sharedCases)("agrees with the server's notifications on $name", ({ detail, kind }) => {
+    expect(explainFailure(detail, "Pixel 9").kind).toBe(kind);
+  });
+
   describe("an upload over the size limit", () => {
     it.each([TOO_LARGE, PARTS_TOO_LARGE, "Server answered 413"])("is recognised in %j", (message) => {
       expect(explainFailure(message, "Kindle").kind).toBe("too-large");
