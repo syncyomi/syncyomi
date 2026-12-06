@@ -67,7 +67,7 @@ test.describe.serial("auth", () => {
 
     // The loaded key list proves the API accepted the cookie: a rejected
     // session would 401 and the client redirects to /login.
-    await expect(page.getByText("No Api keys!")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No API keys yet" })).toBeVisible();
   });
 
   test("wrong credentials are rejected", async ({ page }) => {

@@ -28,7 +28,7 @@
           {{ authStore.loggedInUser }}
         </span>
         <Button
-          class="min-h-11 px-3 text-sm text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-0 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-input dark:hover:bg-sidebar-accent"
+          class="min-h-11 px-3 text-sm text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-0 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-sidebar-accent dark:hover:bg-sidebar-accent"
           :disabled="signOut.isPending.value"
           type="button"
           variant="ghost"

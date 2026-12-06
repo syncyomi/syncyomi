@@ -23,7 +23,8 @@ import { createAppRouter } from "@/router";
 
 const SCREEN_STUBS = Object.fromEntries(
   [
-    "ApiKeySettings",
+    "KeyList",
+    "NewKeyDialog",
     "Logs",
     "LogsSettings",
     "NotificationSettings",

@@ -1,0 +1,506 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
+import { QueryClient } from "@tanstack/vue-query";
+import { ApiError } from "@/api/ApiError";
+import { bodyText, dialog, findButton, isDialogOpen, mountWithToaster } from "./testHarness";
+
+const { sync } = vi.hoisted(() => ({
+  sync: {
+    status: vi.fn(),
+    devices: vi.fn(),
+    history: vi.fn(),
+    restore: vi.fn(),
+    deleteDevice: vi.fn(),
+    downloadHistoryUrl: vi.fn(
+      (key: string, id: number) => `/api/sync/admin/${key}/history/${id}/download`,
+    ),
+  },
+}));
+
+vi.mock("@/api/APIClient", () => ({ APIClient: { sync } }));
+
+import KeyDetails from "./KeyDetails.vue";
+
+const mountDetails = async (queryClient = new QueryClient()) => {
+  const mounted = mountWithToaster(KeyDetails, { keyValue: "key1" }, queryClient);
+  await flushPromises();
+  return mounted;
+};
+
+const section = (heading: string): HTMLElement => {
+  const title = [...document.querySelectorAll("h3")].find((h) => h.textContent?.trim() === heading);
+  const container = title?.parentElement;
+  if (!container) throw new Error(`No section titled ${heading}`);
+  return container;
+};
+
+const rows = (heading: string): HTMLElement[] => [...section(heading).querySelectorAll("li")];
+
+const tile = (label: string): string => {
+  const term = [...document.querySelectorAll("dt")].find((dt) => dt.textContent?.trim() === label);
+  return term?.parentElement?.textContent ?? "";
+};
+
+const device = (overrides: Partial<SyncDevice>): SyncDevice => ({
+  id: 1,
+  device_id: "dev-a",
+  device_name: "",
+  last_seen: "2026-08-30T15:04:27Z",
+  last_event: "",
+  last_status: "",
+  last_message: "",
+  protocol: "v2",
+  cursor: 0,
+  created_at: "2026-08-30T15:00:00Z",
+  ...overrides,
+});
+
+const statusWithPayload = (extra: Partial<SyncStatus>): SyncStatus => ({
+  last_synced_at: "2026-12-05T13:25:19Z",
+  last_event_at: "2026-12-05T13:25:19Z",
+  last_event: "SYNC_SUCCESS",
+  last_status: "success",
+  last_device: "Phone",
+  last_message: "",
+  last_protocol: "v2",
+  data_size: 5033164,
+  data_updated_at: "2026-12-05T13:10:00Z",
+  seq: 58,
+  history_limit: 10,
+  payload_interval_seconds: 900,
+  ...extra,
+});
+
+describe("KeyDetails", () => {
+  beforeEach(() => {
+    document.body.replaceChildren();
+    Object.values(sync).forEach((mock) => mock.mockClear());
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("lists devices and backups from a server that predates protocol, seq and counts", async () => {
+    sync.status.mockResolvedValue({
+      last_synced_at: "2026-08-30T15:04:27Z",
+      last_event_at: "2026-08-30T15:04:27Z",
+      last_event: "SYNC_SUCCESS",
+      last_status: "success",
+      last_device: "Phone",
+      last_message: "",
+      data_size: 5033164,
+      data_updated_at: "2026-08-30T15:04:27Z",
+    });
+    sync.devices.mockResolvedValue([
+      device({ id: 1, device_id: "dev-a", device_name: "Phone", protocol: "v2", cursor: 12 }),
+      device({ id: 2, device_id: "dev-b", protocol: "v1" }),
+    ]);
+    sync.history.mockResolvedValue([
+      { id: 10, etag: "seq=12", size: 5033164, created_at: "2026-08-30T15:04:27Z" },
+      { id: 9, etag: "seq=11", size: 5033000, created_at: "2026-08-30T15:00:00Z" },
+    ]);
+
+    await mountDetails();
+
+    expect(bodyText()).toContain("still uses the older sync method");
+    expect(tile("Library")).not.toContain("manga");
+
+    const deviceRows = rows("Devices");
+    expect(deviceRows).toHaveLength(2);
+    expect(deviceRows[0]?.textContent).toContain("Phone");
+    expect(deviceRows[0]?.textContent).not.toContain("Up to date");
+    expect(deviceRows[1]?.textContent).toContain("dev-b");
+    expect(deviceRows[1]?.textContent).toContain("Older sync method");
+
+    const backupRows = rows("Backups");
+    expect(backupRows).toHaveLength(2);
+    expect(backupRows[0]?.textContent).toContain("Current");
+    expect(backupRows[0]?.textContent).toContain("built by the server");
+    expect(backupRows[0]?.textContent).not.toContain("Restore");
+    expect(backupRows[1]?.textContent).toContain("4.8 MB");
+    expect(backupRows[1]?.textContent).toContain("Restore");
+  });
+
+  it("flags an older-method key and shows lag and library counts", async () => {
+    sync.status.mockResolvedValue({
+      ...statusWithPayload({}),
+      last_event_at: null,
+      last_event: "",
+      last_status: "",
+      last_device: "",
+      last_protocol: "v1",
+      data_size: 1024,
+      seq: 12,
+      manga_count: 42,
+      chapter_count: 800,
+      category_count: 3,
+      history_limit: 10,
+      payload_interval_seconds: undefined,
+    });
+    sync.devices.mockResolvedValue([
+      device({ id: 3, device_id: "legacy", protocol: "v1", cursor: 12 }),
+      device({ id: 4, device_id: "dev-c", device_name: "Tablet", protocol: "v2", cursor: 9 }),
+    ]);
+    sync.history.mockResolvedValue([
+      { id: 11, etag: "uuid=abc", size: 1024, created_at: "2026-08-30T15:04:27Z" },
+    ]);
+
+    await mountDetails();
+
+    expect(bodyText()).toContain("still uses the older sync method");
+    expect(tile("Library")).toContain("42 manga");
+    expect(tile("Library")).toContain("800 chapters");
+    expect(tile("Library")).toContain("3 categories");
+    expect(tile("Devices")).toContain("2 devices");
+    expect(tile("Devices")).toContain("1 up to date");
+    expect(tile("Devices")).toContain("1 behind");
+    expect(section("Backups").textContent).toContain("The last 10 are kept.");
+
+    const deviceRows = rows("Devices");
+    expect(deviceRows[0]?.textContent).toContain("Legacy device");
+    expect(deviceRows[0]?.textContent).toContain("Up to date");
+    expect(deviceRows[1]?.textContent).toContain("3 changes behind");
+
+    const backupRows = rows("Backups");
+    expect(backupRows[0]?.textContent).toContain("uploaded by a device");
+    expect(backupRows[0]?.querySelector("a[href]")?.getAttribute("href")).toContain(
+      "/history/11/download",
+    );
+  });
+
+  it("collapses the legacy aggregate into a tagged device", async () => {
+    sync.status.mockResolvedValue(
+      statusWithPayload({ last_protocol: "v1", seq: 4, payload_due_at: null }),
+    );
+    sync.devices.mockResolvedValue([
+      device({ id: 1, device_id: "My Phone", device_name: "My Phone", protocol: "v1", cursor: 0 }),
+      device({ id: 2, device_id: "legacy", protocol: "v1", cursor: 4 }),
+    ]);
+    sync.history.mockResolvedValue([]);
+
+    await mountDetails();
+
+    const deviceRows = rows("Devices");
+    expect(deviceRows).toHaveLength(1);
+    expect(deviceRows[0]?.textContent).toContain("My Phone");
+    expect(deviceRows[0]?.textContent).not.toContain("Legacy device");
+    expect(deviceRows[0]?.textContent).not.toContain("Up to date");
+    expect(deviceRows[0]?.textContent).not.toContain("behind");
+    expect(bodyText()).toContain("My Phone still uses the older sync method");
+  });
+
+  it("shows empty states", async () => {
+    sync.status.mockRejectedValue(new ApiError("", 404));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+
+    await mountDetails();
+
+    expect(tile("Server backup")).toContain("Not saved yet");
+    expect(section("Devices").textContent).toContain("No devices yet.");
+    expect(section("Backups").textContent).toContain("No backups yet.");
+    expect(bodyText()).not.toContain("older sync method");
+  });
+
+  it("says when the next backup is saved", async () => {
+    const due = new Date(Date.now() + 12.5 * 60_000).toISOString();
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: due }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+
+    const { wrapper } = await mountDetails();
+
+    expect(section("Backups").textContent).toContain("Next backup in 13 minutes");
+    expect(section("Backups").textContent).toContain(
+      "A full copy of this library, saved at most every 15 minutes after something changes. The last 10 are kept.",
+    );
+    expect(section("Backups").textContent).toContain(
+      "Your last syncs are already saved and on your other devices. The backup catches up on its own.",
+    );
+    expect(section("Backups").textContent).toContain("The first backup is saved in 13 minutes.");
+    expect(tile("Server backup")).toContain("next in 13 minutes");
+    expect(document.querySelector("[role='status']")?.textContent).toBe(
+      "A backup update is pending",
+    );
+    wrapper.unmount();
+  });
+
+  it("says when the first backup is saved", async () => {
+    const due = new Date(Date.now() + 8.5 * 60_000).toISOString();
+    sync.status.mockResolvedValue(
+      statusWithPayload({ payload_due_at: due, data_size: 0, data_updated_at: null }),
+    );
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+
+    const { wrapper } = await mountDetails();
+
+    expect(tile("Server backup")).toContain("Not saved yet");
+    expect(section("Backups").textContent).toContain("First backup in 9 minutes");
+    wrapper.unmount();
+  });
+
+  it("says the backup is being updated once it is due", async () => {
+    const due = new Date(Date.now() - 5_000).toISOString();
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: due }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+
+    const { wrapper } = await mountDetails();
+
+    expect(section("Backups").textContent).toContain("Updating the backup now…");
+    expect(document.querySelector("[role='status']")?.textContent).toBe("Updating the backup");
+    wrapper.unmount();
+  });
+
+  it("shows no pending note when the backup is current", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+
+    await mountDetails();
+
+    expect(section("Backups").textContent).not.toContain("Next backup");
+    expect(section("Backups").textContent).toContain("No backups yet.");
+    expect(document.querySelector("[role='status']")?.textContent).toBe("");
+  });
+
+  it("reloads backups when one pending backup is replaced by the next", async () => {
+    const firstDue = new Date(Date.now() - 5_000).toISOString();
+    const nextDue = new Date(Date.now() + 14 * 60_000).toISOString();
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: firstDue }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+    const queryClient = new QueryClient();
+
+    const { wrapper } = await mountDetails(queryClient);
+    expect(sync.history).toHaveBeenCalledTimes(1);
+
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: nextDue }));
+    await queryClient.refetchQueries({ queryKey: ["syncStatus", "key1"] });
+    await flushPromises();
+
+    expect(sync.history).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+  });
+
+  it("restores an earlier backup after confirmation", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([
+      { id: 10, etag: "seq=12", size: 5033164, created_at: "2026-08-30T15:04:27Z" },
+      { id: 9, etag: "seq=11", size: 5033000, created_at: "2026-08-30T15:00:00Z" },
+    ]);
+    sync.restore.mockResolvedValue({ etag: "seq=13" });
+    await mountDetails();
+    const trigger = findButton(/^Restore/, rows("Backups")[1]);
+
+    trigger.click();
+    await flushPromises();
+    expect(dialog().textContent).toContain("Restore the backup from");
+    findButton("Restore backup", dialog()).click();
+    await flushPromises();
+
+    expect(sync.restore).toHaveBeenCalledWith("key1", 9);
+    await vi.waitFor(() => expect(bodyText()).toContain("Backup restored"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  it("keeps the backup when restore is cancelled", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([
+      { id: 10, etag: "seq=12", size: 5033164, created_at: "2026-08-30T15:04:27Z" },
+      { id: 9, etag: "seq=11", size: 5033000, created_at: "2026-08-30T15:00:00Z" },
+    ]);
+    await mountDetails();
+
+    findButton(/^Restore/, rows("Backups")[1]).click();
+    await flushPromises();
+    findButton("Cancel", dialog()).click();
+    await flushPromises();
+
+    expect(sync.restore).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(isDialogOpen()).toBe(false));
+  });
+
+  it("says so when a restore fails", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([
+      { id: 10, etag: "seq=12", size: 5033164, created_at: "2026-08-30T15:04:27Z" },
+      { id: 9, etag: "seq=11", size: 5033000, created_at: "2026-08-30T15:00:00Z" },
+    ]);
+    sync.restore.mockRejectedValue(new Error("boom"));
+    await mountDetails();
+
+    findButton(/^Restore/, rows("Backups")[1]).click();
+    await flushPromises();
+    findButton("Restore backup", dialog()).click();
+    await flushPromises();
+
+    await vi.waitFor(() =>
+      expect(bodyText()).toContain("Could not restore the backup. Try again."),
+    );
+  });
+
+  it("forgets a device after confirmation", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([
+      device({ id: 7, device_id: "dev-a", device_name: "Pixel 9", cursor: 58 }),
+    ]);
+    sync.history.mockResolvedValue([]);
+    sync.deleteDevice.mockResolvedValue(undefined);
+    await mountDetails();
+
+    findButton("Forget Pixel 9").click();
+    await flushPromises();
+    expect(dialog().textContent).toContain("Forget Pixel 9?");
+    findButton("Forget device", dialog()).click();
+    await flushPromises();
+
+    expect(sync.deleteDevice).toHaveBeenCalledWith("key1", 7);
+    await vi.waitFor(() => expect(bodyText()).toContain("Pixel 9 forgotten"));
+  });
+
+  it("shows the three newest backups and reveals the older ones on request", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue(
+      [14, 13, 12, 11, 10].map((id) => ({
+        id,
+        etag: `seq=${id}`,
+        size: 1024,
+        created_at: `2026-08-30T15:${id}:00Z`,
+      })),
+    );
+    await mountDetails();
+    const more = findButton("Show 2 older backups");
+    expect(rows("Backups")).toHaveLength(3);
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+
+    more.click();
+    await flushPromises();
+
+    expect(rows("Backups")).toHaveLength(5);
+    expect(findButton("Hide older backups").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("shows each device's ID and what the legacy row stands for", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([
+      device({ id: 1, device_id: "pixel-9-id", device_name: "Pixel 9", cursor: 58 }),
+      device({ id: 2, device_id: "legacy", protocol: "v1", cursor: 58 }),
+    ]);
+    sync.history.mockResolvedValue([]);
+
+    await mountDetails();
+
+    const deviceRows = rows("Devices");
+    expect(deviceRows[0]?.textContent).toContain("ID: pixel-9-id");
+    expect(deviceRows[1]?.textContent).toContain(
+      "One or more older apps that do not name themselves share this row.",
+    );
+  });
+
+  it("shows the date of each backup next to how long ago it was", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([
+      { id: 10, etag: "seq=12", size: 1024, created_at: "2026-08-30T15:04:27Z" },
+    ]);
+
+    await mountDetails();
+
+    expect(rows("Backups")[0]?.textContent).toMatch(/\d{1,2} August 2026 at \d{2}:\d{2}/);
+  });
+
+  it("shows placeholders in the summary until the status has loaded", async () => {
+    sync.status.mockReturnValue(new Promise(() => {}));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+
+    await mountDetails();
+
+    expect(tile("Library")).not.toContain("Not counted yet");
+    expect(tile("Server backup")).not.toContain("Not saved yet");
+    expect(document.querySelectorAll("dl [data-slot='skeleton']").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps the restore busy while it runs so it cannot be sent twice", async () => {
+    let finish: (value: { etag: string }) => void = () => {};
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([
+      { id: 10, etag: "seq=12", size: 5033164, created_at: "2026-08-30T15:04:27Z" },
+      { id: 9, etag: "seq=11", size: 5033000, created_at: "2026-08-30T15:00:00Z" },
+    ]);
+    sync.restore.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await mountDetails();
+
+    findButton(/^Restore/, rows("Backups")[1]).click();
+    await flushPromises();
+    findButton("Restore backup", dialog()).click();
+    await flushPromises();
+    const busy = findButton("Restoring…", dialog());
+    expect(busy.disabled).toBe(true);
+    busy.click();
+    await flushPromises();
+    expect(sync.restore).toHaveBeenCalledTimes(1);
+
+    finish({ etag: "seq=13" });
+    await flushPromises();
+    await vi.waitFor(() => expect(isDialogOpen()).toBe(false));
+  });
+
+  it("moves focus to the next device after one is forgotten", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([
+      device({ id: 7, device_id: "a", device_name: "Pixel 9", cursor: 58 }),
+      device({ id: 8, device_id: "b", device_name: "Tablet", cursor: 58 }),
+    ]);
+    sync.history.mockResolvedValue([]);
+    sync.deleteDevice.mockResolvedValue(undefined);
+    await mountDetails();
+
+    sync.devices.mockResolvedValue([device({ id: 8, device_id: "b", device_name: "Tablet", cursor: 58 })]);
+    findButton("Forget Pixel 9").click();
+    await flushPromises();
+    findButton("Forget device", dialog()).click();
+    await flushPromises();
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(findButton("Forget Tablet")));
+  });
+
+  it("moves focus to the devices heading after the last device is forgotten", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([device({ id: 7, device_id: "a", device_name: "Pixel 9", cursor: 58 })]);
+    sync.history.mockResolvedValue([]);
+    sync.deleteDevice.mockResolvedValue(undefined);
+    await mountDetails();
+
+    sync.devices.mockResolvedValue([]);
+    findButton("Forget Pixel 9").click();
+    await flushPromises();
+    findButton("Forget device", dialog()).click();
+    await flushPromises();
+
+    await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe("Devices"));
+  });
+
+  it("fetches devices and backups for its key only", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+
+    await mountDetails();
+
+    expect(sync.devices).toHaveBeenCalledWith("key1");
+    expect(sync.history).toHaveBeenCalledWith("key1");
+  });
+});
