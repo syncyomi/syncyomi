@@ -12,8 +12,8 @@
             is for.
           </DialogDescription>
         </DialogHeader>
-        <div class="grid gap-2">
-          <Label :for="inputId">Name</Label>
+        <Field :data-invalid="nameError ? 'true' : undefined">
+          <FieldLabel :for="inputId">Name</FieldLabel>
           <Input
             :id="inputId"
             ref="nameInput"
@@ -23,11 +23,11 @@
             autocomplete="off"
             class="h-11"
           />
-          <p v-if="nameError" :id="errorId" class="text-sm text-destructive">{{ nameError }}</p>
-        </div>
-        <p v-if="createFailed" class="text-sm text-destructive" role="alert">
-          Could not create the key. Try again.
-        </p>
+          <FieldError v-if="nameError" :id="errorId" role="none">{{ nameError }}</FieldError>
+        </Field>
+        <Alert v-if="createFailed" variant="destructive">
+          <AlertDescription>Could not create the key. Try again.</AlertDescription>
+        </Alert>
         <DialogFooter>
           <DialogClose as-child>
             <Button class="min-h-11" type="button" variant="outline">Cancel</Button>
@@ -49,8 +49,9 @@ import { APIClient } from "@/api/APIClient";
 import { syncKeys } from "@/api/syncQueries";
 import { focusElement } from "@/lib/focus";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogClose,

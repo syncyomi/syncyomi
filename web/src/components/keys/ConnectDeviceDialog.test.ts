@@ -124,6 +124,7 @@ describe("ConnectDeviceDialog", () => {
     expect(dialog().textContent).toContain("Pixel 9 is connected");
     expect(dialog().textContent).toContain('The library on "phone" has 8,827 manga.');
     expect(liveText()).toContain("Pixel 9 is connected");
+    expect(dialog().querySelector("[role='alert']")).toBeNull();
   });
 
   it("notices the first sync of a key nothing had used", async () => {

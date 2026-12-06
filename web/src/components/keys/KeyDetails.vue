@@ -5,7 +5,7 @@
     </div>
 
     <dl class="grid grid-cols-2 gap-3 px-4 pb-4 sm:px-5 sm:pb-5 md:grid-cols-3">
-      <div :class="TILE_CLASS">
+      <Card :class="TILE_CLASS">
         <dt class="text-[13px] text-muted-foreground">Library</dt>
         <dd v-if="statusLoading"><Skeleton class="mt-1 h-6 w-24" /></dd>
         <template v-else-if="library">
@@ -16,18 +16,18 @@
           <dd class="text-xl font-semibold">Not counted yet</dd>
           <dd class="text-[13px] text-muted-foreground">Counts show after a sync from an up-to-date app.</dd>
         </template>
-      </div>
+      </Card>
 
-      <div :class="TILE_CLASS">
+      <Card :class="TILE_CLASS">
         <dt class="text-[13px] text-muted-foreground">Devices</dt>
         <dd v-if="devices.isLoading.value || statusLoading"><Skeleton class="mt-1 h-6 w-24" /></dd>
         <template v-else>
           <dd class="text-xl font-semibold">{{ countOf(shownDevices.length, "device", "devices") }}</dd>
           <dd v-if="summary" class="text-[13px] text-muted-foreground">{{ summary }}</dd>
         </template>
-      </div>
+      </Card>
 
-      <div :class="cn(TILE_CLASS, 'col-span-2 md:col-span-1')">
+      <Card :class="cn(TILE_CLASS, 'col-span-2 md:col-span-1')">
         <dt class="text-[13px] text-muted-foreground">Server backup</dt>
         <dd v-if="statusLoading"><Skeleton class="mt-1 h-6 w-24" /></dd>
         <template v-else>
@@ -37,15 +37,14 @@
             ><template v-if="backup.savedAt && backup.next"> · </template>{{ backup.next }}
           </dd>
         </template>
-      </div>
+      </Card>
     </dl>
 
-    <p
-      v-if="notice"
-      class="mx-4 mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900 sm:mx-5 dark:border-amber-900 dark:bg-[#2A1F08] dark:text-amber-200"
-    >
-      {{ notice }}
-    </p>
+    <div v-if="notice" class="px-4 pb-4 sm:px-5">
+      <Alert role="note" variant="attention">
+        <AlertDescription>{{ notice }}</AlertDescription>
+      </Alert>
+    </div>
 
     <KeyDevices
       :devices="shownDevices"
@@ -63,6 +62,8 @@ import { useQuery } from "@tanstack/vue-query";
 import { cn } from "@/lib/utils";
 import { countOf } from "@/utils/count";
 import { devicesQuery } from "@/api/syncQueries";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import KeyBackups from "./KeyBackups.vue";
 import KeyDevices from "./KeyDevices.vue";
@@ -78,8 +79,7 @@ import {
   visibleDevices,
 } from "./syncKeyModel";
 
-const TILE_CLASS =
-  "flex min-w-0 flex-col gap-0.5 rounded-lg border border-border bg-sidebar px-4 py-3.5";
+const TILE_CLASS = "min-w-0 gap-0.5 bg-sidebar px-4 py-3.5";
 
 const props = defineProps<{ keyValue: string }>();
 

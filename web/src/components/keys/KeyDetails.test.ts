@@ -542,6 +542,7 @@ describe("KeyDetails", () => {
       expect(panel?.textContent).not.toContain("unchanged");
       const logs = [...(panel?.querySelectorAll("a") ?? [])].find((a) => a.textContent?.trim() === "Open the logs");
       expect(logs?.getAttribute("href")).toBe("/logs");
+      expect(document.querySelector("[role='alert']")).toBeNull();
     });
 
     it("makes no promise for a gateway error and keeps the proxy's page out of the text", async () => {
