@@ -219,7 +219,7 @@ describe("ConnectDeviceDialog", () => {
     await mountDialog();
 
     expect(text()).toContain(
-      "You opened SyncYomi on this computer's own address, which a phone cannot reach. In the app, use this computer's network address or your domain, for example http://192.168.1.20:8282.",
+      "A phone can't reach this address. In the app, use your network address or domain, such as http://192.168.1.20:8282.",
     );
     expect(() => findButton(/^Copy\sserver address/, dialog())).toThrow();
   });
