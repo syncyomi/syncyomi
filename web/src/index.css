@@ -1,9 +1,3 @@
-/* Interleaves Tailwind's layers with Vuetify's. Tailwind's `base` (preflight) must sit below
-   `vuetify-components` or it strips component styling, since Vuetify 4 dropped its own reset.
-   Tailwind's `utilities` sit above `vuetify-utilities` so they still win when used.
-   Must be the first @layer the browser sees — layer priority follows first-declaration order. */
-@layer vuetify-core, theme, base, vuetify-components, vuetify-overrides, components,
-  vuetify-utilities, utilities, vuetify-final;
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -20,6 +14,7 @@
   --popover-foreground: #09090b;
   --primary: #2563eb;
   --primary-foreground: #ffffff;
+  --link: #2563eb;
   --secondary: #f4f4f5;
   --secondary-foreground: #18181b;
   --muted: #f4f4f5;
@@ -42,7 +37,6 @@
   --log-error-foreground: #7f1d1d;
   --log-warning: #fffbeb;
   --log-warning-foreground: #78350f;
-  --v-font-body: var(--font-sans);
 }
 
 .dark {
@@ -55,6 +49,7 @@
   --popover-foreground: #fafafa;
   --primary: #2563eb;
   --primary-foreground: #ffffff;
+  --link: #60a5fa;
   --secondary: #27272a;
   --secondary-foreground: #fafafa;
   --muted: #27272a;
@@ -77,12 +72,6 @@
   --log-error-foreground: #fecaca;
   --log-warning: #1c1708;
   --log-warning-foreground: #fef3c7;
-}
-
-/* Tailwind and Vuetify both colour .text-primary with the fill colour, and #2563EB text is too dark to read on dark surfaces. */
-.dark .text-primary {
-  --primary: #60a5fa;
-  --v-theme-primary: 96, 165, 250;
 }
 
 :is(
@@ -157,6 +146,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-link: var(--link);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
