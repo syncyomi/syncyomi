@@ -126,7 +126,7 @@
                 <li>Behind a reverse proxy with HTTPS, the address starts with https://.</li>
                 <li>Copy the whole key, with no spaces around it.</li>
                 <li>
-                  Each request the device makes shows in the
+                  The device's requests show in the
                   <RouterLink :class="INLINE_LINK" :to="{ name: 'Logs' }">server logs</RouterLink>.
                 </li>
               </ul>
