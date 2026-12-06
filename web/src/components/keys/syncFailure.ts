@@ -1,12 +1,19 @@
-export type FailureKind =
+type FailureKind =
   | "too-large"
+  | "damaged-upload"
   | "unreadable-backup"
   | "rejected-request"
-  | "damaged-upload"
+  | "gateway"
   | "server-error"
+  | "out-of-memory"
+  | "capabilities"
+  | "older-push"
+  | "older-download"
+  | "redirect"
+  | "invalid-header"
   | "unknown";
 
-export interface FailureFix {
+interface FailureFix {
   readonly text: string;
   readonly code?: string;
 }
@@ -18,130 +25,240 @@ export interface FailureExplanation {
   readonly detail: string;
   readonly fix?: FailureFix;
   readonly note?: string;
-  readonly lossNote: boolean;
+  readonly nothingLost: boolean;
 }
 
-const TOO_LARGE = /request body too large|backup too large|request entity too large|payload too large|content too large|\b413\b/i;
-const UNREADABLE_BACKUP = /not a valid backup/i;
-const REJECTED_REQUEST =
-  /missing or invalid X-Device-ID|invalid X-Sync-Cursor|invalid X-Sync-Deleted-Categories|invalid X-Sync-Part|X-Sync-Part requires X-Sync-Full|outside the part declared in X-Sync-Part|invalid client-defined item/i;
+interface Device {
+  readonly owner: string;
+  readonly subject: string;
+  readonly on: string;
+  readonly from: string;
+}
+
+interface ServerAnswer {
+  readonly code: number;
+  readonly said: string;
+}
+
+const PAYLOAD_TOO_LARGE = "The upload is larger than the server's limit.";
+const PARTS_TOO_LARGE = "A part of the library is still larger than the server's limit at 1024 parts.";
+const REDIRECT = "The sync server address redirects elsewhere.";
+const INVALID_HEADER = "The sync API key or the device name has a character that cannot be sent.";
+const OUT_OF_MEMORY = "OutOfMemoryError";
+const OLDER_PUSH = "Failed to push sync data";
+const OLDER_DOWNLOAD = /^Failed to download sync data:\s*([\s\S]*)$/;
+const CAPABILITIES = /^Failed to probe server capabilities: (\d{3})/;
+const SERVER_ANSWER = /(?:Failed to sync:|Server answered|\bHTTP) (\d{3})\b\s*([\s\S]*)$/;
 const DAMAGED_UPLOAD = /gzip: invalid header|unexpected EOF|flate: corrupt input/i;
-const SERVER_ERROR = /\b500\b|internal server error/i;
-const SIZE = /(\d+(?:\.\d+)?)\s*(bytes|b|kib|kb|mib|mb|gib|gb)\b/gi;
-
-const BYTES_PER_UNIT: Record<string, number> = {
-  bytes: 1,
-  b: 1,
-  kib: 1024,
-  kb: 1024,
-  mib: 1024 ** 2,
-  mb: 1024 ** 2,
-  gib: 1024 ** 3,
-  gb: 1024 ** 3,
-};
-
+const UNREADABLE_BACKUP = /not a valid backup/i;
+const GATEWAY_CODES = new Set([502, 503, 504]);
+const LOGIN_CODES = new Set([401, 403]);
+const PAYLOAD_TOO_LARGE_CODE = 413;
+const FIRST_SERVER_ERROR = 500;
+const MAX_QUOTED_LENGTH = 120;
 const PROXY_NOTE = "Behind a reverse proxy? It has its own upload limit that needs raising too.";
+const UPLOAD_LIMIT_SETTING = "syncMaxBodySizeMB";
 
-const sizeMB = (value: string, unit: string): number =>
-  (Number(value) * (BYTES_PER_UNIT[unit.toLowerCase()] ?? 0)) / 1024 ** 2;
+const plainText = (text: string): string =>
+  text
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
-const largestSizeMB = (message: string): number | null => {
-  const sizes = [...message.matchAll(SIZE)].map((match) => sizeMB(match[1] ?? "", match[2] ?? ""));
-  const valid = sizes.filter((size) => Number.isFinite(size) && size > 0);
-  return valid.length ? Math.max(...valid) : null;
+const shortened = (text: string): string =>
+  text.length > MAX_QUOTED_LENGTH ? `${text.slice(0, MAX_QUOTED_LENGTH - 1).trimEnd()}…` : text;
+
+const jsonMessage = (body: string): string | null => {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed === "object" && parsed !== null && "message" in parsed && typeof parsed.message === "string") {
+      return parsed.message;
+    }
+  } catch {
+    return null;
+  }
+  return null;
 };
 
-const formatMB = (size: number): string =>
-  `${new Intl.NumberFormat("en-US", { maximumFractionDigits: size < 10 ? 1 : 0 }).format(size)} MB`;
+const serverWords = (body: string): string => shortened(jsonMessage(body.trim()) ?? plainText(body));
 
-export const suggestedUploadLimitMB = (size: number): number => {
-  let limit = 1;
-  while (limit <= size) limit *= 2;
-  return limit;
+const parseAnswer = (message: string): ServerAnswer | null => {
+  const match = SERVER_ANSWER.exec(message);
+  if (!match) return null;
+  return { code: Number(match[1]), said: serverWords(match[2] ?? "") };
 };
 
-const tooLarge = (message: string, owner: string, onDevice: string): FailureExplanation => {
-  const size = largestSizeMB(message);
-  const common = {
-    kind: "too-large",
-    title: `${owner} library is too big for this server's upload limit`,
-    summary: "the upload was bigger than this server accepts",
-    note: PROXY_NOTE,
-    lossNote: true,
-  } as const;
-  if (size === null) {
-    return {
-      ...common,
-      detail: "The server turned the upload away because it is larger than syncMaxBodySizeMB allows.",
-      fix: {
-        text: `Raise syncMaxBodySizeMB in config.toml above the size of this library's backup (the default is 64), restart the server, then sync again on ${onDevice}.`,
-      },
-    };
-  }
-  return {
-    ...common,
-    detail: `It tried to send ${formatMB(size)}, and the server turned it away because that is more than syncMaxBodySizeMB allows.`,
-    fix: {
-      text: `Raise the limit in config.toml, restart the server, then sync again on ${onDevice}.`,
-      code: `syncMaxBodySizeMB = ${suggestedUploadLimitMB(size)}`,
-    },
-  };
-};
+const describeDevice = (name: string): Device => ({
+  owner: name ? `${name}'s` : "The device's",
+  subject: name || "The device",
+  on: name || "the device",
+  from: name ? `from ${name}` : "from the device",
+});
 
-export const explainFailure = (message: string, device: string): FailureExplanation => {
-  const reported = message.trim();
-  const owner = device ? `${device}'s` : "The device's";
-  const fromDevice = device ? `from ${device}` : "from the device";
-  const onDevice = device || "the device";
+const tooLarge = (device: Device, inParts: boolean): FailureExplanation => ({
+  kind: "too-large",
+  title: `${device.owner} library is too big for the upload size limit`,
+  summary: "the upload was bigger than the upload size limit",
+  detail: inParts
+    ? "Even split into 1,024 parts, a part of the library is larger than the upload size limit."
+    : "The server turned the upload away because it is larger than the upload size limit.",
+  fix: {
+    text: `Raise this setting in config.toml above its current value (64 unless you changed it), restart the server, then sync again on ${device.on}.`,
+    code: UPLOAD_LIMIT_SETTING,
+  },
+  note: PROXY_NOTE,
+  nothingLost: true,
+});
 
-  if (TOO_LARGE.test(reported)) return tooLarge(reported, owner, onDevice);
-  if (UNREADABLE_BACKUP.test(reported)) {
-    return {
-      kind: "unreadable-backup",
-      title: `The server could not read the upload ${fromDevice}`,
-      summary: "the server could not read the upload",
-      detail: "It turned the upload away because it is not a backup it understands.",
-      fix: { text: `Update the app on ${onDevice}, then sync again.` },
-      lossNote: true,
-    };
-  }
-  if (REJECTED_REQUEST.test(reported)) {
-    return {
-      kind: "rejected-request",
-      title: `${device || "The device"} sent a request this server does not accept`,
-      summary: "the app sent a request this server does not accept",
-      detail: `The server answered: ${reported}`,
-      fix: { text: `Update the app on ${onDevice} and this server, then sync again.` },
-      lossNote: true,
-    };
-  }
-  if (DAMAGED_UPLOAD.test(reported)) {
-    return {
-      kind: "damaged-upload",
-      title: `The upload ${fromDevice} arrived incomplete`,
-      summary: "the upload arrived incomplete",
-      detail: "The connection dropped, or something between the app and the server changed the upload on the way.",
-      fix: {
-        text: `Sync again on ${onDevice}. If it keeps happening behind a reverse proxy, make sure the proxy passes uploads through unchanged.`,
-      },
-      lossNote: true,
-    };
-  }
-  if (SERVER_ERROR.test(reported)) {
+const damagedUpload = (device: Device): FailureExplanation => ({
+  kind: "damaged-upload",
+  title: `The upload ${device.from} arrived incomplete`,
+  summary: "the upload arrived incomplete",
+  detail: "The connection dropped, or something between the app and the server changed the upload on the way.",
+  fix: {
+    text: `Sync again on ${device.on}. If it keeps happening behind a reverse proxy, make sure the proxy passes uploads through unchanged.`,
+  },
+  nothingLost: true,
+});
+
+const gateway = (device: Device, code: number): FailureExplanation => ({
+  kind: "gateway",
+  title: "The reverse proxy could not reach SyncYomi",
+  summary: "the reverse proxy could not reach SyncYomi",
+  detail: `A proxy in front of SyncYomi answered with status ${code}: it could not reach the server, or gave up waiting for it.`,
+  fix: {
+    text: `Check that SyncYomi is running and that the proxy points at it, then sync again on ${device.on}. A large library can need a longer proxy timeout.`,
+  },
+  nothingLost: false,
+});
+
+const fromAnswer = (answer: ServerAnswer, device: Device): FailureExplanation => {
+  if (answer.code === PAYLOAD_TOO_LARGE_CODE) return tooLarge(device, false);
+  if (GATEWAY_CODES.has(answer.code)) return gateway(device, answer.code);
+  if (answer.code >= FIRST_SERVER_ERROR) {
     return {
       kind: "server-error",
-      title: `The server ran into an error during the sync ${fromDevice}`,
+      title: `The server ran into an error during the sync ${device.from}`,
       summary: "the server ran into an error",
       detail: "The server's log says what went wrong.",
-      fix: { text: `Check the logs, then sync again on ${onDevice}.` },
-      lossNote: false,
+      fix: { text: `Check the logs, then sync again on ${device.on}.` },
+      nothingLost: false,
+    };
+  }
+  if (UNREADABLE_BACKUP.test(answer.said)) {
+    return {
+      kind: "unreadable-backup",
+      title: `The server could not read the upload ${device.from}`,
+      summary: "the server could not read the upload",
+      detail: "It turned the upload away because it is not a backup it understands.",
+      fix: { text: `Update the app on ${device.on}, then sync again.` },
+      nothingLost: true,
     };
   }
   return {
-    kind: "unknown",
-    title: `${owner} last sync failed`,
-    summary: reported ? `the app reported "${reported}"` : "the app did not say why",
-    detail: reported ? `The app reported: ${reported}` : "The app did not say why.",
-    lossNote: false,
+    kind: "rejected-request",
+    title: `${device.subject} sent a request this server does not accept`,
+    summary: "the app sent a request this server does not accept",
+    detail: answer.said ? `The server answered: ${answer.said}` : `The server answered with status ${answer.code}.`,
+    fix: { text: `Update the app on ${device.on} and this server, then sync again.` },
+    nothingLost: true,
   };
+};
+
+const capabilities = (code: number, device: Device): FailureExplanation => {
+  if (GATEWAY_CODES.has(code)) return gateway(device, code);
+  const login = LOGIN_CODES.has(code) ? " A login page or access proxy in front of SyncYomi can cause this." : "";
+  return {
+    kind: "capabilities",
+    title: `${device.subject} could not ask the server what it supports`,
+    summary: "the app could not ask the server what it supports",
+    detail: `The server address answered with status ${code}.${login}`,
+    fix: { text: `Check the server address in the app on ${device.on}, then sync again.` },
+    nothingLost: true,
+  };
+};
+
+const fixedSentence = (reported: string, device: Device): FailureExplanation | null => {
+  if (reported.startsWith(PAYLOAD_TOO_LARGE)) return tooLarge(device, false);
+  if (reported.startsWith(PARTS_TOO_LARGE)) return tooLarge(device, true);
+  if (reported.startsWith(REDIRECT)) {
+    return {
+      kind: "redirect",
+      title: `The server address in the app on ${device.on} redirects elsewhere`,
+      summary: "the server address in the app redirects elsewhere",
+      detail: "The app does not follow redirects, so it stopped before sending anything.",
+      fix: { text: "Enter the final address of the server, often the https:// one, in the app's sync settings." },
+      nothingLost: true,
+    };
+  }
+  if (reported.startsWith(INVALID_HEADER)) {
+    return {
+      kind: "invalid-header",
+      title: `The API key or device name on ${device.on} has a character that cannot be sent`,
+      summary: "the API key or device name has a character that cannot be sent",
+      detail: "The app stopped before sending anything.",
+      fix: { text: "Enter the API key again in the app's sync settings, and check the device name." },
+      nothingLost: true,
+    };
+  }
+  if (reported === OUT_OF_MEMORY) {
+    return {
+      kind: "out-of-memory",
+      title: `${device.subject} ran out of memory preparing the library`,
+      summary: "the device ran out of memory preparing the library",
+      detail: "The library is too large for the device to prepare in one go.",
+      fix: { text: `Update the app on ${device.on}. Newer versions send a large library in parts.` },
+      nothingLost: false,
+    };
+  }
+  if (reported === OLDER_PUSH) {
+    return {
+      kind: "older-push",
+      title: `${device.subject} could not upload with the older sync method`,
+      summary: "the upload with the older sync method did not go through",
+      detail: "This can be a conflict with another device's upload, which sorts itself out on the next sync.",
+      fix: { text: `Update the app on ${device.on} to use the newer sync method.` },
+      nothingLost: false,
+    };
+  }
+  return null;
+};
+
+const unknown = (reported: string, device: Device): FailureExplanation => {
+  const quoted = shortened(plainText(reported));
+  return {
+    kind: "unknown",
+    title: `${device.owner} last sync failed`,
+    summary: quoted ? `the app reported "${quoted}"` : "the app did not say why",
+    detail: quoted ? `The app reported: ${quoted}` : "The app did not say why.",
+    nothingLost: false,
+  };
+};
+
+export const explainFailure = (message: string, deviceName: string): FailureExplanation => {
+  const reported = message.trim();
+  const device = describeDevice(deviceName);
+
+  if (DAMAGED_UPLOAD.test(reported)) return damagedUpload(device);
+  const fixed = fixedSentence(reported, device);
+  if (fixed) return fixed;
+
+  const download = OLDER_DOWNLOAD.exec(reported);
+  if (download) {
+    const said = serverWords(download[1] ?? "");
+    return {
+      kind: "older-download",
+      title: `${device.subject} could not download the library with the older sync method`,
+      summary: "the download with the older sync method did not go through",
+      detail: said ? `The server answered: ${said}` : "The server gave no reason.",
+      fix: { text: `Sync again on ${device.on}. If it keeps failing, update the app to use the newer sync method.` },
+      nothingLost: true,
+    };
+  }
+
+  const probe = CAPABILITIES.exec(reported);
+  if (probe) return capabilities(Number(probe[1]), device);
+
+  const answer = parseAnswer(reported);
+  return answer ? fromAnswer(answer, device) : unknown(reported, device);
 };

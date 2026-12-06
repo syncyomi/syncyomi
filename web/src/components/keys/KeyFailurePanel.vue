@@ -1,37 +1,33 @@
 <template>
-  <section
-    :aria-labelledby="titleId"
-    class="flex flex-col rounded-lg border border-amber-300 bg-amber-50 text-amber-900 dark:border-[#5B4A1A] dark:bg-[#1C1708] dark:text-amber-200"
-    data-failure-panel
-  >
+  <section :aria-labelledby="titleId" :class="cn(tone.box, 'flex flex-col rounded-lg')" data-failure-panel>
     <div class="flex flex-col gap-1 p-4 sm:p-5">
-      <h3 :id="titleId" class="text-base font-semibold break-words text-amber-950 dark:text-amber-100">
+      <h3 :id="titleId" :class="cn(tone.heading, 'text-base font-semibold break-words')">
         {{ explanation.title }}
       </h3>
       <p class="break-words">{{ explanation.detail }}</p>
     </div>
 
-    <div v-if="explanation.fix" :class="cn(ROW_CLASS, 'flex flex-col gap-2 py-4')">
-      <h4 class="text-[15px] font-semibold text-amber-950 dark:text-amber-100">How to fix it</h4>
+    <div v-if="explanation.fix" :class="cn(rowClass, 'flex flex-col gap-2 py-4')">
+      <h4 :class="cn(tone.heading, 'text-[15px] font-semibold')">How to fix it</h4>
       <p>{{ explanation.fix.text }}</p>
       <div v-if="explanation.fix.code" class="flex flex-wrap items-center gap-2">
         <code
-          class="min-w-0 flex-[1_1_240px] rounded-md border border-amber-300 bg-background px-3 py-2.5 font-mono text-[13px] break-all text-foreground dark:border-[#5B4A1A]"
+          :class="cn(tone.divider, 'min-w-0 flex-[1_1_240px] rounded-md border bg-background px-3 py-2.5 font-mono text-[13px] break-all text-foreground')"
           >{{ explanation.fix.code }}</code
         >
-        <CopyButton subject="config line" :value="explanation.fix.code" />
+        <CopyButton subject="setting name" :value="explanation.fix.code" />
       </div>
       <p v-if="explanation.note" class="text-[13px]">{{ explanation.note }}</p>
     </div>
 
-    <p v-if="explanation.lossNote" :class="cn(ROW_CLASS, 'flex items-center gap-3 py-3.5')">
+    <p v-if="explanation.nothingLost" :class="cn(rowClass, 'flex items-center gap-3 py-3.5')">
       <ShieldCheckIcon aria-hidden="true" class="size-4.5 shrink-0" />
-      <span class="text-amber-950 dark:text-amber-100">{{ LOSS_NOTE }}</span>
+      <span :class="tone.heading">Nothing was lost.</span>
     </p>
 
-    <div :class="cn(ROW_CLASS, 'py-1.5')">
+    <div :class="cn(rowClass, 'py-1.5')">
       <RouterLink
-        class="inline-flex min-h-11 items-center rounded-sm font-medium text-amber-900 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:text-amber-200"
+        class="inline-flex min-h-11 items-center rounded-sm font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         :to="{ name: 'Logs' }"
       >
         Open the logs
@@ -45,11 +41,12 @@ import { computed, useId } from "vue";
 import { RouterLink } from "vue-router";
 import { ShieldCheckIcon } from "@lucide/vue";
 import { cn } from "@/lib/utils";
+import { CALLOUT_TONES } from "@/components/common/calloutTones";
 import CopyButton from "@/components/common/CopyButton.vue";
 import { explainFailure } from "./syncFailure";
 
-const ROW_CLASS = "border-t border-amber-300 px-4 sm:px-5 dark:border-[#5B4A1A]";
-const LOSS_NOTE = "Nothing was lost. The library on the server and on your other devices is unchanged.";
+const tone = CALLOUT_TONES.attention;
+const rowClass = cn("border-t px-4 sm:px-5", tone.divider);
 
 const props = defineProps<{ status: SyncStatus }>();
 

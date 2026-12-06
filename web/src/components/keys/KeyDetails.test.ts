@@ -521,31 +521,44 @@ describe("KeyDetails", () => {
       sync.history.mockResolvedValue([]);
     });
 
-    it("explains an upload over the size limit with the config line to copy and says nothing was lost", async () => {
+    it("explains an upload over the size limit with the setting to raise and says nothing was lost", async () => {
       sync.status.mockResolvedValue(
         statusWithPayload({
           last_status: "error",
-          last_event: "SYNC_FAILED",
+          last_event: "SYNC_ERROR",
           last_device: "Kindle",
-          last_message: "Upload of 81 MB was refused: 413 request body too large",
+          last_message: "The upload is larger than the server's limit. Raise syncMaxBodySizeMB on the server.",
         }),
       );
 
       await mountRoutedDetails();
 
       const panel = failurePanel();
-      expect(panel?.querySelector("h3")?.textContent?.trim()).toBe(
-        "Kindle's library is too big for this server's upload limit",
-      );
-      expect(panel?.textContent).toContain("It tried to send 81 MB");
-      expect(panel?.querySelector("code")?.textContent).toBe("syncMaxBodySizeMB = 128");
-      expect(findButton(/^Copy\sconfig line/, panel ?? document.body)).toBeTruthy();
+      expect(panel?.querySelector("h3")?.textContent?.trim()).toBe("Kindle's library is too big for the upload size limit");
+      expect(panel?.querySelector("code")?.textContent).toBe("syncMaxBodySizeMB");
+      expect(findButton(/^Copy\ssetting name/, panel ?? document.body)).toBeTruthy();
       expect(panel?.textContent).toContain("Behind a reverse proxy?");
-      expect(panel?.textContent).toContain(
-        "Nothing was lost. The library on the server and on your other devices is unchanged.",
-      );
+      expect(panel?.textContent).toContain("Nothing was lost.");
+      expect(panel?.textContent).not.toContain("unchanged");
       const logs = [...(panel?.querySelectorAll("a") ?? [])].find((a) => a.textContent?.trim() === "Open the logs");
       expect(logs?.getAttribute("href")).toBe("/logs");
+    });
+
+    it("makes no promise for a gateway error and keeps the proxy's page out of the text", async () => {
+      sync.status.mockResolvedValue(
+        statusWithPayload({
+          last_status: "error",
+          last_device: "Kindle",
+          last_message: "Failed to sync: 502 <html><head><title>502 Bad Gateway</title></head></html>",
+        }),
+      );
+
+      await mountRoutedDetails();
+
+      const panel = failurePanel();
+      expect(panel?.querySelector("h3")?.textContent?.trim()).toBe("The reverse proxy could not reach SyncYomi");
+      expect(panel?.textContent).not.toContain("<");
+      expect(panel?.textContent).not.toContain("Nothing was lost");
     });
 
     it("shows a message it does not recognise as the app sent it, without a fix or a promise", async () => {
