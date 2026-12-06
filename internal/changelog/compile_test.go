@@ -27,7 +27,7 @@ func findRelease(t *testing.T, releases []Release, version string) Release {
 }
 
 func pending(changeType ChangeType, text, author string, pr int) Pending {
-	return Pending{Change: Change{Type: changeType, Text: text}, Author: author, PR: pr}
+	return Pending{Change: Change{Type: changeType, Text: text, Author: author}, PR: pr}
 }
 
 func TestCompile_CreatesTheReleaseWithItsEntries(t *testing.T) {

@@ -9,8 +9,7 @@ import (
 
 type Pending struct {
 	Change
-	Author string
-	PR     int
+	PR int
 }
 
 func Compile(pending []Pending, existing []Release, version, date string) ([]Release, error) {

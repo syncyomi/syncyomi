@@ -15,16 +15,21 @@ import (
 
 type stubLogins struct {
 	bySHA map[string]string
+	types map[string]string
 	err   error
 	asked []string
 }
 
-func (s *stubLogins) Login(sha string) (string, error) {
+func (s *stubLogins) Account(sha string) (account, error) {
 	s.asked = append(s.asked, sha)
 	if s.err != nil {
-		return "", s.err
+		return account{}, s.err
 	}
-	return s.bySHA[sha], nil
+	kind := "User"
+	if k, ok := s.types[sha]; ok {
+		kind = k
+	}
+	return account{Login: s.bySHA[sha], Type: kind}, nil
 }
 
 type repo struct {
@@ -94,13 +99,13 @@ type result struct {
 	stdout, stderr string
 }
 
-func (r *repo) run(logins loginLookup, args ...string) result {
+func (r *repo) run(logins accountLookup, args ...string) result {
 	r.t.Helper()
 	var stdout, stderr bytes.Buffer
 	d := deps{
-		history: func(dir string) history { return gitHistory{dir: dir} },
-		logins:  logins,
-		now:     func() time.Time { return time.Date(2026, 12, 9, 23, 30, 0, 0, time.UTC) },
+		history:  func(dir string) history { return gitHistory{dir: dir} },
+		accounts: logins,
+		now:      func() time.Time { return time.Date(2026, 12, 9, 23, 30, 0, 0, time.UTC) },
 	}
 	code := run(append(args, "--dir", r.dir), &stdout, &stderr, d)
 	return result{code, stdout.String(), stderr.String()}
@@ -316,6 +321,118 @@ func TestRelease_FallsBackToNoAuthorWhenTheLookupFails(t *testing.T) {
 	}
 }
 
+func TestRelease_CreditsOnlyHumanAccounts(t *testing.T) {
+	tests := []struct {
+		name       string
+		login      string
+		accountTyp string
+		want       string
+		warning    string
+	}{
+		{"a user", "alice", "User", "alice", ""},
+		{"an organization", "some-org", "Organization", "some-org", ""},
+		{"a bot with a plain login", "release-helper", "Bot", "", "release-helper"},
+		{"a bot with the bot suffix", "dependabot[bot]", "Bot", "", "dependabot[bot]"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRepo(t)
+			r.write(".changes/a.md", changeFile("fix", "A."))
+			sha := r.commit("fix: a (#3)", ".changes/a.md")
+			logins := &stubLogins{bySHA: map[string]string{sha: tc.login}, types: map[string]string{sha: tc.accountTyp}}
+
+			got := r.run(logins, "release", "--version", "1.9.0")
+
+			if got.code != 0 {
+				t.Fatalf("exit: got %d, want 0 (stderr %q)", got.code, got.stderr)
+			}
+			entry := releases(t, r)[0].Entries[0]
+			if entry.Author != tc.want || entry.PR != 3 {
+				t.Errorf("entry: got %+v, want author %q and pr 3", entry, tc.want)
+			}
+			if tc.warning == "" && got.stderr != "" {
+				t.Errorf("unexpected stderr %q", got.stderr)
+			}
+			if tc.warning != "" && (!strings.Contains(got.stderr, "a.md") || !strings.Contains(got.stderr, tc.warning)) {
+				t.Errorf("warning should name the file and %q: %q", tc.warning, got.stderr)
+			}
+		})
+	}
+}
+
+func authoredChangeFile(changeType, author, text string) string {
+	return "---\ntype: " + changeType + "\nauthor: " + author + "\n---\n" + text + "\n"
+}
+
+func TestRelease_AnAuthorLineWinsAndSkipsTheLookup(t *testing.T) {
+	tests := []struct {
+		name    string
+		account string
+		kind    string
+		author  string
+		want    string
+	}{
+		{"over a user", "someone-else", "User", "kaiserbh", "kaiserbh"},
+		{"over a bot that opened the PR", "agent-account", "Bot", "kaiserbh", "kaiserbh"},
+		{"with an at sign", "agent-account", "Bot", "@kaiserbh", "kaiserbh"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRepo(t)
+			r.write(".changes/a.md", authoredChangeFile("fix", tc.author, "A."))
+			sha := r.commit("fix: a (#3)", ".changes/a.md")
+			logins := &stubLogins{bySHA: map[string]string{sha: tc.account}, types: map[string]string{sha: tc.kind}}
+
+			got := r.run(logins, "release", "--version", "1.9.0")
+
+			if got.code != 0 || got.stderr != "" {
+				t.Fatalf("exit %d, stderr %q", got.code, got.stderr)
+			}
+			entry := releases(t, r)[0].Entries[0]
+			if entry.Author != tc.want || entry.PR != 3 {
+				t.Errorf("entry: got %+v, want author %q and pr 3", entry, tc.want)
+			}
+			if len(logins.asked) != 0 {
+				t.Errorf("the account was looked up anyway: %v", logins.asked)
+			}
+		})
+	}
+}
+
+func TestRelease_ComputesFirstContributionFromTheAuthorLine(t *testing.T) {
+	r := newRepo(t)
+	r.write("internal/changelog/releases.json", `[
+  {"version":"1.8.0","date":"2026-12-01","entries":[{"type":"fix","text":"Old.","author":"veteran","pr":1,"first_contribution":false}]}
+]
+`)
+	r.commit("chore: seed", "internal/changelog/releases.json")
+	r.write(".changes/a.md", authoredChangeFile("fix", "newbie", "A."))
+	r.write(".changes/b.md", authoredChangeFile("fix", "veteran", "B."))
+	r.commit("fix: both (#3)", ".changes/a.md", ".changes/b.md")
+
+	got := r.run(&stubLogins{}, "release", "--version", "1.9.0")
+
+	if got.code != 0 {
+		t.Fatalf("exit %d, stderr %q", got.code, got.stderr)
+	}
+	for _, e := range releases(t, r)[0].Entries {
+		if want := e.Author == "newbie"; e.FirstContribution != want {
+			t.Errorf("entry %+v: first_contribution should be %v", e, want)
+		}
+	}
+}
+
+func TestCheck_RejectsAnInvalidAuthorLine(t *testing.T) {
+	r := newRepo(t)
+	r.write(".changes/bad.md", authoredChangeFile("fix", "x[bot]", "Text."))
+
+	got := r.run(&stubLogins{}, "check")
+
+	if got.code != 1 || !strings.Contains(got.stderr, "bad.md") || !strings.Contains(got.stderr, "x[bot]") {
+		t.Errorf("exit %d, stderr %q", got.code, got.stderr)
+	}
+}
+
 func TestRelease_ToleratesAFileThatWasNeverCommitted(t *testing.T) {
 	r := newRepo(t)
 	r.write(".changes/a.md", changeFile("fix", "A."))
@@ -424,8 +541,27 @@ func TestPullRequestNumber(t *testing.T) {
 func TestGHArgs_QueryTheCommitInTheConfiguredRepository(t *testing.T) {
 	got := strings.Join(ghArgs("owner/name", "abc123"), " ")
 
-	if want := "api repos/owner/name/commits/abc123 --jq .author.login"; got != want {
+	if want := "api repos/owner/name/commits/abc123 --jq [.author.login, .author.type] | @tsv"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestParseAccount(t *testing.T) {
+	tests := []struct {
+		output string
+		want   account
+	}{
+		{"kaiserbh\tUser\n", account{Login: "kaiserbh", Type: "User"}},
+		{"renovate-helper\tBot\n", account{Login: "renovate-helper", Type: "Bot"}},
+		{"\t\n", account{}},
+		{"", account{}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.output, func(t *testing.T) {
+			if got := parseAccount(tc.output); got != tc.want {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+		})
 	}
 }
 

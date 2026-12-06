@@ -22,9 +22,9 @@ const (
 )
 
 type deps struct {
-	history func(dir string) history
-	logins  loginLookup
-	now     func() time.Time
+	history  func(dir string) history
+	accounts accountLookup
+	now      func() time.Time
 }
 
 func main() {
@@ -34,9 +34,9 @@ func main() {
 		os.Exit(exitUsage)
 	}
 	d := deps{
-		history: func(dir string) history { return gitHistory{dir: dir} },
-		logins:  ghLogins{repository: repository},
-		now:     time.Now,
+		history:  func(dir string) history { return gitHistory{dir: dir} },
+		accounts: ghAccounts{repository: repository},
+		now:      time.Now,
 	}
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, d))
 }
@@ -116,7 +116,7 @@ func runRelease(dir, version, date string, stderr io.Writer, d deps) int {
 		return exitProblem
 	}
 
-	resolver := resolver{history: d.history(dir), logins: d.logins, stderr: stderr}
+	resolver := resolver{history: d.history(dir), accounts: d.accounts, stderr: stderr}
 	pending := make([]changelog.Pending, 0, len(files))
 	for _, file := range files {
 		pending = append(pending, resolver.resolve(file))

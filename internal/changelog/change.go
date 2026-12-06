@@ -14,8 +14,9 @@ const (
 )
 
 type Change struct {
-	Type ChangeType
-	Text string
+	Type   ChangeType
+	Text   string
+	Author string
 }
 
 func ParseChange(name string, content []byte) (Change, error) {
@@ -43,7 +44,7 @@ func parseChange(content string) (Change, error) {
 		return Change{}, fmt.Errorf("the front matter block is not closed with %q", frontMatterFence)
 	}
 
-	changeType, err := parseFrontMatter(lines[1:end])
+	changeType, author, err := parseFrontMatter(lines[1:end])
 	if err != nil {
 		return Change{}, err
 	}
@@ -51,38 +52,58 @@ func parseChange(content string) (Change, error) {
 	if err != nil {
 		return Change{}, err
 	}
-	return Change{Type: changeType, Text: text}, nil
+	return Change{Type: changeType, Text: text, Author: author}, nil
 }
 
-func parseFrontMatter(lines []string) (ChangeType, error) {
+func parseFrontMatter(lines []string) (ChangeType, string, error) {
 	seen := map[string]bool{}
 	var changeType ChangeType
+	var author string
 	for _, line := range lines {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
 		key, value, ok := strings.Cut(line, ":")
 		if !ok {
-			return "", fmt.Errorf("front matter line %q is not key: value", strings.TrimSpace(line))
+			return "", "", fmt.Errorf("front matter line %q is not key: value", strings.TrimSpace(line))
 		}
 		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
-		if key != "type" {
-			return "", fmt.Errorf("unknown key %q in the front matter", key)
+		if key != "type" && key != "author" {
+			return "", "", fmt.Errorf("unknown key %q in the front matter", key)
 		}
 		if seen[key] {
-			return "", fmt.Errorf("duplicate key %q in the front matter", key)
+			return "", "", fmt.Errorf("duplicate key %q in the front matter", key)
 		}
 		seen[key] = true
-		changeType = ChangeType(value)
+		if key == "type" {
+			changeType = ChangeType(value)
+			continue
+		}
+		parsed, err := parseAuthor(value)
+		if err != nil {
+			return "", "", err
+		}
+		author = parsed
 	}
 
 	if changeType == "" {
-		return "", errors.New("missing type in the front matter (feature, fix, docs or internal)")
+		return "", "", errors.New("missing type in the front matter (feature, fix, docs or internal)")
 	}
 	if !changeType.valid() {
-		return "", fmt.Errorf("unknown type %q (feature, fix, docs or internal)", changeType)
+		return "", "", fmt.Errorf("unknown type %q (feature, fix, docs or internal)", changeType)
 	}
-	return changeType, nil
+	return changeType, author, nil
+}
+
+func parseAuthor(value string) (string, error) {
+	login := strings.TrimPrefix(value, "@")
+	if login == "" {
+		return "", errors.New("empty author in the front matter")
+	}
+	if !ValidLogin(login) {
+		return "", fmt.Errorf("invalid author %q in the front matter: not a GitHub username", login)
+	}
+	return login, nil
 }
 
 func parseBody(lines []string) (string, error) {
