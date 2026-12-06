@@ -1,7 +1,5 @@
-import { format, isSameDay, subDays } from "date-fns";
 import { countOf } from "@/utils/count";
 import { explainFailure } from "./syncFailure";
-import { formatBackupTime } from "./syncKeyModel";
 
 export const SYNC_LOG_FILTERS = [
   { value: "all", label: "All" },
@@ -41,6 +39,9 @@ const changeTotal = ({ changes }: SyncLogEntry): number =>
   changes.history_changed +
   changes.other_changed;
 
+const hasMerged = (entry: SyncLogEntry): boolean =>
+  entry.uploaded_items > 0 || entry.sent_items > 0 || entry.bytes_received > 0 || changeTotal(entry) > 0;
+
 const failureSentence = (entry: SyncLogEntry): string => {
   const explanation = explainFailure(entry.message, syncDeviceLabel(entry));
   return explanation.kind === "unknown" ? "could not sync" : `could not sync: ${explanation.summary}`;
@@ -54,7 +55,8 @@ export const syncSentence = (entry: SyncLogEntry): string => {
     case "cancelled":
       return "cancelled the sync";
     case "unreported":
-      return "did not report how the sync ended";
+      if (!hasMerged(entry)) return "did not finish";
+      break;
     case "success":
       break;
   }
@@ -66,8 +68,11 @@ export const syncSentence = (entry: SyncLogEntry): string => {
 };
 
 const fullSyncNote = (entry: SyncLogEntry, listed: number): string | null => {
-  if (entry.kind !== "full" || changeTotal(entry) >= entry.uploaded_items) return null;
-  return listed > 0 ? "the rest was already here" : "everything was already here";
+  if (entry.status !== "success" || entry.kind !== "full") return null;
+  const changed = changeTotal(entry);
+  if (changed >= entry.uploaded_items) return null;
+  if (changed === 0) return "everything was already here";
+  return listed > 0 ? "the rest was already here" : null;
 };
 
 export const syncDetail = (entry: SyncLogEntry): string => {
@@ -77,13 +82,6 @@ export const syncDetail = (entry: SyncLogEntry): string => {
   const note = fullSyncNote(entry, parts.length);
   if (note) parts.push(note);
   return parts.join(DETAIL_SEPARATOR);
-};
-
-export const syncTimeLabel = (iso: string, now: number): string => {
-  const date = new Date(iso);
-  if (isSameDay(date, now)) return format(date, "HH:mm 'today'");
-  if (isSameDay(date, subDays(now, 1))) return format(date, "'Yesterday' HH:mm");
-  return formatBackupTime(iso);
 };
 
 export const formatSyncDuration = (milliseconds: number): string => {

@@ -9,7 +9,6 @@ import {
   syncDeviceLabel,
   syncHistoryEmptyText,
   syncSentence,
-  syncTimeLabel,
 } from "./syncHistoryModel";
 
 const NO_CHANGES: SyncChanges = {
@@ -68,10 +67,26 @@ describe("syncSentence", () => {
     { name: "keeps an unrecognised failure short", entry: entry({ status: "failed", message: "java.lang.Weird" }), want: "could not sync" },
     { name: "treats an error like a failure", entry: entry({ status: "error", message: "" }), want: "could not sync" },
     { name: "names a cancelled sync", entry: entry({ status: "cancelled" }, { manga_added: 1 }), want: "cancelled the sync" },
+    { name: "says when a started sync never got to merge", entry: entry({ status: "unreported" }), want: "did not finish" },
     {
-      name: "says when the device never reported the end",
-      entry: entry({ status: "unreported", kind: "full" }, { manga_added: 1 }),
-      want: "did not report how the sync ended",
+      name: "reads an unreported sync that merged like a finished one",
+      entry: entry({ status: "unreported", uploaded_items: 3, bytes_received: 90 }, { manga_added: 1 }),
+      want: "sent 1 change",
+    },
+    {
+      name: "reads an unreported full sync that merged like a finished one",
+      entry: entry({ status: "unreported", kind: "full", uploaded_items: 3 }, { manga_added: 1 }),
+      want: "uploaded its whole library",
+    },
+    {
+      name: "reads an unreported sync that only received like a finished one",
+      entry: entry({ status: "unreported", sent_items: 4, bytes_received: 20 }),
+      want: "received 4 changes",
+    },
+    {
+      name: "reads an unreported sync that merged nothing new as up to date",
+      entry: entry({ status: "unreported", bytes_received: 20 }),
+      want: "was already up to date",
     },
   ])("$name", ({ entry: row, want }) => {
     expect(syncSentence(row)).toBe(want);
@@ -117,6 +132,36 @@ describe("syncDetail", () => {
       want: "1 manga added · 2 chapters added",
     },
     { name: "adds nothing to an empty full sync", entry: entry({ kind: "full" }), want: "" },
+    {
+      name: "never claims everything was here when a full sync changed chapters",
+      entry: entry({ kind: "full", uploaded_items: 500 }, { chapters_changed: 4 }),
+      want: "",
+    },
+    {
+      name: "never claims everything was here when a full sync changed history",
+      entry: entry({ kind: "full", uploaded_items: 500 }, { history_changed: 2 }),
+      want: "",
+    },
+    {
+      name: "notes the rest beside counts when other kinds changed too",
+      entry: entry({ kind: "full", uploaded_items: 500 }, { manga_added: 1, chapters_changed: 4 }),
+      want: "1 manga added · the rest was already here",
+    },
+    {
+      name: "leaves the note off a full sync that failed",
+      entry: entry({ kind: "full", status: "failed", uploaded_items: 500 }, { manga_added: 1 }),
+      want: "1 manga added",
+    },
+    {
+      name: "leaves the note off a full sync that never reported its end",
+      entry: entry({ kind: "full", status: "unreported", uploaded_items: 500 }),
+      want: "",
+    },
+    {
+      name: "leaves the note off a cancelled full sync",
+      entry: entry({ kind: "full", status: "cancelled", uploaded_items: 500 }),
+      want: "",
+    },
     { name: "keeps the counts of a sync that did not finish", entry: entry({ status: "unreported" }, { chapters_read: 2 }), want: "2 chapters read" },
   ])("$name", ({ entry: row, want }) => {
     expect(syncDetail(row)).toBe(want);
@@ -130,20 +175,6 @@ describe("syncDeviceLabel", () => {
 
   it("falls back for a device that never gave a name", () => {
     expect(syncDeviceLabel(entry({ device_name: "  " }))).toBe("A device");
-  });
-});
-
-describe("syncTimeLabel", () => {
-  const now = new Date(2026, 11, 7, 15, 0).getTime();
-
-  it.each([
-    { name: "today", at: new Date(2026, 11, 7, 14, 25), want: "14:25 today" },
-    { name: "just after midnight today", at: new Date(2026, 11, 7, 0, 5), want: "00:05 today" },
-    { name: "yesterday", at: new Date(2026, 11, 6, 22, 31), want: "Yesterday 22:31" },
-    { name: "earlier this year", at: new Date(2026, 11, 2, 9, 4), want: "2 December 2026 at 09:04" },
-    { name: "last year", at: new Date(2025, 0, 31, 23, 59), want: "31 January 2025 at 23:59" },
-  ])("labels a sync from $name", ({ at, want }) => {
-    expect(syncTimeLabel(at.toISOString(), now)).toBe(want);
   });
 });
 
