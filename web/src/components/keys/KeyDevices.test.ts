@@ -12,6 +12,7 @@ const { sync } = vi.hoisted(() => ({
     status: vi.fn(),
     devices: vi.fn(),
     history: vi.fn(),
+    log: vi.fn(),
     restore: vi.fn(),
     deleteDevice: vi.fn(),
     renameDevice: vi.fn(),
@@ -103,6 +104,7 @@ describe("device rows", () => {
   beforeEach(() => {
     document.body.replaceChildren();
     Object.values(sync).forEach((mock) => mock.mockReset());
+    sync.log.mockResolvedValue({ entries: [], next_before: null });
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-06T12:00:00Z") });
   });
 
@@ -169,6 +171,33 @@ describe("device rows", () => {
     expect(() => findButton(/^Update the app/)).toThrow();
   });
 
+  it("reloads the sync history after a device is forgotten, so its rows show the reported name", async () => {
+    await mountWith([device()]);
+    sync.deleteDevice.mockResolvedValue(undefined);
+    sync.devices.mockResolvedValue([]);
+    sync.log.mockClear();
+
+    findButton("Forget Galaxy Tab S9").click();
+    await flushPromises();
+    findButton("Forget device", dialog()).click();
+    await flushPromises();
+
+    await vi.waitFor(() => expect(sync.log).toHaveBeenCalledWith("key1", { filter: "all" }));
+  });
+
+  it("reloads the sync history after a rename, so its rows show the new name", async () => {
+    await mountWith([device()]);
+    sync.renameDevice.mockResolvedValue(device({ display_name: "Kitchen tablet" }));
+    sync.devices.mockResolvedValue([device({ display_name: "Kitchen tablet" })]);
+    await openRename("Galaxy Tab S9");
+    sync.log.mockClear();
+
+    await typeName("Kitchen tablet");
+    await submitDialog();
+
+    await vi.waitFor(() => expect(sync.log).toHaveBeenCalledWith("key1", { filter: "all" }));
+  });
+
   it("shows a device by the name it was given", async () => {
     await mountWith([device({ display_name: "Kitchen tablet" })]);
 
@@ -204,6 +233,7 @@ describe("renaming a device", () => {
   beforeEach(() => {
     document.body.replaceChildren();
     Object.values(sync).forEach((mock) => mock.mockReset());
+    sync.log.mockResolvedValue({ entries: [], next_before: null });
   });
 
   afterEach(() => {

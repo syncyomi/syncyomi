@@ -184,6 +184,7 @@ const forget = useMutation({
   onSuccess: (_result, device) => {
     removedAt = props.devices.findIndex((candidate) => candidate.id === device.id);
     void queryClient.invalidateQueries({ queryKey: syncKeys.devices(props.keyValue) });
+    void queryClient.invalidateQueries({ queryKey: syncKeys.log(props.keyValue) });
     toast.success(`${deviceName(device)} forgotten`);
   },
   onError: () => {

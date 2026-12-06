@@ -140,6 +140,7 @@ const rename = useMutation({
       list?.map((device) => (device.id === renamed.id ? renamed : device)),
     );
     void queryClient.invalidateQueries({ queryKey: syncKeys.devices(props.keyValue) });
+    void queryClient.invalidateQueries({ queryKey: syncKeys.log(props.keyValue) });
     open.value = false;
     toast.success(newName ? "Device renamed" : "Name reset");
   },
