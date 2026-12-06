@@ -2,11 +2,11 @@
   <section :aria-labelledby="headingId">
     <Card class="gap-0 py-0">
       <CardHeader class="flex flex-wrap items-center gap-3 px-4 pt-4 pb-3 sm:px-5">
-        <div class="min-w-0 flex-[1_1_280px]">
+        <div class="min-w-0 flex-[1_1_17.5rem]">
           <h2 :id="headingId" ref="heading" class="text-base font-semibold outline-none" tabindex="-1">
             Passkeys
           </h2>
-          <CardDescription class="mt-0.5 text-[13px]">
+          <CardDescription class="mt-0.5 text-[0.8125rem]">
             Sign in with a fingerprint, face or security key.
           </CardDescription>
         </div>
@@ -49,7 +49,7 @@
             >
               <ItemContent class="min-w-0 basis-60 gap-0">
                 <ItemTitle class="block w-full wrap-anywhere">{{ passkey.name }}</ItemTitle>
-                <ItemDescription class="line-clamp-none text-[13px]">{{ usage(passkey) }}</ItemDescription>
+                <ItemDescription class="line-clamp-none text-[0.8125rem]">{{ usage(passkey) }}</ItemDescription>
               </ItemContent>
               <ItemActions>
                 <Button

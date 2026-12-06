@@ -1,7 +1,7 @@
 <template>
   <div class="flex flex-col border-t border-border px-4 pt-4 pb-3 sm:px-5">
-    <h3 class="text-[15px] font-semibold">Backups</h3>
-    <p class="mt-0.5 mb-3 text-[13px] text-muted-foreground">{{ backupIntro(status) }}</p>
+    <h3 class="text-[0.9375rem] font-semibold">Backups</h3>
+    <p class="mt-0.5 mb-3 text-[0.8125rem] text-muted-foreground">{{ backupIntro(status) }}</p>
     <span class="sr-only" role="status">{{ backupAnnouncement(schedule) }}</span>
 
     <Alert v-if="pendingNote" class="mb-1" role="note">

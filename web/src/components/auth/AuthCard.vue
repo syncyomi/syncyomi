@@ -6,7 +6,7 @@
       <span class="text-xl font-semibold">SyncYomi</span>
       <span class="text-muted-foreground">Your library, the same on every device.</span>
     </div>
-    <main class="w-full max-w-[380px]">
+    <main class="w-full max-w-95">
       <Card class="gap-4 p-6">
         <CardHeader class="grid-rows-none px-0">
           <h1 class="text-xl font-semibold tracking-[-0.01em]">{{ title }}</h1>

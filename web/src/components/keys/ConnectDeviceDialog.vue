@@ -19,7 +19,7 @@
             <Item as="li" :class="STEP_CLASS" variant="outline">
               <ItemMedia><StepNumber state="plain" :step="1" /></ItemMedia>
               <ItemContent class="min-w-0 gap-0.5">
-                <ItemTitle><h3 class="text-[15px] font-semibold">Open the app's sync settings</h3></ItemTitle>
+                <ItemTitle><h3 class="text-[0.9375rem] font-semibold">Open the app's sync settings</h3></ItemTitle>
                 <ItemDescription class="line-clamp-none">
                   Go to Settings, Data and storage, and choose SyncYomi.
                 </ItemDescription>
@@ -30,7 +30,7 @@
               <ItemMedia><StepNumber state="plain" :step="2" /></ItemMedia>
               <ItemContent class="min-w-0 gap-3">
                 <div class="flex flex-col gap-0.5">
-                  <ItemTitle><h3 class="text-[15px] font-semibold">Scan the code or enter the details</h3></ItemTitle>
+                  <ItemTitle><h3 class="text-[0.9375rem] font-semibold">Scan the code or enter the details</h3></ItemTitle>
                   <ItemDescription class="line-clamp-none">The code fills in the key.</ItemDescription>
                 </div>
                 <div class="flex flex-wrap items-stretch gap-4">
@@ -49,17 +49,17 @@
                       :value="apiKey.key"
                     />
                   </div>
-                  <dl class="flex min-w-0 flex-[1_1_240px] flex-col justify-between gap-3">
+                  <dl class="flex min-w-0 flex-[1_1_15rem] flex-col justify-between gap-3">
                     <div class="flex flex-col gap-1">
-                      <dt class="text-[13px] text-muted-foreground">Server address</dt>
+                      <dt class="text-[0.8125rem] text-muted-foreground">Server address</dt>
                       <dd v-if="address.kind === 'reachable'">
                         <CopyField subject="server address" :value="address.address" />
                       </dd>
                       <dd v-else-if="address.kind === 'network'" class="flex flex-col gap-1">
                         <CopyField subject="server address" :value="address.addresses[0]" />
-                        <p class="text-[13px] text-muted-foreground">This computer's address on your network.</p>
+                        <p class="text-[0.8125rem] text-muted-foreground">This computer's address on your network.</p>
                         <template v-if="otherAddresses.length > 0">
-                          <p class="mt-2 text-[13px] text-muted-foreground">Or, on another network:</p>
+                          <p class="mt-2 text-[0.8125rem] text-muted-foreground">Or, on another network:</p>
                           <CopyField
                             v-for="other in otherAddresses"
                             :key="other"
@@ -73,7 +73,7 @@
                       </dd>
                     </div>
                     <div class="flex flex-col gap-1">
-                      <dt class="text-[13px] text-muted-foreground">API key</dt>
+                      <dt class="text-[0.8125rem] text-muted-foreground">API key</dt>
                       <dd>
                         <CopyField subject="API key" :value="apiKey.key">
                           <template v-if="revealed">{{ apiKey.key }}</template>
@@ -104,7 +104,7 @@
               <ItemMedia><StepNumber state="plain" :step="3" /></ItemMedia>
               <ItemContent class="min-w-0 gap-2.5">
                 <div class="flex flex-col gap-0.5">
-                  <ItemTitle><h3 class="text-[15px] font-semibold">Tap "Sync now" in the app</h3></ItemTitle>
+                  <ItemTitle><h3 class="text-[0.9375rem] font-semibold">Tap "Sync now" in the app</h3></ItemTitle>
                   <ItemDescription class="line-clamp-none">
                     The first sync can take a minute.
                   </ItemDescription>
@@ -120,7 +120,7 @@
             @animationend="showHelp"
           >
             <div class="flex flex-col gap-2 px-4 py-4 sm:px-6">
-              <h3 class="text-[15px] font-semibold">Troubleshooting</h3>
+              <h3 class="text-[0.9375rem] font-semibold">Troubleshooting</h3>
               <ul class="flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
                 <li>Open the server address in the device's browser. It should show the sign-in page.</li>
                 <li>Behind a reverse proxy with HTTPS, the address starts with https://.</li>

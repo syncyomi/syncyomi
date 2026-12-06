@@ -10,7 +10,7 @@
 
         <template v-if="explanation.fix">
           <Separator class="bg-callout-attention-border" />
-          <h4 class="text-[15px] font-semibold text-callout-attention-heading">How to fix it</h4>
+          <h4 class="text-[0.9375rem] font-semibold text-callout-attention-heading">How to fix it</h4>
           <p>{{ explanation.fix.text }}</p>
           <CopyField
             v-if="explanation.fix.code"
@@ -18,7 +18,7 @@
             subject="setting name"
             :value="explanation.fix.code"
           />
-          <p v-if="explanation.note" class="text-[13px]">{{ explanation.note }}</p>
+          <p v-if="explanation.note" class="text-[0.8125rem]">{{ explanation.note }}</p>
         </template>
 
         <template v-if="explanation.nothingLost">

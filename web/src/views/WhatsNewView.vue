@@ -1,7 +1,9 @@
 <template>
   <PageHeader description="Every change to SyncYomi, and who made it." title="What's new" />
-  <UpdateCard v-if="release" :current-version="config?.version ?? ''" :release="release" />
-  <ReleaseHistory />
+  <div class="flex w-full max-w-240 flex-col gap-5">
+    <UpdateCard v-if="release" :current-version="config?.version ?? ''" :release="release" />
+    <ReleaseHistory />
+  </div>
 </template>
 
 <script lang="ts" setup>

@@ -29,13 +29,13 @@
       </CardHeader>
       <Separator />
       <CardFooter class="flex-wrap gap-2 px-4 py-3 sm:px-5">
-        <span :id="eventsLabelId" class="mr-1 text-[13px] text-muted-foreground">Sends when</span>
+        <span :id="eventsLabelId" class="mr-1 text-[0.8125rem] text-muted-foreground">Sends when</span>
         <ul v-if="events.length" :aria-labelledby="eventsLabelId" class="flex flex-wrap gap-2">
           <li v-for="event in events" :key="event">
-            <Badge class="text-[13px] font-normal" variant="outline">{{ eventPhrase(event) }}</Badge>
+            <Badge class="text-[0.8125rem] font-normal" variant="outline">{{ eventPhrase(event) }}</Badge>
           </li>
         </ul>
-        <span v-else class="text-[13px] text-muted-foreground">No events chosen</span>
+        <span v-else class="text-[0.8125rem] text-muted-foreground">No events chosen</span>
         <span class="grow" />
         <Button
           :aria-disabled="sendTest.isPending.value ? 'true' : undefined"

@@ -246,11 +246,14 @@ describe("AppShell", () => {
   });
 
   it("keeps the page's main action on the description row", async () => {
-    await mountAt("/notifications");
+    await mountAt("/keys", {
+      ...SCREEN_STUBS,
+      NewKeyDialog: { name: "NewKeyDialog", template: "<button type='button'>New API key</button>" },
+    });
 
     const sentence = document.querySelector("main > header ~ * p");
     const row = sentence?.parentElement;
-    expect([...(row?.querySelectorAll("button") ?? [])].map((button) => textOf(button))).toEqual(["Add notification"]);
+    expect([...(row?.querySelectorAll("button") ?? [])].map((button) => textOf(button))).toEqual(["New API key"]);
   });
 
   it("moves focus to the new page's heading after navigation", async () => {

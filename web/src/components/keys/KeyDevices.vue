@@ -2,7 +2,7 @@
   <div class="flex flex-col border-t border-border px-4 pt-4 pb-2 sm:px-5">
     <h3
       ref="heading"
-      class="self-start rounded-sm text-[15px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      class="self-start rounded-sm text-[0.9375rem] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       tabindex="-1"
     >
       Devices

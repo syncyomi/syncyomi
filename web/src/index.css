@@ -141,6 +141,18 @@
   }
 }
 
+@media (min-width: 2560px) {
+  html {
+    font-size: 112.5%;
+  }
+}
+
+@media (min-width: 3840px) {
+  html {
+    font-size: 125%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-slot="sidebar"],
   [data-slot="sidebar"] *,

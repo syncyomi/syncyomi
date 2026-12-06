@@ -38,7 +38,7 @@
         </p>
       </div>
 
-      <p v-if="thanks" class="border-t px-6 py-3.5 text-[13px] text-muted-foreground">
+      <p v-if="thanks" class="border-t px-6 py-3.5 text-[0.8125rem] text-muted-foreground">
         <template v-for="(part, index) in thanks" :key="index"
           ><span v-if="part.kind === 'name'" class="font-medium text-foreground">{{ part.value }}</span
           ><template v-else>{{ part.value }}</template></template

@@ -5,8 +5,8 @@
   />
   <LiveLogViewer />
   <div class="flex flex-wrap items-start gap-4">
-    <LogFiles class="flex-[2_1_420px]" />
-    <LogLevelSetting class="flex-[1_1_260px]" />
+    <LogFiles class="flex-[2_1_26.25rem]" />
+    <LogLevelSetting class="flex-[1_1_16.25rem]" />
   </div>
 </template>
 

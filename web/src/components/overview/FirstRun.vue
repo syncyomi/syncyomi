@@ -4,8 +4,8 @@
       <Card class="gap-0 py-0">
         <CardHeader class="gap-2.5 px-4 py-4 sm:px-5">
           <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <h2 :id="setupId" class="flex-[1_1_200px] text-base font-semibold">Get set up</h2>
-            <span class="text-[13px] text-muted-foreground">{{ progress.text }}</span>
+            <h2 :id="setupId" class="flex-[1_1_12.5rem] text-base font-semibold">Get set up</h2>
+            <span class="text-[0.8125rem] text-muted-foreground">{{ progress.text }}</span>
           </div>
           <Progress
             class="bg-secondary [&>[data-slot=progress-indicator]]:bg-link"
@@ -63,13 +63,13 @@
     </section>
 
     <section :aria-labelledby="laterId" class="flex flex-col gap-3">
-      <h2 :id="laterId" class="text-[15px] font-semibold">Recommended</h2>
-      <ul class="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3" role="list">
+      <h2 :id="laterId" class="text-[0.9375rem] font-semibold">Recommended</h2>
+      <ul class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3" role="list">
         <li v-if="suggestPasskey">
           <Item as-child :class="CARD_LINK" variant="outline">
             <RouterLink :to="{ name: 'Settings' }">
               <span class="font-semibold">Add passkey</span>
-              <span class="text-[13px] text-muted-foreground">Sign in without your password.</span>
+              <span class="text-[0.8125rem] text-muted-foreground">Sign in without your password.</span>
             </RouterLink>
           </Item>
         </li>
@@ -77,7 +77,7 @@
           <Item as-child :class="CARD_LINK" variant="outline">
             <RouterLink :to="{ name: 'Notifications' }">
               <span class="font-semibold">Set up notifications</span>
-              <span class="text-[13px] text-muted-foreground">Get a message when a sync fails.</span>
+              <span class="text-[0.8125rem] text-muted-foreground">Get a message when a sync fails.</span>
             </RouterLink>
           </Item>
         </li>
@@ -85,7 +85,7 @@
           <Item as-child :class="CARD_LINK" variant="outline">
             <ExternalLink :href="REVERSE_PROXY_GUIDE">
               <span class="font-semibold">Use a reverse proxy</span>
-              <span class="text-[13px] text-muted-foreground">Reach the server from outside your network.</span>
+              <span class="text-[0.8125rem] text-muted-foreground">Reach the server from outside your network.</span>
             </ExternalLink>
           </Item>
         </li>
@@ -114,8 +114,8 @@ import { SETUP_STEPS, setupProgress, type FirstRunStage } from "./overviewModel"
 
 const REVERSE_PROXY_GUIDE = "https://github.com/SyncYomi/SyncYomi#configuration-for-reverse-proxy-users";
 const STEP_CLASS = "gap-x-3.5 gap-y-3 rounded-none border-x-0 border-b-0 px-4 py-3.5 sm:px-5";
-const TEXT_CLASS = "min-w-0 flex-[1_1_220px] gap-0";
-const HINT_CLASS = "line-clamp-none text-[13px] text-pretty break-words";
+const TEXT_CLASS = "min-w-0 flex-[1_1_13.75rem] gap-0";
+const HINT_CLASS = "line-clamp-none text-[0.8125rem] text-pretty break-words";
 const CARD_LINK = "h-full min-h-18 flex-col items-start gap-0.5 rounded-lg bg-card px-4 py-3.5 hover:bg-accent";
 
 const props = defineProps<{ stage: FirstRunStage }>();
