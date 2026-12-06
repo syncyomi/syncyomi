@@ -1,24 +1,20 @@
 <template>
   <div v-if="listQuery.isLoading.value" aria-busy="true" class="flex flex-col gap-5">
     <span class="sr-only">Loading notifications</span>
-    <div
-      v-for="placeholder in 2"
-      :key="placeholder"
-      class="flex flex-col gap-3 rounded-lg border border-border bg-card p-5"
-    >
-      <Skeleton class="h-5 w-40" />
-      <Skeleton class="h-4 w-64 max-w-full" />
-    </div>
+    <Card v-for="placeholder in 2" :key="placeholder" class="gap-3 py-5">
+      <CardHeader class="gap-3 px-5">
+        <Skeleton class="h-5 w-40" />
+        <Skeleton class="h-4 w-64 max-w-full" />
+      </CardHeader>
+    </Card>
   </div>
 
-  <div
-    v-else-if="listQuery.isError.value"
-    class="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-card p-5"
-    role="alert"
-  >
-    <p class="grow">Could not load your notifications.</p>
-    <Button class="min-h-11 px-4" variant="outline" @click="listQuery.refetch()">Try again</Button>
-  </div>
+  <Alert v-else-if="listQuery.isError.value">
+    <AlertTitle class="line-clamp-none">Could not load your notifications.</AlertTitle>
+    <AlertDescription class="mt-2">
+      <Button class="min-h-11 px-4" variant="outline" @click="listQuery.refetch()">Try again</Button>
+    </AlertDescription>
+  </Alert>
 
   <template v-else>
     <ul v-if="list.length" aria-label="Notifications" class="flex flex-col gap-5">
@@ -31,24 +27,25 @@
       </li>
     </ul>
 
-    <section
-      :aria-labelledby="addHeadingId"
-      class="flex flex-col gap-3 rounded-lg border border-dashed border-input p-4 sm:p-5"
-    >
-      <div>
-        <h2 :id="addHeadingId" class="text-[15px] font-semibold">
-          {{ list.length ? "Add another" : "Where should messages go?" }}
-        </h2>
-        <p v-if="list.length" class="mt-0.5 text-[13px] text-muted-foreground">
-          Pick where the messages should go.
-        </p>
-        <p v-else class="mt-0.5 text-muted-foreground">
-          Notifications send a message to Discord, Telegram, ntfy, Notifiarr or your own webhook
-          when something happens on the server: a sync starts, finishes or fails, a login is
-          blocked, or an update is out. Pick where the messages should go to set one up.
-        </p>
-      </div>
-      <TypePicker @pick="openCreate" />
+    <section :aria-labelledby="addHeadingId">
+      <Card class="gap-3 border-dashed border-input bg-transparent py-4 shadow-none sm:py-5">
+        <CardHeader class="gap-0.5 px-4 sm:px-5">
+          <h2 :id="addHeadingId" class="text-[15px] font-semibold">
+            {{ list.length ? "Add another" : "Where should messages go?" }}
+          </h2>
+          <CardDescription v-if="list.length" class="text-[13px]">
+            Pick where the messages should go.
+          </CardDescription>
+          <CardDescription v-else>
+            Notifications send a message to Discord, Telegram, ntfy, Notifiarr or your own webhook
+            when something happens on the server: a sync starts, finishes or fails, a login is
+            blocked, or an update is out. Pick where the messages should go to set one up.
+          </CardDescription>
+        </CardHeader>
+        <CardContent class="px-4 sm:px-5">
+          <TypePicker @pick="openCreate" />
+        </CardContent>
+      </Card>
     </section>
   </template>
 
@@ -65,7 +62,9 @@ import { computed, nextTick, ref, useId, watch, type ComponentPublicInstance } f
 import { useQuery } from "@tanstack/vue-query";
 import { notificationsQuery } from "@/api/notificationQueries";
 import type { Notification, NotificationType } from "@/types/Notification";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import NotificationCard from "./NotificationCard.vue";
 import NotificationDialog from "./NotificationDialog.vue";

@@ -1,106 +1,107 @@
 <template>
-  <form ref="formElement" class="grid gap-5" novalidate @submit.prevent="save">
-    <div class="grid gap-2">
-      <Label :for="inputId('name')">Name</Label>
-      <Input
-        :id="inputId('name')"
-        ref="nameInput"
-        v-model="draft.name"
-        :aria-describedby="describedBy('name')"
-        :aria-invalid="errors.name ? 'true' : undefined"
-        autocomplete="off"
-        class="h-11"
-      />
-      <p v-if="errors.name" :id="errorId('name')" class="text-sm text-destructive">{{ errors.name }}</p>
-    </div>
-
-    <div v-for="field in fields" :key="field.key" class="grid gap-2">
-      <Label :for="inputId(field.key)">{{ field.label }}</Label>
-      <SecretInput
-        v-if="field.secret"
-        :id="inputId(field.key)"
-        v-model="draft[field.key]"
-        :aria-describedby="describedBy(field.key, field)"
-        :aria-invalid="errors[field.key] ? 'true' : undefined"
-        :noun="field.noun"
-        :placeholder="field.placeholder"
-      />
-      <Input
-        v-else
-        :id="inputId(field.key)"
-        v-model="draft[field.key]"
-        :aria-describedby="describedBy(field.key, field)"
-        :aria-invalid="errors[field.key] ? 'true' : undefined"
-        autocomplete="off"
-        class="h-11"
-        :placeholder="field.placeholder"
-      />
-      <p v-if="field.help" :id="helpId(field.key)" class="text-[13px] text-muted-foreground">
-        {{ field.help }}
-      </p>
-      <p v-if="errors[field.key]" :id="errorId(field.key)" class="text-sm text-destructive">
-        {{ errors[field.key] }}
-      </p>
-    </div>
-
-    <fieldset ref="eventList" class="grid" :aria-describedby="errors.events ? errorId('events') : undefined">
-      <legend class="mb-1 text-sm font-medium">Sends when</legend>
-      <label
-        v-for="event in EVENTS"
-        :key="event.value"
-        class="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
-      >
-        <input
-          v-model="draft.events"
-          class="size-4 shrink-0 accent-primary"
-          type="checkbox"
-          :value="event.value"
+  <form ref="formElement" class="flex min-h-0 flex-col" novalidate @submit.prevent="save">
+    <div class="grid min-h-0 flex-1 gap-5 overflow-y-auto px-4 pt-1 pb-5 sm:px-6">
+      <Field :data-invalid="errors.name ? 'true' : undefined">
+        <FieldLabel :for="inputId('name')">Name</FieldLabel>
+        <Input
+          :id="inputId('name')"
+          ref="nameInput"
+          v-model="draft.name"
+          :aria-describedby="describedBy('name')"
+          :aria-invalid="errors.name ? 'true' : undefined"
+          autocomplete="off"
+          class="h-11"
         />
-        <span>{{ sentenceCase(event.phrase) }}</span>
-      </label>
-      <p v-if="errors.events" :id="errorId('events')" class="text-sm text-destructive">
-        {{ errors.events }}
-      </p>
-    </fieldset>
+        <FieldError v-if="errors.name" :id="errorId('name')" role="none">{{ errors.name }}</FieldError>
+      </Field>
 
-    <p v-if="saveError" class="text-sm text-destructive" role="alert">{{ saveError }}</p>
+      <Field v-for="field in fields" :key="field.key" :data-invalid="errors[field.key] ? 'true' : undefined">
+        <FieldLabel :for="inputId(field.key)">{{ field.label }}</FieldLabel>
+        <SecretInput
+          v-if="field.secret"
+          :id="inputId(field.key)"
+          v-model="draft[field.key]"
+          :aria-describedby="describedBy(field.key, field)"
+          :aria-invalid="errors[field.key] ? 'true' : undefined"
+          :noun="field.noun"
+          :placeholder="field.placeholder"
+        />
+        <Input
+          v-else
+          :id="inputId(field.key)"
+          v-model="draft[field.key]"
+          :aria-describedby="describedBy(field.key, field)"
+          :aria-invalid="errors[field.key] ? 'true' : undefined"
+          autocomplete="off"
+          class="h-11"
+          :placeholder="field.placeholder"
+        />
+        <FieldDescription v-if="field.help" :id="helpId(field.key)">{{ field.help }}</FieldDescription>
+        <FieldError v-if="errors[field.key]" :id="errorId(field.key)" role="none">
+          {{ errors[field.key] }}
+        </FieldError>
+      </Field>
 
-    <div class="flex flex-wrap items-center gap-2">
-      <Button
-        v-if="mode === 'edit'"
-        class="min-h-11 px-3 text-destructive"
-        type="button"
-        variant="ghost"
-        @click="deleteOpen = true"
+      <FieldSet
+        ref="eventList"
+        :aria-describedby="errors.events ? errorId('events') : undefined"
+        class="gap-0"
+        :data-invalid="errors.events ? 'true' : undefined"
       >
-        Delete
-      </Button>
-      <Button
-        v-else
-        class="min-h-11 px-3"
-        type="button"
-        variant="ghost"
-        @click="emit('changeType')"
-      >
-        Change type
-      </Button>
-      <span class="grow" />
-      <Button
-        :aria-disabled="sendTest.isPending.value ? 'true' : undefined"
-        class="min-h-11 px-3.5 aria-disabled:opacity-60"
-        type="button"
-        variant="outline"
-        @click="test"
-      >
-        Send a test
-      </Button>
-      <Button
-        :aria-disabled="persist.isPending.value ? 'true' : undefined"
-        class="min-h-11 px-4 aria-disabled:opacity-60"
-        type="submit"
-      >
-        Save
-      </Button>
+        <FieldLegend class="mb-1" variant="label">Sends when</FieldLegend>
+        <Field v-for="event in EVENTS" :key="event.value" orientation="horizontal">
+          <Checkbox
+            :id="eventId(event.value)"
+            :model-value="draft.events.includes(event.value)"
+            @update:model-value="setEvent(event.value, $event === true)"
+          />
+          <FieldLabel class="font-normal" :for="eventId(event.value)">{{ sentenceCase(event.phrase) }}</FieldLabel>
+        </Field>
+        <FieldError v-if="errors.events" :id="errorId('events')" role="none">{{ errors.events }}</FieldError>
+      </FieldSet>
+    </div>
+
+    <div class="flex shrink-0 flex-col gap-3 border-t px-4 py-4 sm:px-6">
+      <Alert v-if="saveError" variant="destructive">
+        <AlertDescription>{{ saveError }}</AlertDescription>
+      </Alert>
+      <DialogFooter class="flex-row flex-wrap items-center gap-2 sm:justify-start">
+        <Button
+          v-if="mode === 'edit'"
+          class="min-h-11 px-3 text-destructive"
+          type="button"
+          variant="ghost"
+          @click="deleteOpen = true"
+        >
+          Delete
+        </Button>
+        <Button
+          v-else
+          class="min-h-11 px-3"
+          type="button"
+          variant="ghost"
+          @click="emit('changeType')"
+        >
+          Change type
+        </Button>
+        <span class="grow" />
+        <Button
+          :aria-disabled="sendTest.isPending.value ? 'true' : undefined"
+          class="min-h-11 px-3.5 aria-disabled:opacity-60"
+          type="button"
+          variant="outline"
+          @click="test"
+        >
+          Send a test
+        </Button>
+        <Button
+          :aria-disabled="persist.isPending.value ? 'true' : undefined"
+          class="min-h-11 px-4 aria-disabled:opacity-60"
+          type="submit"
+        >
+          Save
+        </Button>
+      </DialogFooter>
     </div>
 
     <ConfirmDialog
@@ -120,12 +121,15 @@
 import { computed, nextTick, onMounted, reactive, ref, useId, useTemplateRef } from "vue";
 import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
-import type { Notification } from "@/types/Notification";
+import type { Notification, NotificationEvent } from "@/types/Notification";
 import { focusElement } from "@/lib/focus";
 import { APIClient } from "@/api/APIClient";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { DialogFooter } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import SecretInput from "@/components/common/SecretInput.vue";
 import { describeDeliveryError } from "./deliveryError";
@@ -153,7 +157,7 @@ const emit = defineEmits<{ done: []; deleted: []; changeType: [] }>();
 const idPrefix = useId();
 const queryClient = useQueryClient();
 const nameInput = useTemplateRef<InstanceType<typeof Input>>("nameInput");
-const eventList = useTemplateRef<HTMLFieldSetElement>("eventList");
+const eventList = useTemplateRef<InstanceType<typeof FieldSet>>("eventList");
 const formElement = useTemplateRef<HTMLFormElement>("formElement");
 const draft = reactive<Draft>({ ...props.initial, events: [...props.initial.events] });
 const attempted = ref(false);
@@ -166,6 +170,17 @@ const errors = computed<DraftErrors>(() => (attempted.value ? validateDraft(draf
 const inputId = (key: InputKey) => `${idPrefix}-${key}`;
 const errorId = (key: ErrorKey) => `${idPrefix}-${key}-error`;
 const helpId = (key: InputKey) => `${idPrefix}-${key}-help`;
+const eventId = (event: NotificationEvent) => `${idPrefix}-event-${event}`;
+
+const setEvent = (event: NotificationEvent, checked: boolean) => {
+  const others = draft.events.filter((chosen) => chosen !== event);
+  draft.events = checked ? [...others, event] : others;
+};
+
+const firstEventBox = (): Element | null => {
+  const fieldset: unknown = eventList.value?.$el;
+  return fieldset instanceof HTMLElement ? fieldset.querySelector("[role='checkbox']") : null;
+};
 
 const describedBy = (key: InputKey, field?: FieldSpec): string | undefined => {
   const ids = [field?.help ? helpId(key) : "", errors.value[key] ? errorId(key) : ""].filter(Boolean);
@@ -180,7 +195,7 @@ const focusFirstInvalid = (current: DraftErrors) => {
   } else if (invalid) {
     focusElement(formElement.value?.querySelector(`[id="${inputId(invalid)}"]`));
   } else if (current.events) {
-    focusElement(eventList.value?.querySelector("input"));
+    focusElement(firstEventBox());
   }
 };
 

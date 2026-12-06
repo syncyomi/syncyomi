@@ -1,62 +1,61 @@
 <template>
-  <section
-    :aria-labelledby="titleId"
-    class="flex flex-col rounded-lg border border-border bg-card text-card-foreground"
-  >
-    <div class="flex items-center gap-4 px-4 py-4 sm:px-5">
-      <div class="flex min-w-0 flex-1 flex-col">
+  <section :aria-labelledby="titleId">
+    <Card class="gap-0 py-0">
+      <CardHeader class="gap-0 px-4 py-4 sm:px-5">
         <h2
           :id="titleId"
           ref="heading"
-          class="self-start rounded-sm text-base font-semibold break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          class="self-start justify-self-start rounded-sm text-base font-semibold break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           tabindex="-1"
         >
           {{ notification.name }}
         </h2>
-        <span class="text-muted-foreground">
+        <CardDescription>
           {{ typeLabel(notification.type) }}<template v-if="!notification.enabled"> · turned off</template>
-        </span>
-      </div>
-      <label class="flex min-h-11 shrink-0 cursor-pointer items-center gap-3">
-        <span class="text-sm text-muted-foreground">{{ notification.enabled ? "On" : "Off" }}</span>
-        <Switch
-          :aria-label="`Send to ${notification.name}`"
-          :model-value="notification.enabled"
-          @update:model-value="toggle.mutate(Boolean($event))"
-        />
-      </label>
-    </div>
-    <div class="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 sm:px-5">
-      <span :id="eventsLabelId" class="mr-1 text-[13px] text-muted-foreground">Sends when</span>
-      <ul v-if="events.length" :aria-labelledby="eventsLabelId" class="flex flex-wrap gap-2">
-        <li
-          v-for="event in events"
-          :key="event"
-          class="rounded-full border border-input px-2.5 py-0.5 text-[13px]"
+        </CardDescription>
+        <CardAction class="self-center">
+          <Field class="gap-3" orientation="horizontal">
+            <FieldLabel class="min-h-11 font-normal text-muted-foreground" :for="switchId">
+              {{ notification.enabled ? "On" : "Off" }}
+            </FieldLabel>
+            <Switch
+              :id="switchId"
+              :aria-label="`Send to ${notification.name}`"
+              :model-value="notification.enabled"
+              @update:model-value="toggle.mutate(Boolean($event))"
+            />
+          </Field>
+        </CardAction>
+      </CardHeader>
+      <Separator />
+      <CardFooter class="flex-wrap gap-2 px-4 py-3 sm:px-5">
+        <span :id="eventsLabelId" class="mr-1 text-[13px] text-muted-foreground">Sends when</span>
+        <ul v-if="events.length" :aria-labelledby="eventsLabelId" class="flex flex-wrap gap-2">
+          <li v-for="event in events" :key="event">
+            <Badge class="text-[13px] font-normal" variant="outline">{{ eventPhrase(event) }}</Badge>
+          </li>
+        </ul>
+        <span v-else class="text-[13px] text-muted-foreground">No events chosen yet</span>
+        <span class="grow" />
+        <Button
+          :aria-disabled="sendTest.isPending.value ? 'true' : undefined"
+          :aria-label="`Send a test to ${notification.name}`"
+          class="min-h-11 px-3 text-link aria-disabled:opacity-60"
+          variant="ghost"
+          @click="sendTest.isPending.value || sendTest.mutate()"
         >
-          {{ eventPhrase(event) }}
-        </li>
-      </ul>
-      <span v-else class="text-[13px] text-muted-foreground">No events chosen yet</span>
-      <span class="grow" />
-      <Button
-        :aria-disabled="sendTest.isPending.value ? 'true' : undefined"
-        :aria-label="`Send a test to ${notification.name}`"
-        class="min-h-11 px-3 text-link aria-disabled:opacity-60"
-        variant="ghost"
-        @click="sendTest.isPending.value || sendTest.mutate()"
-      >
-        Send a test
-      </Button>
-      <Button
-        :aria-label="`Edit ${notification.name}`"
-        class="min-h-11 px-3.5"
-        variant="outline"
-        @click="emit('edit')"
-      >
-        Edit
-      </Button>
-    </div>
+          Send a test
+        </Button>
+        <Button
+          :aria-label="`Edit ${notification.name}`"
+          class="min-h-11 px-3.5"
+          variant="outline"
+          @click="emit('edit')"
+        >
+          Edit
+        </Button>
+      </CardFooter>
+    </Card>
   </section>
 </template>
 
@@ -67,7 +66,11 @@ import { toast } from "vue-sonner";
 import type { Notification } from "@/types/Notification";
 import { APIClient } from "@/api/APIClient";
 import { focusElement } from "@/lib/focus";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { describeDeliveryError } from "./deliveryError";
 import { eventPhrase, typeLabel } from "./notificationModel";
@@ -79,6 +82,7 @@ const emit = defineEmits<{ edit: [] }>();
 
 const titleId = useId();
 const eventsLabelId = useId();
+const switchId = useId();
 const heading = useTemplateRef<HTMLElement>("heading");
 const queryClient = useQueryClient();
 const events = computed(() => props.notification.events ?? []);

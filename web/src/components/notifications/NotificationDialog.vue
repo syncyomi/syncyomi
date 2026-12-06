@@ -1,14 +1,17 @@
 <template>
   <Dialog v-model:open="open">
-    <DialogContent class="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
-      <DialogHeader>
+    <DialogContent class="flex max-h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+      <DialogHeader class="shrink-0 px-4 pt-6 pb-4 sm:px-6">
         <DialogTitle class="pr-8 break-words">{{ title }}</DialogTitle>
         <DialogDescription>{{ description }}</DialogDescription>
       </DialogHeader>
-      <TypePicker v-if="!activeType" autofocus @pick="chosenType = $event" />
+      <div v-if="!activeType" class="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-6 sm:px-6">
+        <TypePicker autofocus @pick="chosenType = $event" />
+      </div>
       <NotificationForm
         v-else
         :key="`${notification?.id ?? 'new'}-${activeType}`"
+        class="flex-1"
         :initial="initialDraft"
         :mode="notification ? 'edit' : 'create'"
         @change-type="chosenType = null"

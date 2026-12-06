@@ -45,12 +45,17 @@ const fill = async (label: string, value: string) => {
   await flushPromises();
 };
 
-const check = async (label: string) => {
-  const box = [...dialog().querySelectorAll<HTMLInputElement>("input[type='checkbox']")].find(
-    (input) => input.closest("label")?.textContent?.trim() === label,
+const checkbox = (label: string): HTMLElement => {
+  const element = [...dialog().querySelectorAll("label")].find(
+    (candidate) => candidate.textContent?.trim() === label,
   );
-  if (!box) throw new Error(`No checkbox ${label}`);
-  box.click();
+  const box = document.getElementById(element?.htmlFor ?? "");
+  if (box?.getAttribute("role") !== "checkbox") throw new Error(`No checkbox ${label}`);
+  return box;
+};
+
+const check = async (label: string) => {
+  checkbox(label).click();
   await flushPromises();
 };
 
@@ -124,7 +129,7 @@ describe("NotificationDialog", () => {
     expect(events?.getAttribute("aria-describedby")).toBeTruthy();
     const errorId = events?.getAttribute("aria-describedby") ?? "";
     expect(document.getElementById(errorId)?.textContent).toContain("Choose at least one event");
-    expect(document.activeElement).toBe(events?.querySelector("input[type='checkbox']"));
+    expect(document.activeElement).toBe(events?.querySelector("[role='checkbox']"));
   });
 
   it("goes back to the first type when the type is changed", async () => {
@@ -260,6 +265,23 @@ describe("NotificationDialog", () => {
 
     expect(notifications.update).toHaveBeenCalledWith(
       expect.objectContaining({ id: 7, name: "Failures", webhook: saved.webhook, events: ["SYNC_FAILED"] }),
+    );
+  });
+
+  it("shows the saved events as checked and saves the events left checked", async () => {
+    notifications.update.mockResolvedValue(undefined);
+    await mountDialog({ notification: saved });
+    expect(checkbox("A sync fails").getAttribute("aria-checked")).toBe("true");
+    expect(checkbox("A sync has an error").getAttribute("aria-checked")).toBe("false");
+
+    await check("A sync fails");
+    await check("A sync has an error");
+    expect(checkbox("A sync fails").getAttribute("aria-checked")).toBe("false");
+    findButton("Save", dialog()).click();
+    await flushPromises();
+
+    expect(notifications.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 7, events: ["SYNC_ERROR"] }),
     );
   });
 
