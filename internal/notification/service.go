@@ -173,66 +173,17 @@ func (s *service) Test(ctx context.Context, notification domain.Notification) er
 
 	var agent domain.NotificationSender
 
-	// send test events
 	events := []domain.NotificationPayload{
 		{
-			Subject:   "Test Notification",
-			Message:   "syncyomi goes brr!!",
-			Event:     domain.NotificationEventTest,
-			Timestamp: time.Now(),
-		},
-		{
-			Subject:   "New Sync Initiated!",
-			Message:   "Sync Started BETWEEN DEVICE {Device Name? (Device ID)} AND SERVER {Server Name? (Server ID)}",
-			Event:     domain.NotificationEventSyncStarted,
-			Timestamp: time.Now(),
-		},
-		{
-			Subject:   "Sync Completed Successfully!",
-			Message:   "Sync Completed BETWEEN DEVICE {Device Name? (Device ID)} AND SERVER {Server Name? (Server ID)}",
+			Subject:   "Test: Sync completed",
+			Message:   "Your library finished syncing from device **Pixel 9**. All set with **phone**.",
 			Event:     domain.NotificationEventSyncSuccess,
 			Timestamp: time.Now(),
 		},
 		{
-			Subject:   "Sync Failed!",
-			Message:   "Syncing FAILED BETWEEN DEVICE {Device Name? (Device ID)} AND SERVER {Server Name? (Server ID)}",
+			Subject:   "Test: Sync failed",
+			Message:   "Sync didn’t complete for **phone** from device **Pixel 9**. The connection dropped during the upload.",
 			Event:     domain.NotificationEventSyncFailed,
-			Timestamp: time.Now(),
-		},
-		{
-			Subject:   "Sync Error!",
-			Message:   "An error occurred during sync BETWEEN DEVICE {Device Name? (Device ID)} AND SERVER {Server Name? (Server ID)}",
-			Event:     domain.NotificationEventSyncError,
-			Timestamp: time.Now(),
-		},
-		{
-			Subject:   "Sync Cancelled",
-			Message:   "Synchronization was cancelled for device {Device Name? (Device ID)} (user {Server Name? (Server ID)})",
-			Event:     domain.NotificationEventSyncCancelled,
-			Timestamp: time.Now(),
-		},
-		{
-			Subject:   "New update available!",
-			Message:   "v1.6.0",
-			Event:     domain.NotificationEventAppUpdateAvailable,
-			Timestamp: time.Now(),
-		},
-		{
-			Subject:   "Password changed",
-			Message:   "The web UI password was changed and all other sessions were signed out",
-			Event:     domain.NotificationEventPasswordChanged,
-			Timestamp: time.Now(),
-		},
-		{
-			Subject:   "Passkey added",
-			Message:   "A passkey named Laptop was added for the web UI",
-			Event:     domain.NotificationEventPasskeyAdded,
-			Timestamp: time.Now(),
-		},
-		{
-			Subject:   "Login blocked",
-			Message:   "Too many failed logins from 203.0.113.7; it is blocked for 15 minutes",
-			Event:     domain.NotificationEventLoginBlocked,
 			Timestamp: time.Now(),
 		},
 	}
