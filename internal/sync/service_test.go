@@ -1,12 +1,14 @@
 package sync
 
 import (
+	"context"
 	"errors"
 	gosync "sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 )
 
@@ -110,4 +112,68 @@ func TestSnapshotThrottle_ArmsEachKeySeparately(t *testing.T) {
 			t.Errorf("runs = %v, want one per key", runs.keys)
 		}
 	})
+}
+
+func TestSnapshotThrottle_ReportsWhenTheNextRunIsDue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const interval = time.Minute
+		release := make(chan struct{})
+		throttle := newSnapshotThrottle(interval, func(string) { <-release })
+
+		if _, ok := throttle.dueAt("a"); ok {
+			t.Fatal("due before anything was scheduled")
+		}
+
+		armedAt := time.Now()
+		throttle.schedule("a")
+		time.Sleep(interval / 2)
+		throttle.schedule("a")
+		if due, ok := throttle.dueAt("a"); !ok || !due.Equal(armedAt.Add(interval)) {
+			t.Fatalf("due while armed = (%v, %v), want %v", due, ok, armedAt.Add(interval))
+		}
+
+		time.Sleep(interval)
+		synctest.Wait()
+		if due, ok := throttle.dueAt("a"); !ok || !due.Equal(armedAt.Add(interval)) {
+			t.Fatalf("due while the run is in flight = (%v, %v), want the elapsed %v", due, ok, armedAt.Add(interval))
+		}
+
+		close(release)
+		synctest.Wait()
+		if _, ok := throttle.dueAt("a"); ok {
+			t.Error("still due after the run finished")
+		}
+	})
+}
+
+func TestGetStatus_ReportsPayloadDueUntilRendered(t *testing.T) {
+	svc, _ := newTestService(t)
+	svc.snapshots = newSnapshotThrottle(time.Hour, func(string) {})
+	svc.scheduleSnapshot = svc.snapshots.schedule
+	ctx := context.Background()
+
+	before := time.Now()
+	sync2(t, svc, "A", 0, true, &pb.Backup{BackupManga: []*pb.BackupManga{mangaOf(1, "/m", 1, true)}})
+
+	st, err := svc.GetStatus(ctx, "key1")
+	if err != nil || st == nil {
+		t.Fatalf("status = (%+v, %v)", st, err)
+	}
+	if st.PayloadDueAt == nil || st.PayloadDueAt.Before(before.Add(time.Hour)) {
+		t.Fatalf("payload due = %v, want about an hour after the merge", st.PayloadDueAt)
+	}
+	if st.PayloadIntervalSeconds != int64(snapshotInterval/time.Second) {
+		t.Errorf("payload interval = %d s", st.PayloadIntervalSeconds)
+	}
+
+	if _, err := svc.Snapshot(ctx, "key1", 0); err != nil {
+		t.Fatal(err)
+	}
+	st, err = svc.GetStatus(ctx, "key1")
+	if err != nil || st == nil {
+		t.Fatalf("status = (%+v, %v)", st, err)
+	}
+	if st.PayloadDueAt != nil {
+		t.Errorf("payload due = %v after an on-demand render made it current, want none", st.PayloadDueAt)
+	}
 }

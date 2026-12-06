@@ -19,13 +19,13 @@ const { sync } = vi.hoisted(() => ({
 
 vi.mock("@/api/APIClient", () => ({ APIClient: { sync } }));
 
-const mountDetails = async () => {
+const mountDetails = async (queryClient = new QueryClient()) => {
   const wrapper = mount(SyncKeyDetails, {
     props: { apiKey: "key1" },
     global: {
       plugins: [
         vuetify,
-        [VueQueryPlugin, { queryClient: new QueryClient() }],
+        [VueQueryPlugin, { queryClient }],
       ],
       stubs: { ConfirmationModal: true },
     },
@@ -237,5 +237,95 @@ describe("SyncKeyDetails", () => {
     expect(wrapper.text()).toContain("No devices seen yet.");
     expect(wrapper.text()).toContain("No previous payloads kept.");
     expect(wrapper.text()).not.toContain("Legacy sync protocol in use");
+  });
+
+  const statusWithPayload = (extra: Record<string, unknown>) => ({
+    last_synced_at: "2026-12-05T13:25:19Z",
+    last_event_at: "2026-12-05T13:25:19Z",
+    last_event: "SYNC_SUCCESS",
+    last_status: "success",
+    last_device: "Phone",
+    last_message: "",
+    last_protocol: "v2",
+    data_size: 5033164,
+    data_updated_at: "2026-12-05T13:10:00Z",
+    seq: 58,
+    history_limit: 10,
+    payload_interval_seconds: 900,
+    ...extra,
+  });
+
+  it("says when newer syncs reach the stored payload", async () => {
+    const due = new Date(Date.now() + 12.5 * 60_000).toISOString();
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: due }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+
+    const wrapper = await mountDetails();
+
+    expect(wrapper.text()).toContain("Stored payload updates in 13 minutes");
+    expect(wrapper.text()).toContain(
+      "Keeps the last 10 payloads. A new one is saved at most every 15 minutes, not on every sync.",
+    );
+    expect(wrapper.text()).toContain("The first payload is saved in 13 minutes.");
+    wrapper.unmount();
+  });
+
+  it("says when the first stored payload is saved", async () => {
+    const due = new Date(Date.now() + 8.5 * 60_000).toISOString();
+    sync.status.mockResolvedValue(
+      statusWithPayload({ payload_due_at: due, data_size: 0, data_updated_at: null }),
+    );
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+
+    const wrapper = await mountDetails();
+
+    expect(wrapper.findAll("table")[0].text()).toContain("Not saved yet");
+    expect(wrapper.text()).toContain("First stored payload is saved in 9 minutes");
+    wrapper.unmount();
+  });
+
+  it("says the stored payload is being rebuilt once it is due", async () => {
+    const due = new Date(Date.now() - 5_000).toISOString();
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: due }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+
+    const wrapper = await mountDetails();
+
+    expect(wrapper.text()).toContain("Updating the stored payload…");
+    wrapper.unmount();
+  });
+
+  it("shows no pending note when the stored payload is current", async () => {
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: null }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockResolvedValue([]);
+
+    const wrapper = await mountDetails();
+
+    expect(wrapper.text()).not.toContain("Stored payload updates");
+    expect(wrapper.text()).toContain("No previous payloads kept.");
+  });
+
+  it("reloads history when one pending payload is replaced by the next", async () => {
+    const firstDue = new Date(Date.now() - 5_000).toISOString();
+    const nextDue = new Date(Date.now() + 14 * 60_000).toISOString();
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: firstDue }));
+    sync.devices.mockResolvedValue([]);
+    sync.history.mockClear();
+    sync.history.mockResolvedValue([]);
+    const queryClient = new QueryClient();
+
+    const wrapper = await mountDetails(queryClient);
+    expect(sync.history).toHaveBeenCalledTimes(1);
+
+    sync.status.mockResolvedValue(statusWithPayload({ payload_due_at: nextDue }));
+    await queryClient.refetchQueries({ queryKey: ["syncStatus", "key1"] });
+    await flushPromises();
+
+    expect(sync.history).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
   });
 });

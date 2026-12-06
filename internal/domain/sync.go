@@ -45,6 +45,9 @@ type SyncStatus struct {
 	ChapterCount  int64      `json:"chapter_count"`
 	CategoryCount int64      `json:"category_count"`
 	HistoryLimit  int        `json:"history_limit"`
+
+	PayloadDueAt           *time.Time `json:"payload_due_at"`
+	PayloadIntervalSeconds int64      `json:"payload_interval_seconds"`
 }
 
 type DeviceInfo struct {
