@@ -6,7 +6,7 @@ Every pull request that changes what someone running SyncYomi sees adds one smal
 
 Add a change file when the PR changes behaviour, fixes a bug someone could hit, or adds or corrects documentation people read.
 
-You do not need one for PRs titled `chore`, `ci`, `build`, `style`, `test`, `deps`, `refactor` or `revert`, for dependabot and release-please PRs, or when a maintainer adds the `no-changelog` label to the PR. The `change-file` check passes in those cases.
+You do not need one for PRs titled `chore`, `ci`, `build`, `style`, `test`, `deps`, `refactor` or `revert`, for dependabot PRs, or when a maintainer adds the `no-changelog` label to the PR. The `change-file` check passes in those cases. On a release PR the check stays red until the change files have been compiled, which takes about a minute after each update.
 
 ## Format
 
@@ -20,7 +20,7 @@ Sign in with a passkey: your fingerprint, face or a security key.
 ```
 
 - `type` is one of `feature`, `fix`, `docs` or `internal`. Nothing else is allowed in the front matter.
-- The text is one paragraph of plain text, 1 to 300 characters: no headings, lists, quotes, tables or blank lines, and no links, mentions or HTML (`<`, `@`, `[text](url)`). Inline code in single backticks is fine.
+- The text is one paragraph of plain text, 1 to 300 characters: no headings, lists, quotes, tables or blank lines, and no links, addresses, mentions or HTML (`<`, `@`, `://`, `[text](url)`), also not inside backticks. Other inline code in single backticks is fine. Emoji made of several joined symbols are rejected; plain ones work.
 - Say what the person running the server gets or no longer suffers from. Leave out class names, internal endpoints and PR numbers.
 
 Check your file with `go run ./tools/changes check`.

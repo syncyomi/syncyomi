@@ -50,7 +50,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           if [[ $HEAD_REPO == "$BASE_REPO" && $HEAD_REF == release-please--* ]]; then
-            pending=$(find .changes -maxdepth 1 -name '*.md' ! -name README.md | sort)
+            pending=$(git ls-tree --name-only "$HEAD_SHA" -- .changes/ | grep -E '\.md$' | grep -v '^\.changes/README\.md$' || true)
             if [[ -n $pending ]]; then
               echo "::error::The change notes for this release are still being compiled. Wait for the change-notes workflow to push its commit."
               echo "$pending"
