@@ -25,9 +25,10 @@ const SCREEN_STUBS = Object.fromEntries(
   [
     "KeyList",
     "NewKeyDialog",
-    "Logs",
-    "LogsSettings",
-    "NotificationSettings",
+    "LiveLogViewer",
+    "LogFiles",
+    "LogLevelSetting",
+    "NotificationList",
     "ApplicationSettings",
     "PasswordSettings",
     "PasskeySettings",

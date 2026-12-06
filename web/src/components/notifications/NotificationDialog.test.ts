@@ -1,0 +1,227 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
+import { reactive } from "vue";
+import { QueryClient } from "@tanstack/vue-query";
+import { ApiError } from "@/api/ApiError";
+import type { Notification } from "@/types/Notification";
+import { bodyText, dialog, findButton, isDialogOpen, mountWithToaster } from "@/components/common/testHarness";
+
+const { notifications } = vi.hoisted(() => ({
+  notifications: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), test: vi.fn() },
+}));
+
+vi.mock("@/api/APIClient", () => ({ APIClient: { notifications } }));
+
+import NotificationDialog from "./NotificationDialog.vue";
+
+const SECRET_URL = "http://127.0.0.1:9000/very-secret-hook";
+
+const mountDialog = async (extra: Record<string, unknown> = {}, queryClient = new QueryClient()) => {
+  const props = reactive({
+    open: true,
+    "onUpdate:open": vi.fn((next: boolean) => {
+      props.open = next;
+    }),
+    ...extra,
+  });
+  const mounted = mountWithToaster(NotificationDialog, props, queryClient);
+  await flushPromises();
+  return { ...mounted, props };
+};
+
+const field = (label: string): HTMLInputElement => {
+  const element = [...dialog().querySelectorAll("label")].find(
+    (candidate) => candidate.textContent?.trim() === label,
+  );
+  const input = document.getElementById(element?.htmlFor ?? "");
+  if (!(input instanceof HTMLInputElement)) throw new Error(`No field labelled ${label}`);
+  return input;
+};
+
+const fill = async (label: string, value: string) => {
+  const input = field(label);
+  input.value = value;
+  input.dispatchEvent(new Event("input"));
+  await flushPromises();
+};
+
+const check = async (label: string) => {
+  const box = [...dialog().querySelectorAll<HTMLInputElement>("input[type='checkbox']")].find(
+    (input) => input.closest("label")?.textContent?.trim() === label,
+  );
+  if (!box) throw new Error(`No checkbox ${label}`);
+  box.click();
+  await flushPromises();
+};
+
+const errorFor = (label: string): string => {
+  const id = field(label).getAttribute("aria-describedby") ?? "";
+  return id
+    .split(" ")
+    .map((part) => document.getElementById(part)?.textContent?.trim() ?? "")
+    .join(" ");
+};
+
+const saved: Notification = {
+  id: 7,
+  name: "Sync alerts",
+  enabled: true,
+  type: "DISCORD",
+  events: ["SYNC_FAILED"],
+  webhook: "https://discord.com/api/webhooks/1/secret",
+  token: "",
+  api_key: "",
+  channel: "",
+};
+
+describe("NotificationDialog", () => {
+  beforeEach(() => {
+    document.body.replaceChildren();
+    Object.values(notifications).forEach((mock) => mock.mockReset());
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("starts with the type picker and then asks only for that type's fields", async () => {
+    await mountDialog();
+    expect(dialog().textContent).toContain("Pick where the messages should go.");
+
+    findButton(/^Telegram/, dialog()).click();
+    await flushPromises();
+
+    expect(field("Bot token")).toBeTruthy();
+    expect(field("Chat or channel ID")).toBeTruthy();
+    expect(dialog().textContent).not.toContain("Webhook URL");
+  });
+
+  it("names each missing field next to it and moves focus to the first", async () => {
+    await mountDialog({ type: "WEBHOOK" });
+
+    findButton("Save", dialog()).click();
+    await flushPromises();
+
+    expect(notifications.create).not.toHaveBeenCalled();
+    expect(field("Name").getAttribute("aria-invalid")).toBe("true");
+    expect(errorFor("Name")).toContain("Enter a name.");
+    expect(errorFor("URL")).toContain("Enter the URL.");
+    expect(document.activeElement).toBe(field("Name"));
+  });
+
+  it("rejects an address that is not http or https", async () => {
+    await mountDialog({ type: "DISCORD" });
+    await fill("Name", "Alerts");
+    await fill("Webhook URL", "ftp://example.com/hook");
+
+    findButton("Save", dialog()).click();
+    await flushPromises();
+
+    expect(errorFor("Webhook URL")).toContain("Enter an address that starts with http:// or https://.");
+  });
+
+  it("hides secrets until revealed", async () => {
+    await mountDialog({ type: "WEBHOOK" });
+    expect(field("URL").type).toBe("password");
+    expect(field("Bearer token (optional)").type).toBe("password");
+
+    findButton("Show URL", dialog()).click();
+    await flushPromises();
+
+    expect(field("URL").type).toBe("text");
+    expect(findButton("Hide URL", dialog())).toBeTruthy();
+  });
+
+  it("creates a destination with the chosen events", async () => {
+    notifications.create.mockResolvedValue(undefined);
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const { props } = await mountDialog({ type: "WEBHOOK" }, queryClient);
+    await fill("Name", "Local hook");
+    await fill("URL", SECRET_URL);
+    await fill("Bearer token (optional)", "t0ken");
+    await check("A sync fails");
+
+    findButton("Save", dialog()).click();
+    await flushPromises();
+
+    expect(notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Local hook",
+        type: "WEBHOOK",
+        enabled: true,
+        webhook: SECRET_URL,
+        token: "t0ken",
+        events: ["SYNC_FAILED"],
+      }),
+    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["notifications"] });
+    expect(props.open).toBe(false);
+    await vi.waitFor(() => expect(bodyText()).toContain("Local hook saved"));
+  });
+
+  it("sends a test with the values in the form before saving", async () => {
+    notifications.test.mockResolvedValue(undefined);
+    await mountDialog({ type: "WEBHOOK" });
+    await fill("Name", "Local hook");
+    await fill("URL", SECRET_URL);
+
+    findButton("Send a test", dialog()).click();
+    await flushPromises();
+
+    expect(notifications.test).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Local hook", webhook: SECRET_URL }),
+    );
+    expect(notifications.create).not.toHaveBeenCalled();
+    expect(isDialogOpen()).toBe(true);
+    await vi.waitFor(() => expect(bodyText()).toContain("Test messages sent to Local hook"));
+  });
+
+  it("keeps the address out of a failure message", async () => {
+    notifications.create.mockRejectedValue(
+      new ApiError(JSON.stringify({ message: `could not make request to ${SECRET_URL}` }), 500),
+    );
+    await mountDialog({ type: "WEBHOOK" });
+    await fill("Name", "Local hook");
+    await fill("URL", SECRET_URL);
+
+    findButton("Save", dialog()).click();
+    await flushPromises();
+
+    const alert = dialog().querySelector("[role='alert']");
+    expect(alert?.textContent).toContain("Could not save Local hook.");
+    expect(bodyText()).not.toContain("very-secret-hook");
+    expect(isDialogOpen()).toBe(true);
+  });
+
+  it("edits a saved destination in place", async () => {
+    notifications.update.mockResolvedValue(undefined);
+    await mountDialog({ notification: saved });
+    expect(field("Name").value).toBe("Sync alerts");
+    expect(field("Webhook URL").value).toBe(saved.webhook);
+
+    await fill("Name", "Failures");
+    findButton("Save", dialog()).click();
+    await flushPromises();
+
+    expect(notifications.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 7, name: "Failures", webhook: saved.webhook, events: ["SYNC_FAILED"] }),
+    );
+  });
+
+  it("deletes a saved destination after confirmation", async () => {
+    notifications.delete.mockResolvedValue(undefined);
+    const { props } = await mountDialog({ notification: saved });
+
+    findButton("Delete", dialog()).click();
+    await flushPromises();
+    const confirm = document.querySelector<HTMLElement>("[role='alertdialog']");
+    expect(confirm?.textContent).toContain("Delete Sync alerts?");
+    findButton("Delete notification", confirm ?? document.body).click();
+    await flushPromises();
+
+    expect(notifications.delete).toHaveBeenCalledWith(7);
+    expect(props.open).toBe(false);
+    await vi.waitFor(() => expect(bodyText()).toContain("Sync alerts deleted"));
+  });
+});
