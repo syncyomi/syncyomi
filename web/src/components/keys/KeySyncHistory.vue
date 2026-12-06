@@ -84,6 +84,7 @@
 <script lang="ts" setup>
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/vue-query";
+import { toast } from "vue-sonner";
 import { focusElement } from "@/lib/focus";
 import { syncKeys, syncLogQuery } from "@/api/syncQueries";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -142,7 +143,11 @@ const chooseFilter = (value: unknown) => {
 
 const showEarlier = async () => {
   const shown = entries.value.length;
-  await log.fetchNextPage();
+  const result = await log.fetchNextPage();
+  if (result.isError) {
+    toast.error("Could not load earlier syncs. Try again.");
+    return;
+  }
   await nextTick();
   focusElement(list.value?.children[shown]);
 };

@@ -200,6 +200,20 @@ describe("KeySyncHistory", () => {
     expect(buttonLabels()).not.toContain("Show earlier syncs");
   });
 
+  it("says so when earlier syncs cannot be loaded and keeps the rows", async () => {
+    sync.log.mockImplementation((_key: string, { before }: { before?: number }) =>
+      before ? Promise.reject(new ApiError("boom", 500)) : Promise.resolve(page([entry(3), entry(2)], 2)),
+    );
+    await mountHistory();
+
+    findButton("Show earlier syncs", section()).click();
+    await flushPromises();
+
+    expect(document.body.textContent).toContain("Could not load earlier syncs. Try again.");
+    expect(rows()).toHaveLength(2);
+    expect(buttonLabels()).toContain("Show earlier syncs");
+  });
+
   it("has no button for earlier syncs on the last page", async () => {
     sync.log.mockResolvedValue(page([entry(1)]));
 
