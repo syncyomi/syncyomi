@@ -77,22 +77,30 @@
   --v-theme-primary: 96, 165, 250;
 }
 
-:is([data-slot="button"], [data-slot="input"], [data-slot="switch"], [data-slot="dialog-close"]):focus-visible {
+:is(
+    [data-slot="button"],
+    [data-slot="input"],
+    [data-slot="switch"],
+    [data-slot="dialog-close"],
+    [data-slot="dialog-trigger"],
+    [data-slot="alert-dialog-trigger"],
+    [data-slot="dropdown-menu-trigger"]
+  ):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
   box-shadow: none;
 }
 
-[data-slot="button"][data-variant="outline"] {
+[data-variant="outline"] {
   border-color: var(--input);
 }
 
-[data-slot="button"][data-variant="outline"]:not(:hover),
+[data-variant="outline"]:not(:hover),
 .dark [data-slot="input"] {
   background-color: transparent;
 }
 
-.dark [data-slot="button"][data-variant="outline"]:hover {
+.dark [data-variant="outline"]:hover {
   background-color: var(--accent);
 }
 
