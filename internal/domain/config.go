@@ -24,6 +24,7 @@ type Config struct {
 	SyncHistoryLimit   int      `toml:"syncHistoryLimit"`
 	WebauthnOrigin     string   `toml:"webauthnOrigin"`
 	WebauthnRpName     string   `toml:"webauthnRpName"`
+	PublicURL          string   `toml:"publicUrl"`
 	CorsAllowedOrigins []string `toml:"corsAllowedOrigins"`
 }
 

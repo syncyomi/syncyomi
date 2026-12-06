@@ -132,3 +132,34 @@ func TestServer_ConfigNamesTheDatabase(t *testing.T) {
 		}
 	}
 }
+
+func TestServer_ConfigReportsThePublicURL(t *testing.T) {
+	tests := []struct {
+		name      string
+		publicURL string
+	}{
+		{"set", "https://sync.example.com"},
+		{"not set", ""},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newRoutingTestServer()
+			s.config.Config.PublicURL = tc.publicURL
+
+			rec := getConfigAsSession(t, s)
+
+			var body map[string]json.RawMessage
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decoding %q: %v", rec.Body.String(), err)
+			}
+			var got string
+			if err := json.Unmarshal(body["public_url"], &got); err != nil {
+				t.Fatalf("public_url = %s, want a string: %v", body["public_url"], err)
+			}
+			if got != tc.publicURL {
+				t.Errorf("public_url = %q, want %q", got, tc.publicURL)
+			}
+		})
+	}
+}
