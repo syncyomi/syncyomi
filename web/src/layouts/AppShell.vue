@@ -101,12 +101,18 @@ const closeMenuForNavigation = () => {
   menuOpen.value = false;
 };
 
+const pageTookFocus = (): boolean => {
+  const main = mainElement.value;
+  const active = document.activeElement;
+  return main !== null && active !== main && main.contains(active);
+};
+
 watch(
   () => route.fullPath,
   async () => {
     closeMenuForNavigation();
     await nextTick();
-    focusPageHeading();
+    if (!pageTookFocus()) focusPageHeading();
   },
   { flush: "post" },
 );

@@ -53,6 +53,7 @@ import KeyCard from "./KeyCard.vue";
 
 type CardHandle = InstanceType<typeof KeyCard>;
 
+const props = defineProps<{ focusKey?: string }>();
 const emit = defineEmits<{ emptied: [] }>();
 
 const keysQuery = useQuery(apiKeysQuery);
@@ -61,6 +62,7 @@ const expansion = reactive(new Map<string, boolean>());
 const cards = new Map<string, CardHandle>();
 let defaultsDecided = false;
 let removedAt: number | null = null;
+let revealedFor: string | null = null;
 
 const isCardHandle = (value: unknown): value is CardHandle =>
   typeof value === "object" && value !== null && "focusHeading" in value;
@@ -87,6 +89,21 @@ watch(
     }
     const next = list[Math.min(index, list.length - 1)];
     if (next) cards.get(next.key)?.focusHeading();
+  },
+  { immediate: true },
+);
+
+watch(
+  [keys, () => props.focusKey],
+  async ([list, name]) => {
+    if (!name || name === revealedFor || !keysQuery.isSuccess.value) return;
+    const linked = list.filter((apiKey) => apiKey.name === name);
+    const first = linked[0];
+    if (!first) return;
+    revealedFor = name;
+    for (const apiKey of linked) expansion.set(apiKey.key, true);
+    await nextTick();
+    cards.get(first.key)?.revealHeading();
   },
   { immediate: true },
 );

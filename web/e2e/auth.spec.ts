@@ -10,7 +10,7 @@ async function login(page: Page) {
   await page.getByLabel("Username").fill(USER);
   await page.getByLabel("Password", { exact: true }).fill(PASS);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(/\/keys$/);
+  await expect(page).toHaveURL(/\/overview$/);
 }
 
 async function openSettings(page: Page) {
@@ -46,8 +46,8 @@ test.describe.serial("auth", () => {
     await page.getByRole("button", { name: /create account/i }).click();
 
     // Onboard awaits its login before navigating, so the session cookie is set
-    // and the app loads: the root lands on /keys without bouncing to login.
-    await expect(page).toHaveURL(/\/keys$/);
+    // and the app loads: the root lands on /overview without bouncing to login.
+    await expect(page).toHaveURL(/\/overview$/);
   });
 
   test("login sets a working, non-Secure session cookie over http", async ({
@@ -65,9 +65,9 @@ test.describe.serial("auth", () => {
     expect(session!.secure, "cookie must not be Secure over http").toBe(false);
     expect(session!.httpOnly, "cookie must be HttpOnly").toBe(true);
 
-    // The loaded key list proves the API accepted the cookie: a rejected
-    // session would 401 and the client redirects to /login.
-    await expect(page.getByRole("heading", { name: "No API keys yet" })).toBeVisible();
+    // The loaded first-run checklist proves the API accepted the cookie: a
+    // rejected session would 401 and the client redirects to /login.
+    await expect(page.getByRole("heading", { name: "Get set up" })).toBeVisible();
   });
 
   test("wrong credentials are rejected", async ({ page }) => {
@@ -149,7 +149,7 @@ test.describe.serial("auth", () => {
 
     await page.getByLabel("Password", { exact: true }).fill(NEW_PASS);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page).toHaveURL(/\/keys$/);
+    await expect(page).toHaveURL(/\/overview$/);
   });
 
   test.describe("passkeys", () => {
@@ -158,7 +158,7 @@ test.describe.serial("auth", () => {
       await page.getByLabel("Username").fill(USER);
       await page.getByLabel("Password", { exact: true }).fill(NEW_PASS);
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
-      await expect(page).toHaveURL(/\/keys$/);
+      await expect(page).toHaveURL(/\/overview$/);
     }
 
     async function addVirtualAuthenticator(page: Page) {
@@ -214,7 +214,7 @@ test.describe.serial("auth", () => {
       await expect(page).toHaveURL(/login/);
       await page.getByRole("button", { name: "Use a passkey" }).click();
 
-      await expect(page).toHaveURL(/\/keys$/);
+      await expect(page).toHaveURL(/\/overview$/);
     });
 
     test("a removed passkey is gone", async ({ page }) => {
@@ -231,5 +231,44 @@ test.describe.serial("auth", () => {
       await expect(page.getByText("Passkey removed.")).toBeVisible();
       await expect(page.getByText("No passkeys yet.")).toBeVisible();
     });
+  });
+
+  test("the first run walks from a new key to a connected device", async ({ page, request }) => {
+    await page.goto("/login");
+    await page.getByLabel("Username").fill(USER);
+    await page.getByLabel("Password", { exact: true }).fill(NEW_PASS);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/overview$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Welcome to SyncYomi" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Create a key" }).click();
+    await page.getByLabel("Name").fill("phone");
+    await page.getByRole("button", { name: "Create key" }).click();
+    await expect(page.getByText('You have the key "phone".')).toBeVisible();
+
+    await page.getByRole("button", { name: "Connect a device" }).click();
+    const connect = page.getByRole("dialog", { name: 'Connect a device to "phone"' });
+    await expect(connect.getByText("Waiting for the device…")).toBeVisible();
+    await connect.getByRole("button", { name: "Show API key" }).click();
+    await expect(connect.getByText("You opened SyncYomi on this computer's own address")).toBeVisible();
+    const keyValue = connect.locator("dt", { hasText: "API key" }).locator("xpath=following-sibling::dd[1]//code");
+    const apiKey = (await keyValue.textContent())?.trim() ?? "";
+    expect(apiKey).toMatch(/^[0-9a-f]{32}$/);
+
+    for (const event of ["SYNC_STARTED", "SYNC_SUCCESS"]) {
+      const reported = await request.post("/api/sync/event", {
+        headers: { "X-API-Token": apiKey, "X-Device-ID": "e2e-pixel", "X-Device-Name": "Pixel 9" },
+        data: { event },
+      });
+      expect(reported.status()).toBe(204);
+    }
+
+    await expect(connect.getByRole("status").filter({ hasText: "Pixel 9 is connected" })).toHaveCount(1, {
+      timeout: 15_000,
+    });
+    await expect(connect.getByText("Waiting for the device…")).toHaveCount(0);
+    await connect.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+    await expect(page.getByText("Pixel 9 synced to phone")).toBeVisible();
   });
 });

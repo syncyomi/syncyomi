@@ -1,7 +1,7 @@
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { defineComponent, h } from "vue";
 
-const PAGE_NAMES = ["Keys", "Logs", "Notifications", "Settings", "WhatsNew", "Login"] as const;
+const PAGE_NAMES = ["Overview", "Keys", "Logs", "Notifications", "Settings", "WhatsNew", "Login"] as const;
 
 const pagePath = (name: string): string =>
   name === "WhatsNew" ? "/whats-new" : `/${name.toLowerCase()}`;

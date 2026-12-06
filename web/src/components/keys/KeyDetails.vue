@@ -1,5 +1,9 @@
 <template>
   <div class="flex flex-col">
+    <div v-if="health === 'failed' && status" class="px-4 pb-4 sm:px-5 sm:pb-5">
+      <KeyFailurePanel :status="status" />
+    </div>
+
     <dl class="grid grid-cols-2 gap-3 px-4 pb-4 sm:px-5 sm:pb-5 md:grid-cols-3">
       <div :class="TILE_CLASS">
         <dt class="text-[13px] text-muted-foreground">Library</dt>
@@ -62,6 +66,7 @@ import { devicesQuery } from "@/api/syncQueries";
 import { Skeleton } from "@/components/ui/skeleton";
 import KeyBackups from "./KeyBackups.vue";
 import KeyDevices from "./KeyDevices.vue";
+import KeyFailurePanel from "./KeyFailurePanel.vue";
 import RelativeTime from "@/components/common/RelativeTime.vue";
 import { useKeyStatus } from "./useKeyStatus";
 import {
@@ -78,7 +83,7 @@ const TILE_CLASS =
 
 const props = defineProps<{ keyValue: string }>();
 
-const { status, isLoading: statusLoading, fetchedAt } = useKeyStatus(props.keyValue);
+const { status, health, isLoading: statusLoading, fetchedAt } = useKeyStatus(props.keyValue);
 const devices = useQuery(devicesQuery(props.keyValue));
 
 const allDevices = computed(() => devices.data.value ?? []);

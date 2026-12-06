@@ -100,6 +100,38 @@ describe("KeyList", () => {
     expect(sync.devices).not.toHaveBeenCalled();
   });
 
+  it("opens and focuses the key a link names", async () => {
+    apikeys.getAll.mockResolvedValue([apiKey("phone", "key-1"), apiKey("family", "key-2")]);
+    const scrolled = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+
+    await mountList(new QueryClient(), { focusKey: "family" });
+
+    expect(disclosure("family").getAttribute("aria-expanded")).toBe("true");
+    expect(disclosure("phone").getAttribute("aria-expanded")).toBe("false");
+    await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe("family"));
+    expect(document.activeElement?.tagName).toBe("H2");
+    expect(scrolled).toHaveBeenCalled();
+  });
+
+  it("opens every key that shares the linked name and focuses the first", async () => {
+    apikeys.getAll.mockResolvedValue([apiKey("phone", "key-1"), apiKey("phone", "key-2"), apiKey("family", "key-3")]);
+
+    await mountList(new QueryClient(), { focusKey: "phone" });
+
+    const phones = [...document.querySelectorAll("section")].filter((card) => card.querySelector("h2")?.textContent?.trim() === "phone");
+    expect(phones.map((card) => findButton(/ details for /, card).getAttribute("aria-expanded"))).toEqual(["true", "true"]);
+    await vi.waitFor(() => expect(document.activeElement).toBe(phones[0]?.querySelector("h2")));
+  });
+
+  it("falls back to the usual layout when the linked key does not exist", async () => {
+    apikeys.getAll.mockResolvedValue([apiKey("phone", "key-1"), apiKey("family", "key-2")]);
+
+    await mountList(new QueryClient(), { focusKey: "gone" });
+
+    expect(disclosure("phone").getAttribute("aria-expanded")).toBe("false");
+    expect(disclosure("family").getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("keeps each key's expansion while the list reloads", async () => {
     apikeys.getAll.mockResolvedValue([apiKey("phone", "key-1"), apiKey("family", "key-2")]);
     const queryClient = new QueryClient();

@@ -9,7 +9,7 @@
           <h2
             :id="titleId"
             ref="heading"
-            class="rounded-sm text-lg font-semibold break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            class="scroll-mt-20 rounded-sm text-lg font-semibold break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             tabindex="-1"
           >
             {{ apiKey.name }}
@@ -40,7 +40,7 @@
         </code>
         <div class="flex w-full gap-2 sm:w-auto">
           <CopyButton class="flex-1 sm:flex-none" subject="API key" :value="apiKey.key" />
-          <Button class="min-h-11 flex-1 px-3.5 sm:flex-none" variant="outline" @click="qrOpen = true">
+          <Button class="min-h-11 flex-1 px-3.5 sm:flex-none" variant="outline" @click="connectOpen = true">
             QR code<span class="sr-only"> for {{ apiKey.name }}</span>
           </Button>
           <DropdownMenu :modal="false">
@@ -97,7 +97,7 @@
       <KeyDetails v-if="expanded" :key-value="apiKey.key" />
     </div>
 
-    <KeyQrDialog v-model:open="qrOpen" :api-key="apiKey" />
+    <ConnectDeviceDialog v-model:open="connectOpen" :api-key="apiKey" />
 
     <ConfirmDialog
       v-model:open="deleteOpen"
@@ -131,13 +131,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
+import ConnectDeviceDialog from "./ConnectDeviceDialog.vue";
 import CopyButton from "@/components/common/CopyButton.vue";
 import KeyDetails from "./KeyDetails.vue";
 import KeyHealthBadge from "./KeyHealthBadge.vue";
-import KeyQrDialog from "./KeyQrDialog.vue";
 import RelativeTime from "@/components/common/RelativeTime.vue";
 import { useKeyStatus } from "./useKeyStatus";
 import { failureMessage, keyEnding, maskKey, statusSummary } from "./syncKeyModel";
+import { explainFailure } from "./syncFailure";
 
 const props = defineProps<{ apiKey: APIKey; expanded: boolean }>();
 const emit = defineEmits<{ "update:expanded": [expanded: boolean]; deleted: [] }>();
@@ -148,12 +149,17 @@ const heading = useTemplateRef<HTMLElement>("heading");
 const menuTrigger = useTemplateRef<InstanceType<typeof Button>>("menuTrigger");
 const queryClient = useQueryClient();
 const revealed = ref(false);
-const qrOpen = ref(false);
+const connectOpen = ref(false);
 const deleteOpen = ref(false);
 
 const { status, health, isLoading } = useKeyStatus(props.apiKey.key);
 const summary = computed(() => statusSummary(status.value, health.value));
-const failure = computed(() => failureMessage(status.value, health.value));
+const failure = computed(() => {
+  const message = failureMessage(status.value, health.value);
+  if (!message) return "";
+  const explanation = explainFailure(message, status.value?.last_device ?? "");
+  return explanation.kind === "unknown" ? message : explanation.title;
+});
 const deleteTitle = computed(() => `Delete the key "${props.apiKey.name}"?`);
 
 const returnFocusToMenu = (event: Event) => {
@@ -176,5 +182,10 @@ const deleteKey = useMutation({
   },
 });
 
-defineExpose({ focusHeading: () => focusElement(heading.value) });
+const revealHeading = () => {
+  if (!focusElement(heading.value)) return;
+  heading.value?.scrollIntoView({ block: "start" });
+};
+
+defineExpose({ focusHeading: () => focusElement(heading.value), revealHeading });
 </script>

@@ -1,7 +1,7 @@
 <template>
   <Dialog v-model:open="open">
     <DialogTrigger as-child>
-      <Button class="min-h-11 px-4">New API key</Button>
+      <Button class="min-h-11 px-4">{{ triggerLabel }}</Button>
     </DialogTrigger>
     <DialogContent class="sm:max-w-md">
       <form class="grid gap-4" novalidate @submit.prevent="submit">
@@ -61,6 +61,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+
+withDefaults(defineProps<{ triggerLabel?: string }>(), { triggerLabel: "New API key" });
 
 const inputId = useId();
 const errorId = useId();

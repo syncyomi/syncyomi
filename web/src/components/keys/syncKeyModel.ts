@@ -1,5 +1,5 @@
 import { format, formatDistanceStrict } from "date-fns";
-import { countOf } from "@/utils/count";
+import { countOf, formatCount } from "@/utils/count";
 import type { PillTone } from "@/components/common/pillTones";
 
 export type KeyHealth =
@@ -206,14 +206,26 @@ export const deviceStates = (device: SyncDevice, seq: number | undefined): Devic
   return states;
 };
 
-export const deviceSummary = (devices: readonly SyncDevice[], seq: number | undefined): string => {
+export interface LagCounts {
+  readonly upToDate: number;
+  readonly behind: number;
+}
+
+export const deviceLagCounts = (devices: readonly SyncDevice[], seq: number | undefined): LagCounts => {
   const lags = devices.map((device) => deviceLag(device, seq));
-  const upToDate = lags.filter((lag) => lag === 0).length;
-  const behind = lags.filter((lag) => lag !== null && lag > 0).length;
-  return [upToDate ? `${upToDate} up to date` : "", behind ? `${behind} behind` : ""]
+  return {
+    upToDate: lags.filter((lag) => lag === 0).length,
+    behind: lags.filter((lag) => lag !== null && lag > 0).length,
+  };
+};
+
+export const lagSummary = ({ upToDate, behind }: LagCounts): string =>
+  [upToDate ? `${formatCount(upToDate)} up to date` : "", behind ? `${formatCount(behind)} behind` : ""]
     .filter(Boolean)
     .join(" · ");
-};
+
+export const deviceSummary = (devices: readonly SyncDevice[], seq: number | undefined): string =>
+  lagSummary(deviceLagCounts(devices, seq));
 
 export const olderMethodNotice = (
   status: SyncStatus | null | undefined,
