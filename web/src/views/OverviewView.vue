@@ -1,14 +1,11 @@
 <template>
   <PageHeader ref="header" :description="heading.description" :title="heading.title" />
 
-  <div
+  <LoadError
     v-if="keysQuery.isError.value"
-    class="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-card p-5"
-    role="alert"
-  >
-    <p class="grow">Could not load your API keys.</p>
-    <Button class="min-h-11 px-4" variant="outline" @click="keysQuery.refetch()">Try again</Button>
-  </div>
+    message="Could not load your API keys."
+    @retry="keysQuery.refetch()"
+  />
 
   <div v-else-if="isLoading" aria-busy="true" class="flex flex-col gap-5">
     <span class="sr-only" role="status">Loading the overview</span>
@@ -32,8 +29,8 @@
 
 <script lang="ts" setup>
 import { computed, ref, shallowRef, useTemplateRef, watch } from "vue";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import LoadError from "@/components/common/LoadError.vue";
 import PageHeader from "@/components/shell/PageHeader.vue";
 import ConnectDeviceDialog from "@/components/keys/ConnectDeviceDialog.vue";
 import FirstRun from "@/components/overview/FirstRun.vue";

@@ -45,12 +45,12 @@ const MASK = "•••• •••• ••••";
 
 export const HEALTH_PILLS = {
   "in-sync": { label: "In sync", tone: "good" },
-  syncing: { label: "Syncing", tone: "news" },
-  stalled: { label: "Last sync did not finish", tone: "neutral" },
+  syncing: { label: "Syncing", tone: "info" },
+  stalled: { label: "Last sync did not finish", tone: "secondary" },
   failed: { label: "Last sync failed", tone: "attention" },
-  cancelled: { label: "Last sync cancelled", tone: "neutral" },
-  "not-used": { label: "Not used yet", tone: "neutral" },
-  unavailable: { label: "Status unavailable", tone: "neutral" },
+  cancelled: { label: "Last sync cancelled", tone: "secondary" },
+  "not-used": { label: "Not used yet", tone: "secondary" },
+  unavailable: { label: "Status unavailable", tone: "secondary" },
 } as const satisfies Record<KeyHealth, { label: string; tone: BadgeTone }>;
 
 export const formatBytes = (bytes: number): string => {
