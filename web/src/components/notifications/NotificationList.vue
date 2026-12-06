@@ -116,6 +116,10 @@ const focusAfterRemoving = () => {
   removedAt = list.value.findIndex((notification) => notification.id === id);
 };
 
+watch(listQuery.isError, (failed) => {
+  if (failed) removedAt = null;
+});
+
 watch(list, async (current) => {
   if (removedAt === null || removedAt < 0) return;
   const index = removedAt;

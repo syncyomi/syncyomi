@@ -177,6 +177,28 @@ describe("NotificationList", () => {
     expect(document.activeElement?.tagName).toBe("H2");
   });
 
+  it("leaves focus alone when the list reloads after the refresh following a delete failed", async () => {
+    notifications.getAll.mockResolvedValue([destination(), destination({ id: 2, name: "Phone push", type: "NTFY" })]);
+    notifications.delete.mockResolvedValue(undefined);
+    await mountList();
+    notifications.getAll.mockRejectedValueOnce(new Error("offline"));
+    findButton("Edit Sync alerts").click();
+    await flushPromises();
+    findButton("Delete", dialog()).click();
+    await flushPromises();
+    const confirm = document.querySelector<HTMLElement>("[role='alertdialog']") ?? document.body;
+    findButton("Delete notification", confirm).click();
+    await flushPromises();
+    await vi.waitFor(() => expect(bodyText()).toContain("Could not load your notifications."));
+
+    notifications.getAll.mockResolvedValue([destination({ id: 2, name: "Phone push", type: "NTFY" })]);
+    findButton("Try again").click();
+    await flushPromises();
+
+    await vi.waitFor(() => expect(cardFor("Phone push")).toBeTruthy());
+    expect(document.activeElement?.tagName).not.toBe("H2");
+  });
+
   it("says when the last notification is gone so the page can take focus", async () => {
     notifications.getAll.mockResolvedValue([destination()]);
     notifications.delete.mockResolvedValue(undefined);

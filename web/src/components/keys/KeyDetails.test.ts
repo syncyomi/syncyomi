@@ -448,7 +448,7 @@ describe("KeyDetails", () => {
     findButton("Restore backup", dialog()).click();
     await flushPromises();
     const busy = findButton("Restoring…", dialog());
-    expect(busy.disabled).toBe(true);
+    expect(busy.getAttribute("aria-disabled")).toBe("true");
     busy.click();
     await flushPromises();
     expect(sync.restore).toHaveBeenCalledTimes(1);

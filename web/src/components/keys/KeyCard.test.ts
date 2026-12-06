@@ -265,7 +265,7 @@ describe("KeyCard", () => {
     findButton("Delete key", dialog()).click();
     await flushPromises();
     const busy = findButton("Deleting…", dialog());
-    expect(busy.disabled).toBe(true);
+    expect(busy.getAttribute("aria-disabled")).toBe("true");
     busy.click();
     await flushPromises();
     expect(apikeys.delete).toHaveBeenCalledTimes(1);
