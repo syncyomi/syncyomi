@@ -176,7 +176,7 @@ describe("KeyCard", () => {
 
     const header = document.querySelector("section h2")?.closest("[data-slot='card-header']")?.textContent ?? "";
     expect(header).toMatch(/Reading lamp tried to sync\s*2 minutes ago/);
-    expect(header).toContain("Reading lamp's library is too big for the upload size limit");
+    expect(header).toContain("Reading lamp's library is over the upload size limit");
   });
 
   it("keeps the reported name while the key's devices are not loaded", async () => {

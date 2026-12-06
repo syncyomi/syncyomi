@@ -161,7 +161,7 @@ describe("NotificationDialog", () => {
     expect(checkbox("A sync fails").getAttribute("aria-checked")).toBe("true");
     expect(checkbox("A sync has an error").getAttribute("aria-checked")).toBe("true");
     expect(checkbox("A sync is cancelled").getAttribute("aria-checked")).toBe("true");
-    expect(checkbox("A server update is out").getAttribute("aria-checked")).toBe("false");
+    expect(checkbox("A server update is available").getAttribute("aria-checked")).toBe("false");
 
     checkbox("A sync fails").dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
     await flushPromises();

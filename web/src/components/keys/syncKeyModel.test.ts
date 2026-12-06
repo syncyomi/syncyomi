@@ -308,7 +308,7 @@ describe("devices", () => {
     );
     expect(olderMethodNotice(status(), [device()])).toBeNull();
     expect(olderMethodNotice(status(), [device({ protocol: "v1", cursor: 0, display_name: "Old tablet" })])).toBe(
-      "Old tablet still uses the older sync method. Updating the app on it makes syncing faster.",
+      "Old tablet uses the older sync method. Update its app to sync faster.",
     );
   });
 });
