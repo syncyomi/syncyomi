@@ -1,0 +1,361 @@
+package sync
+
+import (
+	"fmt"
+	"strings"
+	gosync "sync"
+	"testing"
+	"time"
+
+	"github.com/SyncYomi/SyncYomi/internal/domain"
+)
+
+type fakeClock struct {
+	mu  gosync.Mutex
+	now time.Time
+}
+
+func newFakeClock() *fakeClock {
+	return &fakeClock{now: time.Date(2026, 12, 7, 14, 25, 0, 0, time.UTC)}
+}
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *fakeClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+type closedLog struct {
+	mu     gosync.Mutex
+	closed []closedSync
+}
+
+func (l *closedLog) add(c closedSync) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.closed = append(l.closed, c)
+}
+
+func (l *closedLog) all() []closedSync {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]closedSync(nil), l.closed...)
+}
+
+func (l *closedLog) only(t *testing.T) closedSync {
+	t.Helper()
+	closed := l.all()
+	if len(closed) != 1 {
+		t.Fatalf("closed sessions = %+v, want exactly one", closed)
+	}
+	return closed[0]
+}
+
+func newTestTracker() (*sessionTracker, *fakeClock, *closedLog) {
+	clock, log := newFakeClock(), &closedLog{}
+	return newSessionTracker(clock.Now, log.add), clock, log
+}
+
+var phone = domain.DeviceInfo{ID: "phone-1", Name: "Pixel"}
+
+func TestSessionTracker_OpensOnTheFirstRequest(t *testing.T) {
+	tracker, clock, _ := newTestTracker()
+
+	tracker.request("key1", phone)
+
+	open := tracker.openSyncs("key1")
+	if len(open) != 1 {
+		t.Fatalf("open sessions = %+v, want one", open)
+	}
+	want := domain.OpenSync{DeviceID: "phone-1", DeviceName: "Pixel", Protocol: ProtocolV2, Kind: domain.SyncLogKindDelta, StartedAt: clock.Now(), LastActiveAt: clock.Now()}
+	if open[0] != want {
+		t.Errorf("open session = %+v, want %+v", open[0], want)
+	}
+}
+
+func TestSessionTracker_OpensOnTheStartEventAndRequestsJoinIt(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+	startedAt := clock.Now()
+
+	tracker.started("key1", phone)
+	clock.Advance(3 * time.Second)
+	tracker.request("key1", phone)
+	clock.Advance(2 * time.Second)
+	tracker.finish("key1", phone, domain.SyncLogStatusSuccess, "")
+
+	got := log.only(t)
+	if !got.entry.StartedAt.Equal(startedAt) || got.entry.DurationMS != 5000 {
+		t.Errorf("started %v for %d ms, want %v for 5000 ms", got.entry.StartedAt, got.entry.DurationMS, startedAt)
+	}
+	if len(tracker.openSyncs("key1")) != 0 {
+		t.Errorf("session still open after the terminal event")
+	}
+}
+
+func TestSessionTracker_AccumulatesAcrossMergeCalls(t *testing.T) {
+	tracker, _, log := newTestTracker()
+
+	tracker.merged("key1", phone, mergeObservation{uploadedItems: 3, sentItems: 1, bytesReceived: 100, changes: domain.SyncChanges{MangaAdded: 1, ChaptersRead: 2}})
+	tracker.merged("key1", phone, mergeObservation{uploadedItems: 2, sentItems: 4, bytesReceived: 50, changes: domain.SyncChanges{MangaAdded: 2, CategoriesRenamed: 1}})
+	tracker.finish("key1", phone, domain.SyncLogStatusSuccess, "")
+
+	got := log.only(t).entry
+	wantChanges := domain.SyncChanges{MangaAdded: 3, ChaptersRead: 2, CategoriesRenamed: 1}
+	if got.UploadedItems != 5 || got.SentItems != 5 || got.BytesReceived != 150 || got.Changes != wantChanges {
+		t.Errorf("entry = %+v, want 5 uploaded, 5 sent, 150 bytes, changes %+v", got, wantChanges)
+	}
+	if got.Kind != domain.SyncLogKindDelta || got.Protocol != ProtocolV2 || got.Status != domain.SyncLogStatusSuccess {
+		t.Errorf("entry = %s %s %s, want a successful v2 delta", got.Protocol, got.Kind, got.Status)
+	}
+}
+
+func TestSessionTracker_AccumulatesPartsArrivingConcurrently(t *testing.T) {
+	tracker, _, log := newTestTracker()
+	const parts = 64
+
+	var wg gosync.WaitGroup
+	for range parts {
+		wg.Go(func() {
+			tracker.request("key1", phone)
+			tracker.merged("key1", phone, mergeObservation{full: true, uploadedItems: 10, sentItems: 1, bytesReceived: 7, changes: domain.SyncChanges{ChaptersAdded: 9, MangaAdded: 1}})
+			_ = tracker.openSyncs("key1")
+		})
+	}
+	wg.Wait()
+	tracker.finish("key1", phone, domain.SyncLogStatusSuccess, "")
+
+	got := log.only(t).entry
+	wantChanges := domain.SyncChanges{ChaptersAdded: 9 * parts, MangaAdded: parts}
+	if got.Kind != domain.SyncLogKindFull || got.UploadedItems != 10*parts || got.SentItems != parts || got.BytesReceived != 7*parts || got.Changes != wantChanges {
+		t.Errorf("entry = %+v, want one full sync summing %d parts", got, parts)
+	}
+}
+
+func TestSessionTracker_ClosesOnEachTerminalEvent(t *testing.T) {
+	long := strings.Repeat("é", domain.SyncLogMaxMessageRunes+20)
+	tests := []struct {
+		status      string
+		message     string
+		wantMessage string
+	}{
+		{domain.SyncLogStatusSuccess, "ignored", ""},
+		{domain.SyncLogStatusFailed, "HTTP 413", "HTTP 413"},
+		{domain.SyncLogStatusError, long, strings.Repeat("é", domain.SyncLogMaxMessageRunes)},
+		{domain.SyncLogStatusCancelled, "ignored", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.status, func(t *testing.T) {
+			tracker, _, log := newTestTracker()
+			tracker.request("key1", phone)
+
+			tracker.finish("key1", phone, tc.status, tc.message)
+
+			got := log.only(t).entry
+			if got.Status != tc.status || got.Message != tc.wantMessage {
+				t.Errorf("entry = %q %q, want %q %q", got.Status, got.Message, tc.status, tc.wantMessage)
+			}
+			if len(tracker.openSyncs("key1")) != 0 {
+				t.Error("session still open after the terminal event")
+			}
+		})
+	}
+}
+
+func TestSessionTracker_TerminalEventWithoutASessionStillCloses(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+
+	tracker.finish("key1", phone, domain.SyncLogStatusFailed, "no network")
+
+	got := log.only(t)
+	want := domain.SyncLogEntry{DeviceID: "phone-1", DeviceName: "Pixel", Kind: domain.SyncLogKindDelta, Status: domain.SyncLogStatusFailed, Message: "no network", StartedAt: clock.Now(), FinishedAt: clock.Now()}
+	if got.entry != want || got.sawRequest {
+		t.Errorf("closed = %+v, want %+v without a request", got, want)
+	}
+}
+
+func TestSessionTracker_IdleSessionsCloseAsUnreported(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+	tracker.request("key1", phone)
+	clock.Advance(30 * time.Second)
+	tracker.merged("key1", phone, mergeObservation{uploadedItems: 1})
+	lastActive := clock.Now()
+
+	clock.Advance(sessionIdleTimeout - time.Second)
+	tracker.expireIdle()
+	if closed := log.all(); len(closed) != 0 {
+		t.Fatalf("closed before the timeout: %+v", closed)
+	}
+
+	clock.Advance(time.Second)
+	tracker.expireIdle()
+
+	got := log.only(t).entry
+	if got.Status != domain.SyncLogStatusUnreported || !got.FinishedAt.Equal(lastActive) || got.DurationMS != 30000 || got.UploadedItems != 1 {
+		t.Errorf("entry = %+v, want unreported, finished at the last activity after 30 s", got)
+	}
+	if len(tracker.openSyncs("key1")) != 0 {
+		t.Error("session still open after the timeout")
+	}
+}
+
+func TestSessionTracker_ActivityPostponesTheTimeout(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+	tracker.request("key1", phone)
+
+	clock.Advance(sessionIdleTimeout - time.Second)
+	tracker.request("key1", phone)
+	clock.Advance(sessionIdleTimeout - time.Second)
+	tracker.expireIdle()
+
+	if closed := log.all(); len(closed) != 0 {
+		t.Errorf("closed although it was active within the timeout: %+v", closed)
+	}
+}
+
+func TestSessionTracker_SecondStartEventClosesTheUnfinishedSync(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+	tracker.started("key1", phone)
+	tracker.merged("key1", phone, mergeObservation{uploadedItems: 4})
+	clock.Advance(10 * time.Second)
+
+	tracker.started("key1", phone)
+
+	got := log.only(t).entry
+	if got.Status != domain.SyncLogStatusUnreported || got.UploadedItems != 4 {
+		t.Errorf("entry = %+v, want the first sync closed as unreported with its counts", got)
+	}
+	open := tracker.openSyncs("key1")
+	if len(open) != 1 || open[0].UploadedItems != 0 || !open[0].StartedAt.Equal(clock.Now()) {
+		t.Errorf("open = %+v, want a fresh session for the second sync", open)
+	}
+}
+
+func TestSessionTracker_StartEventAfterTheFirstRequestJoinsTheSession(t *testing.T) {
+	tracker, _, log := newTestTracker()
+	tracker.merged("key1", phone, mergeObservation{uploadedItems: 4})
+
+	tracker.started("key1", phone)
+
+	if closed := log.all(); len(closed) != 0 {
+		t.Errorf("closed = %+v, want the session kept", closed)
+	}
+	if open := tracker.openSyncs("key1"); len(open) != 1 || open[0].UploadedItems != 4 {
+		t.Errorf("open = %+v, want the one session with its counts", open)
+	}
+}
+
+func TestSessionTracker_CloseAllFlushesEveryKeyAsUnreported(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+	tracker.request("key1", phone)
+	clock.Advance(time.Second)
+	tracker.request("key1", domain.DeviceInfo{ID: "tablet"})
+	clock.Advance(time.Second)
+	tracker.started("key2", phone)
+
+	tracker.closeAll()
+
+	closed := log.all()
+	if len(closed) != 3 {
+		t.Fatalf("closed = %+v, want three", closed)
+	}
+	got := fmt.Sprint(closed[0].apiKey, closed[0].entry.DeviceID, closed[1].entry.DeviceID, closed[2].apiKey, closed[2].sawRequest)
+	if got != fmt.Sprint("key1", "phone-1", "tablet", "key2", false) {
+		t.Errorf("closed order and keys = %s", got)
+	}
+	for _, c := range closed {
+		if c.entry.Status != domain.SyncLogStatusUnreported {
+			t.Errorf("status = %q, want unreported", c.entry.Status)
+		}
+	}
+	if len(tracker.openSyncs("key1"))+len(tracker.openSyncs("key2")) != 0 {
+		t.Error("sessions still open after closeAll")
+	}
+}
+
+func TestSessionTracker_CapsOpenSessionsPerKeyDroppingTheOldest(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+	for i := range maxOpenSessionsPerKey {
+		tracker.request("key1", domain.DeviceInfo{ID: fmt.Sprintf("device-%02d", i)})
+		clock.Advance(time.Second)
+	}
+	tracker.request("key2", phone)
+
+	tracker.request("key1", domain.DeviceInfo{ID: "one-more"})
+
+	got := log.only(t)
+	if got.entry.DeviceID != "device-00" || got.entry.Status != domain.SyncLogStatusUnreported {
+		t.Errorf("dropped = %+v, want the oldest session closed as unreported", got.entry)
+	}
+	open := tracker.openSyncs("key1")
+	if len(open) != maxOpenSessionsPerKey || open[len(open)-1].DeviceID != "one-more" {
+		t.Errorf("open = %d sessions ending in %q, want %d ending in the new one", len(open), open[len(open)-1].DeviceID, maxOpenSessionsPerKey)
+	}
+	if len(tracker.openSyncs("key2")) != 1 {
+		t.Error("another key lost its session to the cap")
+	}
+}
+
+func TestSessionTracker_IgnoresADeviceWithoutAnIdentity(t *testing.T) {
+	tracker, _, log := newTestTracker()
+
+	tracker.request("key1", domain.DeviceInfo{})
+	tracker.started("key1", domain.DeviceInfo{})
+	tracker.finish("key1", domain.DeviceInfo{}, domain.SyncLogStatusSuccess, "")
+
+	if len(tracker.openSyncs("key1")) != 0 || len(log.all()) != 0 {
+		t.Errorf("an unnamed device opened or closed a session")
+	}
+}
+
+func TestSessionTracker_SnapshotIsACopy(t *testing.T) {
+	tracker, _, _ := newTestTracker()
+	tracker.merged("key1", phone, mergeObservation{uploadedItems: 1})
+
+	snapshot := tracker.openSyncs("key1")
+	tracker.merged("key1", phone, mergeObservation{uploadedItems: 1})
+
+	if snapshot[0].UploadedItems != 1 {
+		t.Errorf("snapshot changed after it was taken: %+v", snapshot[0])
+	}
+}
+
+func TestSessionTracker_ConcurrentUseIsConsistent(t *testing.T) {
+	tracker, clock, log := newTestTracker()
+	const devices, merges = 8, 50
+
+	var wg gosync.WaitGroup
+	for d := range devices {
+		dev := domain.DeviceInfo{ID: fmt.Sprintf("device-%d", d)}
+		wg.Go(func() {
+			tracker.started("key1", dev)
+			for range merges {
+				tracker.merged("key1", dev, mergeObservation{uploadedItems: 1})
+				for _, s := range tracker.openSyncs("key1") {
+					if s.UploadedItems > merges {
+						t.Errorf("snapshot shows %d uploads for %s, more than were made", s.UploadedItems, s.DeviceID)
+					}
+				}
+				clock.Advance(time.Millisecond)
+				tracker.expireIdle()
+			}
+			tracker.finish("key1", dev, domain.SyncLogStatusSuccess, "")
+		})
+	}
+	wg.Wait()
+
+	closed := log.all()
+	if len(closed) != devices {
+		t.Fatalf("closed = %d sessions, want %d", len(closed), devices)
+	}
+	for _, c := range closed {
+		if c.entry.UploadedItems != merges {
+			t.Errorf("%s uploaded %d, want %d", c.entry.DeviceID, c.entry.UploadedItems, merges)
+		}
+	}
+}
