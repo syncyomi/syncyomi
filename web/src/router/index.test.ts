@@ -9,7 +9,7 @@ vi.hoisted(() => {
 
 import { createAppRouter } from "./index";
 
-const PROTECTED_PATHS = ["/keys", "/logs", "/notifications", "/settings", "/whats-new"];
+const PROTECTED_PATHS = ["/overview", "/keys", "/logs", "/notifications", "/settings", "/whats-new"];
 
 const landingPath = async (path: string) => {
   const router = createAppRouter(createMemoryHistory());
@@ -33,27 +33,27 @@ describe("router", () => {
     expect(await landingPath(path)).toBe(path);
   });
 
-  it("sends an unknown path to the API keys page", async () => {
+  it("sends an unknown path to the overview", async () => {
     useAuthStore().login("kaiser");
 
-    expect(await landingPath("/no-such-page")).toBe("/keys");
+    expect(await landingPath("/no-such-page")).toBe("/overview");
   });
 
-  it("sends the root path to the API keys page", async () => {
+  it("sends the root path to the overview", async () => {
     useAuthStore().login("kaiser");
 
-    expect(await landingPath("/")).toBe("/keys");
+    expect(await landingPath("/")).toBe("/overview");
   });
 
-  it("sends a signed-in visit to login to the API keys page", async () => {
+  it("sends a signed-in visit to login to the overview", async () => {
     useAuthStore().login("kaiser");
 
-    expect(await landingPath("/login")).toBe("/keys");
+    expect(await landingPath("/login")).toBe("/overview");
   });
 
-  it("sends a signed-in visit to onboarding to the API keys page", async () => {
+  it("sends a signed-in visit to onboarding to the overview", async () => {
     useAuthStore().login("kaiser");
 
-    expect(await landingPath("/onboard")).toBe("/keys");
+    expect(await landingPath("/onboard")).toBe("/overview");
   });
 });

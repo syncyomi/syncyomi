@@ -63,8 +63,8 @@
 <script lang="ts" setup>
 import { computed, nextTick, ref, useId, watch, type ComponentPublicInstance } from "vue";
 import { useQuery } from "@tanstack/vue-query";
+import { notificationsQuery } from "@/api/notificationQueries";
 import type { Notification, NotificationType } from "@/types/Notification";
-import { APIClient } from "@/api/APIClient";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import NotificationCard from "./NotificationCard.vue";
@@ -87,12 +87,7 @@ const rememberCard = (id: number, card: Element | ComponentPublicInstance | null
   else cards.delete(id);
 };
 
-const listQuery = useQuery({
-  queryKey: ["notifications"],
-  queryFn: () => APIClient.notifications.getAll(),
-  retry: false,
-  refetchOnWindowFocus: false,
-});
+const listQuery = useQuery(notificationsQuery);
 
 const list = computed(() => listQuery.data.value ?? []);
 const dialogOpen = ref(false);

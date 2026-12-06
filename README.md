@@ -145,7 +145,7 @@ After updating the configuration file, restart the SyncYomi service to apply the
 ### API Key Generation
 
 To generate an API key, access the web interface of SyncYomi at `http://<your-server-address>:8282`.
-Once the service is running, open the `API keys` page and create a new API key. This key is crucial for linking your Tachiyomi clients to the SyncYomi service.
+Once the service is running, sign in: the *Overview* page walks you through creating your first API key and connecting a device. More keys can be created on the `API keys` page. This key is crucial for linking your Tachiyomi clients to the SyncYomi service.
 
 Important Note: Treat each API key as a unique user. To ensure a seamless syncing experience across multiple devices, it's important to use the same API key for all the devices you intend to synchronize. Using different API keys will result in the devices being treated as separate users, each with their own syncing data. Keep your API key secure and consistent across all your devices for optimal functionality.
 
@@ -155,7 +155,7 @@ Important Note: Treat each API key as a unique user. To ensure a seamless syncin
 
 Before proceeding, backup your existing Tachiyomi environment by making a manual backup in `More > Data and storage` then `Create backup`. Then either download [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY/releases/latest) or [Komikku](https://github.com/komikku-app/komikku/releases/latest) and install it.
 
-Once installed, go to `More > Data and Storage` in the app and change the Sync option from `Off` to `SyncYomi`. Under the Sync section, input your Host details (e.g., `http://192.168.1.202:8282` or `https://sync.mydomain.tld`) and the previously generated API Key by either pasting it or scanning the QR code.
+Once installed, go to `More > Data and Storage` in the app and change the Sync option from `Off` to `SyncYomi`. Under the Sync section, input your Host details (e.g., `http://192.168.1.202:8282` or `https://sync.mydomain.tld`) and the previously generated API Key by either pasting it or scanning the QR code from the key's *QR code* dialog in the web UI, which also notices when the device has connected.
 
 #### Important Configuration for Direct IP Users
 

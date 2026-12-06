@@ -96,3 +96,27 @@ describe("AppSidebar version link", () => {
     expect(wrapper.findComponent(AppSidebar).emitted("navigate")).toHaveLength(1);
   });
 });
+
+describe("AppSidebar navigation", () => {
+  beforeEach(() => {
+    document.body.replaceChildren();
+    Object.values(api).forEach((mock) => mock.mockReset());
+    api.getConfig.mockResolvedValue({ version: "1.8.1" });
+    api.latest.mockResolvedValue(new Response(null, { status: 204 }));
+  });
+
+  it("opens with the overview and marks it as the current page there", async () => {
+    await mountSidebar("/overview");
+
+    const links = [...document.querySelectorAll<HTMLAnchorElement>("nav[aria-label='Main'] a")];
+    expect(links.map((link) => link.textContent?.trim())).toEqual([
+      "Overview",
+      "API keys",
+      "Logs",
+      "Notifications",
+      "Settings",
+    ]);
+    expect(links[0]?.getAttribute("href")).toBe("/overview");
+    expect(links[0]?.getAttribute("aria-current")).toBe("page");
+  });
+});

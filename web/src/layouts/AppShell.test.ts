@@ -3,18 +3,19 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, RouterView } from "vue-router";
 import { createPinia, setActivePinia } from "pinia";
 import { VueQueryPlugin } from "@tanstack/vue-query";
-import { defineComponent, h } from "vue";
+import { defineComponent, h, type Component } from "vue";
 import { useAuthStore } from "@/store/auth/authStore";
 import { Toaster } from "@/components/ui/sonner";
 
 const mocks = vi.hoisted(() => {
   window.APP = { baseUrl: "/" };
-  return { getConfig: vi.fn(), logout: vi.fn() };
+  return { getConfig: vi.fn(), logout: vi.fn(), changelog: vi.fn() };
 });
 vi.mock("@/api/APIClient", () => ({
   APIClient: {
     config: { get: mocks.getConfig },
     auth: { logout: mocks.logout },
+    changelog: { get: mocks.changelog },
   },
 }));
 
@@ -38,7 +39,7 @@ const Root = defineComponent({
   render: () => [h(RouterView), h(Toaster)],
 });
 
-const mountAt = async (path: string) => {
+const mountAt = async (path: string, stubs: Record<string, Component> = SCREEN_STUBS) => {
   const pinia = createPinia();
   setActivePinia(pinia);
   useAuthStore().login("kaiser");
@@ -48,7 +49,7 @@ const mountAt = async (path: string) => {
     attachTo: document.body,
     global: {
       plugins: [router, pinia, VueQueryPlugin],
-      stubs: SCREEN_STUBS,
+      stubs,
     },
   });
   await flushPromises();
@@ -101,6 +102,16 @@ describe("AppShell", () => {
     document.body.replaceChildren();
     Object.values(mocks).forEach((mock) => mock.mockReset());
     mocks.getConfig.mockResolvedValue({ version: "1.8.1" });
+    mocks.changelog.mockResolvedValue({
+      current_version: "1.9.0",
+      releases: [
+        {
+          version: "1.9.0",
+          date: "2026-12-06",
+          entries: [{ type: "feature", text: "Source categories now sync.", author: "kaiserbh", pr: 382, first_contribution: false }],
+        },
+      ],
+    });
   });
 
   afterEach(() => {
@@ -139,11 +150,12 @@ describe("AppShell", () => {
     await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
   });
 
-  it("links to the four pages", async () => {
+  it("links to the five pages", async () => {
     const { wrapper } = await mountAt("/logs");
 
     const links = wrapper.findAll("nav[aria-label='Main'] a");
     expect(links.map((link) => [link.text(), link.attributes("href")])).toEqual([
+      ["Overview", "/overview"],
       ["API keys", "/keys"],
       ["Logs", "/logs"],
       ["Notifications", "/notifications"],
@@ -181,6 +193,39 @@ describe("AppShell", () => {
 
     await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
     expect(document.activeElement?.textContent?.trim()).toBe("Settings");
+  });
+
+  it("leaves focus where the new page put it", async () => {
+    const FocusingList = {
+      name: "KeyList",
+      template: '<h2 ref="card" tabindex="-1">phone</h2>',
+      mounted(this: { $refs: { card: HTMLElement } }) {
+        this.$refs.card.focus();
+      },
+    };
+    const { router } = await mountAt("/logs", { ...SCREEN_STUBS, KeyList: FocusingList });
+
+    await router.push("/keys?key=phone");
+    await flushPromises();
+
+    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("H2"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.activeElement?.textContent?.trim()).toBe("phone");
+  });
+
+  it("returns focus to the page heading when the update dialog closes and nothing had focus", async () => {
+    localStorage.setItem("whatsNewSeenVersion", "1.8.1");
+    await mountAt("/logs");
+    const updated = document.querySelector<HTMLElement>("[role='dialog']");
+    expect(updated?.textContent).toContain("SyncYomi is now on v1.9.0");
+
+    const gotIt = [...(updated?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Got it");
+    gotIt?.click();
+    await flushPromises();
+
+    await vi.waitFor(() => expect(document.querySelector("[role='dialog']")).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
+    expect(document.activeElement?.textContent?.trim()).toBe("Logs");
   });
 
   it("signs out through the API and returns to login", async () => {

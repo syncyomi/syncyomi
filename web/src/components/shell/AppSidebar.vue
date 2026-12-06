@@ -64,6 +64,7 @@ import { Button } from "@/components/ui/button";
 import ThemeControl from "@/components/shell/ThemeControl.vue";
 
 const NAV_LINKS = [
+  { name: "Overview", label: "Overview" },
   { name: "Keys", label: "API keys" },
   { name: "Logs", label: "Logs" },
   { name: "Notifications", label: "Notifications" },

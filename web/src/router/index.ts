@@ -8,7 +8,7 @@ import {
 import { baseUrl } from "@/utils";
 import { useAuthStore } from "@/store/auth/authStore";
 
-const HOME_PATH = "/keys";
+const HOME_PATH = "/overview";
 
 const routes: RouteRecordRaw[] = [
   {
@@ -27,6 +27,11 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true },
     redirect: HOME_PATH,
     children: [
+      {
+        path: "overview",
+        name: "Overview",
+        component: () => import("@/views/OverviewView.vue"),
+      },
       {
         path: "keys",
         name: "Keys",
