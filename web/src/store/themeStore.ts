@@ -12,9 +12,24 @@ const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 const isThemePreference = (value: unknown): value is ThemePreference =>
   THEME_PREFERENCES.some((preference) => preference === value);
 
+/** Browsers throw from localStorage when site data is blocked, so the theme then falls back to the default. */
 const readStoredPreference = (): ThemePreference => {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  return isThemePreference(stored) ? stored : DEFAULT_PREFERENCE;
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return isThemePreference(stored) ? stored : DEFAULT_PREFERENCE;
+  } catch {
+    return DEFAULT_PREFERENCE;
+  }
+};
+
+/** Browsers throw from localStorage when site data is blocked, so the choice then lasts only for this page load. */
+const persistPreference = (preference: ThemePreference): boolean => {
+  try {
+    localStorage.setItem(STORAGE_KEY, preference);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export const useThemeStore = defineStore("theme", () => {
@@ -41,7 +56,7 @@ export const useThemeStore = defineStore("theme", () => {
 
   const setPreference = (next: ThemePreference): void => {
     preference.value = next;
-    localStorage.setItem(STORAGE_KEY, next);
+    persistPreference(next);
   };
 
   return { preference, resolved, setPreference };

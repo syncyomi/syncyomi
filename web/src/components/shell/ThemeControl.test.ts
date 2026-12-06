@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import { defineComponent, h } from "vue";
 import ThemeControl from "./ThemeControl.vue";
 
 const stubSystemScheme = (prefersDark: boolean) => {
@@ -21,6 +22,15 @@ const mountControl = () => {
   return mount(ThemeControl, { global: { plugins: [pinia] } });
 };
 
+const blockedStorage = {
+  getItem: () => {
+    throw new DOMException("Storage is blocked", "SecurityError");
+  },
+  setItem: () => {
+    throw new DOMException("Storage is blocked", "SecurityError");
+  },
+};
+
 const htmlIsDark = () => document.documentElement.classList.contains("dark");
 
 describe("ThemeControl", () => {
@@ -32,6 +42,7 @@ describe("ThemeControl", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("defaults to dark when nothing is stored", () => {
@@ -91,6 +102,45 @@ describe("ThemeControl", () => {
 
     expect(localStorage.getItem("theme")).toBe("light");
     expect(htmlIsDark()).toBe(false);
+  });
+
+  it("keeps each control's choice when two are on the page", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const TwoControls = defineComponent({
+      render: () => [h(ThemeControl), h(ThemeControl)],
+    });
+    const wrapper = mount(TwoControls, {
+      attachTo: document.body,
+      global: { plugins: [pinia] },
+    });
+    const [first, second] = wrapper.findAllComponents(ThemeControl);
+    if (!first || !second) throw new Error("Both controls must render");
+
+    await second.get("input[value=light]").setValue(true);
+
+    expect(first.get<HTMLInputElement>("input[value=light]").element.checked).toBe(true);
+    expect(second.get<HTMLInputElement>("input[value=light]").element.checked).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("falls back to dark when storage cannot be read", () => {
+    vi.stubGlobal("localStorage", blockedStorage);
+
+    const wrapper = mountControl();
+
+    expect(htmlIsDark()).toBe(true);
+    expect(wrapper.get<HTMLInputElement>("input[value=dark]").element.checked).toBe(true);
+  });
+
+  it("still applies a choice when storage cannot be written", async () => {
+    vi.stubGlobal("localStorage", blockedStorage);
+    const wrapper = mountControl();
+
+    await wrapper.get("input[value=light]").setValue(true);
+
+    expect(htmlIsDark()).toBe(false);
+    expect(wrapper.get<HTMLInputElement>("input[value=light]").element.checked).toBe(true);
   });
 
   it("names the group and each option", () => {

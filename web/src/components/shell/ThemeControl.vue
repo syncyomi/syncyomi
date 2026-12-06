@@ -7,12 +7,12 @@
           :checked="themeStore.preference === option.value"
           :value="option.value"
           class="peer sr-only"
-          name="theme"
+          :name="groupName"
           type="radio"
           @change="themeStore.setPreference(option.value)"
         />
         <span
-          class="flex min-h-9 cursor-pointer items-center justify-center rounded-sm px-2 text-[13px] font-medium text-muted-foreground transition-colors duration-150 peer-checked:bg-sidebar-accent peer-checked:text-sidebar-accent-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring hover:text-sidebar-accent-foreground"
+          class="flex min-h-9 cursor-pointer items-center justify-center rounded-sm px-2 text-[13px] font-medium text-muted-foreground transition-colors duration-150 peer-checked:bg-sidebar-accent peer-checked:font-semibold peer-checked:text-sidebar-accent-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring hover:text-sidebar-accent-foreground"
         >
           {{ option.label }}
         </span>
@@ -22,6 +22,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useId } from "vue";
 import { type ThemePreference, useThemeStore } from "@/store/themeStore";
 
 const OPTIONS: readonly { value: ThemePreference; label: string }[] = [
@@ -31,4 +32,5 @@ const OPTIONS: readonly { value: ThemePreference; label: string }[] = [
 ];
 
 const themeStore = useThemeStore();
+const groupName = useId();
 </script>
