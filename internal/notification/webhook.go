@@ -19,6 +19,7 @@ type webhookPayload struct {
 	Subject   string `json:"subject"`
 	Message   string `json:"message"`
 	Timestamp string `json:"timestamp"`
+	Quiet     bool   `json:"quiet,omitempty"`
 	structuredParts
 }
 
@@ -43,8 +44,9 @@ func (s *webhookSender) Send(ctx context.Context, payload domain.NotificationPay
 		Version:         webhookSchemaVersion,
 		Event:           string(payload.Event),
 		Subject:         payload.Title,
-		Message:         summaryWithCause(payload),
+		Message:         plainMessage(payload),
 		Timestamp:       payload.Timestamp.UTC().Format(time.RFC3339),
+		Quiet:           isQuiet(s.Settings, payload.Event),
 		structuredParts: structured(payload),
 	})
 	if err != nil {

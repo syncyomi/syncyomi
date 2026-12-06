@@ -79,13 +79,14 @@ func pageFor(event domain.NotificationEvent) string {
 }
 
 func (o Options) samples(now time.Time) []domain.NotificationPayload {
-	sample := func(event domain.NotificationEvent, failure *domain.NotificationFailure) domain.NotificationPayload {
+	sample := func(event domain.NotificationEvent, failure *domain.NotificationFailure, sync *domain.NotificationSync) domain.NotificationPayload {
 		payload := o.prepare(event, domain.NotificationPayload{
 			Timestamp: now,
 			Key:       &domain.NotificationKey{Name: "phone"},
 			Device:    &domain.NotificationDevice{Name: "Pixel 9", AppName: "TachiyomiSY", AppVersion: "1.12.0"},
 			Protocol:  "v2",
 			Failure:   failure,
+			Sync:      sync,
 		})
 		payload.Title = testPrefix + payload.Title
 
@@ -93,8 +94,13 @@ func (o Options) samples(now time.Time) []domain.NotificationPayload {
 	}
 
 	return []domain.NotificationPayload{
-		sample(domain.NotificationEventSyncSuccess, nil),
-		sample(domain.NotificationEventSyncFailed, &domain.NotificationFailure{Detail: "Failed to sync: 502 Bad Gateway"}),
+		sample(domain.NotificationEventSyncSuccess, nil, &domain.NotificationSync{
+			Kind:          domain.SyncLogKindDelta,
+			DurationMS:    3200,
+			UploadedItems: 15,
+			Changes:       domain.SyncChanges{ChaptersChanged: 12, ChaptersRead: 12, MangaAdded: 2, CategoriesChanged: 1, CategoriesRenamed: 1},
+		}),
+		sample(domain.NotificationEventSyncFailed, &domain.NotificationFailure{Detail: "Failed to sync: 502 Bad Gateway"}, nil),
 	}
 }
 
@@ -237,12 +243,13 @@ func detail(payload domain.NotificationPayload) string {
 	return strings.TrimSpace(payload.Failure.Detail)
 }
 
-func summaryWithCause(payload domain.NotificationPayload) string {
-	if cause(payload) == "" {
-		return payload.Summary
+func plainMessage(payload domain.NotificationPayload) string {
+	sentence := payload.Summary
+	if cause(payload) != "" {
+		sentence += " " + cause(payload)
 	}
 
-	return payload.Summary + " " + cause(payload)
+	return joinLines(sentence, changesLine(payload))
 }
 
 func appLabel(device *domain.NotificationDevice) string {
@@ -325,6 +332,7 @@ type structuredParts struct {
 	Key        *domain.NotificationKey     `json:"key,omitempty"`
 	Device     *domain.NotificationDevice  `json:"device,omitempty"`
 	Failure    *domain.NotificationFailure `json:"failure,omitempty"`
+	Sync       *domain.NotificationSync    `json:"sync,omitempty"`
 	Update     *domain.NotificationUpdate  `json:"update,omitempty"`
 	LoginBlock *loginBlockPart             `json:"login_block,omitempty"`
 	Passkey    *domain.NotificationPasskey `json:"passkey,omitempty"`
@@ -342,6 +350,7 @@ func structured(payload domain.NotificationPayload) structuredParts {
 		Key:      payload.Key,
 		Device:   payload.Device,
 		Failure:  payload.Failure,
+		Sync:     payload.Sync,
 		Update:   payload.Update,
 		Passkey:  payload.Passkey,
 		Link:     payload.Link,

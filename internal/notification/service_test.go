@@ -140,10 +140,11 @@ func TestService_TestSendsTwoStructuredSamples(t *testing.T) {
 		"version": 2,
 		"event": "SYNC_SUCCESS",
 		"subject": "Test: Sync completed",
-		"message": "Pixel 9 finished syncing to phone.",
+		"message": "Pixel 9 finished syncing to phone.\n12 chapters read · 2 manga added · 1 category renamed",
 		"protocol": "v2",
 		"key": {"name": "phone"},
 		"device": {"name": "Pixel 9", "app_name": "TachiyomiSY", "app_version": "1.12.0"},
+		"sync": {"kind": "delta", "duration_ms": 3200, "uploaded_items": 15, "sent_items": 0, "changes": `+sampleChangesJSON+`},
 		"link": "https://sync.example.com/keys"
 	}`)
 	assertJSON(t, []byte(withoutTimestamp(t, bodies["SYNC_FAILED"])), `{
