@@ -1,6 +1,6 @@
 <template>
-  <PageHeader description="Every change to SyncYomi, and who made it." title="What's new" />
-  <div class="flex w-full max-w-240 flex-col gap-5">
+  <div class="mx-auto flex w-full max-w-240 flex-col gap-5">
+    <PageHeader description="Every change to SyncYomi, and who made it." title="What's new" />
     <UpdateCard v-if="release" :current-version="config?.version ?? ''" :release="release" />
     <ReleaseHistory />
   </div>
