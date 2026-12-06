@@ -42,8 +42,9 @@ export const useSyncProgress = (
   watch(
     [() => query.data.value, () => query.isError.value, () => query.dataUpdatedAt.value] as const,
     ([data, failed, at]) => {
+      if (failed) return;
       const previous = listed.value;
-      const current = failed ? [] : (data?.syncs ?? []);
+      const current = data?.syncs ?? [];
       listed.value = current;
 
       const next = new Map<string, EstimateState>();

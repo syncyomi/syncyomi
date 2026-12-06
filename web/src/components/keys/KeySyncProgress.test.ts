@@ -280,6 +280,36 @@ describe("live sync progress", () => {
       expect(announcement()).toBe("Galaxy Tab S9 finished syncing");
     });
 
+    it("keeps the sync through a failed poll, without an announcement or a refetch", async () => {
+      sync.status.mockResolvedValue(IDLE);
+      sync.progress
+        .mockResolvedValueOnce(listing())
+        .mockResolvedValueOnce(listing(progress()))
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValue(listing(progress({ stage: "merging" })));
+      await mountDetails();
+      await poll(5_000);
+      expect(announcement()).toBe("Galaxy Tab S9 started syncing");
+      const before = {
+        status: sync.status.mock.calls.length,
+        devices: sync.devices.mock.calls.length,
+        log: sync.log.mock.calls.length,
+      };
+
+      await poll();
+
+      expect(regions()).toHaveLength(1);
+      expect(announcement()).toBe("Galaxy Tab S9 started syncing");
+
+      await poll(5_000);
+
+      expect(regions()).toHaveLength(1);
+      expect(announcement()).toBe("Galaxy Tab S9 started syncing");
+      expect(sync.status.mock.calls.length - before.status).toBe(0);
+      expect(sync.devices.mock.calls.length - before.devices).toBe(0);
+      expect(sync.log.mock.calls.length - before.log).toBe(0);
+    });
+
     it("announces a second device on its own", async () => {
       const pixel = progress({ device_id: "pixel", device_name: "Pixel" });
       sync.progress.mockResolvedValueOnce(listing(progress())).mockResolvedValue(listing(progress(), pixel));
