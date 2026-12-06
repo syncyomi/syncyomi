@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SyncYomi/SyncYomi/internal/backup"
 	"github.com/SyncYomi/SyncYomi/internal/merge"
@@ -29,15 +30,40 @@ const (
 	maxDeviceIDLen          = 128
 )
 
+const (
+	uploadReportBytes    = 64 << 10
+	uploadReportInterval = 250 * time.Millisecond
+)
+
 type countingBody struct {
 	io.ReadCloser
-	n int64
+	n          int64
+	report     func(total int64)
+	now        func() time.Time
+	reported   int64
+	reportedAt time.Time
+}
+
+func newCountingBody(body io.ReadCloser, now func() time.Time, report func(total int64)) *countingBody {
+	return &countingBody{ReadCloser: body, report: report, now: now, reportedAt: now()}
 }
 
 func (c *countingBody) Read(p []byte) (int, error) {
 	n, err := c.ReadCloser.Read(p)
 	c.n += int64(n)
+	if c.n != c.reported {
+		c.reportProgress(err != nil)
+	}
 	return n, err
+}
+
+func (c *countingBody) reportProgress(last bool) {
+	now := c.now()
+	if !last && c.n-c.reported < uploadReportBytes && now.Sub(c.reportedAt) < uploadReportInterval {
+		return
+	}
+	c.reported, c.reportedAt = c.n, now
+	c.report(c.n)
 }
 
 type deletionsRequest struct {
@@ -136,12 +162,17 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	received := &countingBody{ReadCloser: r.Body}
+	progress := h.syncService.TrackSyncRequest(r.Header.Get("X-API-Token"), dev, sync.UploadInfo{Full: full, Part: part, ExpectedBytes: r.ContentLength})
+	completed := false
+	defer func() { progress.End(completed) }()
+
+	received := newCountingBody(r.Body, time.Now, progress.Received)
 	r.Body = received
 	data, ok := h.readBody(w, r)
 	if !ok {
 		return
 	}
+	progress.Merging()
 	b, err := backup.Decode(data, h.maxInflatedBytes)
 	if err != nil {
 		if errors.Is(err, backup.ErrTooLarge) {
@@ -161,6 +192,7 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		Backup:            b,
 		DeletedCategories: deleted,
 		BodyBytes:         received.n,
+		Progress:          progress,
 	})
 	if err != nil {
 		if errors.Is(err, sync.ErrMangaOutsidePart) {
@@ -206,7 +238,9 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(out); err != nil {
 		h.log.Debug().Err(err).Msg("failed to write merge response")
+		return
 	}
+	completed = true
 }
 
 func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {

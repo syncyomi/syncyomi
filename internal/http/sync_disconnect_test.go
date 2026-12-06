@@ -54,7 +54,7 @@ func (c *cancelingStore) ReadTx(ctx context.Context, apiKey string, fn func(tx d
 	return c.SyncStore.ReadTx(ctx, apiKey, fn)
 }
 
-func newRealSyncRouter(t *testing.T) (*chi.Mux, sync.Service, *cancelingStore) {
+func newRealSyncRouter(t testing.TB) (*chi.Mux, sync.Service, *cancelingStore) {
 	t.Helper()
 	log := logger.Mock()
 	db, err := database.NewDB(&domain.Config{DatabaseType: "sqlite", ConfigPath: t.TempDir()}, log)
