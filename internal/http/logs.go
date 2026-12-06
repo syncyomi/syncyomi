@@ -1,11 +1,13 @@
 package http
 
 import (
+	"bufio"
 	"fmt"
 	"github.com/SyncYomi/SyncYomi/internal/config"
 	"github.com/dustin/go-humanize"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -85,37 +87,92 @@ func (h logsHandler) files(w http.ResponseWriter, r *http.Request) {
 	render.JSON(w, r, response)
 }
 
-var ( // regexes for sanitizing log files
-	keyValueRegex = regexp.MustCompile(`(passkey|authkey|secret_key|apikey)=([a-zA-Z0-9]+)`)
+const redacted = "REDACTED"
+
+const (
+	secretKeys    = `api[-_]?key|passkey|authkey|secret_key|token|password|authorization`
+	urlSegment    = `[^/\s"'\\?#]+`
+	bareValue     = `(?:(?:bearer|basic|digest)\s+)?(?:[^\s"',&}\]\\]|\\[^"nrt])+`
+	quotedValue   = `(\\?")(?:[^"\\]|\\[^"])+`
+	requestTarget = `(https?://[^/\s"\\]+)/(?:[^\s"\\:]|:\S)*`
 )
 
+var (
+	userInfoRegex   = regexp.MustCompile(`(?i)(https?://)[^/\s"'\\@]+:[^/\s"'\\@]+@`)
+	telegramRegex   = regexp.MustCompile(`(?i)(api\.telegram\.org/bot)` + urlSegment)
+	discordRegex    = regexp.MustCompile(`(?i)(discord(?:app)?\.com/api(?:/v\d+)?/webhooks/)` + urlSegment + `/` + urlSegment)
+	syncAdminRegex  = regexp.MustCompile(`(?i)(/api/sync/admin/)` + urlSegment)
+	postTargetRegex = regexp.MustCompile(`(\bPost \\?")` + requestTarget)
+	requestToRegex  = regexp.MustCompile(`(could not make request to )` + requestTarget)
+	bearerRegex     = regexp.MustCompile(`(?i)(\bbearer\s+)[^\s"',}\]\\]+`)
+	keyValueRegex   = regexp.MustCompile(`(?i)(` + secretKeys + `)(\\?"?\s*[:=]\s*\[?)(?:` + quotedValue + `|` + bareValue + `)`)
+)
+
+func redactLine(line string) string {
+	line = userInfoRegex.ReplaceAllString(line, "${1}"+redacted+"@")
+	line = telegramRegex.ReplaceAllString(line, "${1}"+redacted)
+	line = discordRegex.ReplaceAllString(line, "${1}"+redacted+"/"+redacted)
+	line = syncAdminRegex.ReplaceAllString(line, "${1}"+redacted)
+	line = redactRequestTarget(postTargetRegex, line)
+	line = redactRequestTarget(requestToRegex, line)
+	line = bearerRegex.ReplaceAllString(line, "${1}"+redacted)
+
+	return keyValueRegex.ReplaceAllString(line, "${1}${2}${3}"+redacted)
+}
+
+func redactRequestTarget(re *regexp.Regexp, line string) string {
+	return re.ReplaceAllStringFunc(line, func(match string) string {
+		if strings.Contains(match, redacted) {
+			return match
+		}
+
+		parts := re.FindStringSubmatch(match)
+
+		return parts[1] + parts[2] + "/" + redacted
+	})
+}
+
+func sanitizeLog(r io.Reader, w io.Writer) error {
+	reader := bufio.NewReader(r)
+	writer := bufio.NewWriter(w)
+
+	for {
+		line, readErr := reader.ReadString('\n')
+		if line != "" {
+			if _, err := writer.WriteString(redactLine(line)); err != nil {
+				return err
+			}
+		}
+
+		if readErr == io.EOF {
+			return writer.Flush()
+		}
+		if readErr != nil {
+			return readErr
+		}
+	}
+}
+
 func SanitizeLogFile(filePath string) (string, error) {
-	data, err := os.ReadFile(filePath)
+	src, err := os.Open(filePath)
 	if err != nil {
 		return "", err
 	}
-
-	sanitizedData := string(data)
-
-	// passkey| authkey |secret_key|apikey)=([a-zA-Z0-9]+)
-	sanitizedData = keyValueRegex.ReplaceAllString(sanitizedData, "${1}=REDACTED")
+	defer src.Close()
 
 	tmpFile, err := os.CreateTemp("", "sanitized-log-*.log")
 	if err != nil {
 		return "", err
 	}
 
-	_, err = tmpFile.WriteString(sanitizedData)
-	if err != nil {
-		err := tmpFile.Close()
-		if err != nil {
-			return "", err
-		}
+	if err := sanitizeLog(src, tmpFile); err != nil {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpFile.Name())
 		return "", err
 	}
 
-	err = tmpFile.Close()
-	if err != nil {
+	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmpFile.Name())
 		return "", err
 	}
 
