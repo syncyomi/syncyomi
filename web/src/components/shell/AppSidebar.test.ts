@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { QueryClient } from "@tanstack/vue-query";
 import { createPinia } from "pinia";
+import { defineComponent, h } from "vue";
 import { mountWithProviders } from "@/test/mountWithProviders";
 import { createTestRouter } from "@/test/testRouter";
+import { SidebarProvider } from "@/components/ui/sidebar";
 
 const { api } = vi.hoisted(() => ({
   api: { getConfig: vi.fn(), latest: vi.fn(), logout: vi.fn() },
@@ -19,25 +21,37 @@ vi.mock("@/api/APIClient", () => ({
 
 import AppSidebar from "./AppSidebar.vue";
 
+const NEW_RELEASE = { tag_name: "v1.9.0", html_url: "https://github.com/SyncYomi/SyncYomi/releases/tag/v1.9.0" };
+
+const InProvider = defineComponent({
+  render: () => h(SidebarProvider, null, () => h(AppSidebar)),
+});
+
 const mountSidebar = async (path = "/keys") => {
   const router = await createTestRouter(path);
-  const mounted = mountWithProviders(AppSidebar, {}, new QueryClient(), createPinia(), [router]);
+  const mounted = mountWithProviders(InProvider, {}, new QueryClient(), createPinia(), [router]);
   await flushPromises();
   return { ...mounted, router };
 };
 
-const versionLink = (): HTMLAnchorElement => {
-  const link = [...document.querySelectorAll<HTMLAnchorElement>("a")].find((candidate) =>
-    candidate.textContent?.includes("what's new"),
-  );
-  if (!link) throw new Error("No version link");
+const accessibleName = (element: Element | null | undefined): string =>
+  (element?.textContent ?? "").replace(/\s+/g, " ").trim();
+
+const brandLink = (): HTMLAnchorElement => {
+  const link = document.querySelector<HTMLAnchorElement>("[data-sidebar='header'] a");
+  if (!link) throw new Error("No brand link");
   return link;
 };
 
-const accessibleName = (element: HTMLElement): string =>
-  (element.textContent ?? "").replace(/\s+/g, " ").trim();
+const whatsNewLink = (): HTMLAnchorElement => {
+  const link = document.querySelector<HTMLAnchorElement>("nav[aria-label='Secondary'] a");
+  if (!link) throw new Error("No what's new link");
+  return link;
+};
 
-describe("AppSidebar version link", () => {
+const whatsNewBadge = (): Element | null => document.querySelector("nav[aria-label='Secondary'] [data-sidebar='menu-badge']");
+
+describe("AppSidebar", () => {
   beforeEach(() => {
     document.body.replaceChildren();
     Object.values(api).forEach((mock) => mock.mockReset());
@@ -49,74 +63,83 @@ describe("AppSidebar version link", () => {
     vi.restoreAllMocks();
   });
 
-  it("links the version to the what's new page", async () => {
-    await mountSidebar();
+  describe("brand", () => {
+    it("links the name and version to the overview", async () => {
+      await mountSidebar();
 
-    expect(versionLink().getAttribute("href")).toBe("/whats-new");
-    expect(accessibleName(versionLink())).toBe("Version v1.8.1, what's new");
-    expect(versionLink().getAttribute("aria-current")).toBeNull();
-  });
-
-  it("marks the version link as the current page on what's new", async () => {
-    await mountSidebar("/whats-new");
-
-    expect(versionLink().getAttribute("aria-current")).toBe("page");
-  });
-
-  it("says in words when an update is available", async () => {
-    api.latest.mockResolvedValue({
-      tag_name: "v1.9.0",
-      html_url: "https://github.com/SyncYomi/SyncYomi/releases/tag/v1.9.0",
+      expect(brandLink().getAttribute("href")).toBe("/overview");
+      expect(accessibleName(brandLink())).toBe("SyncYomi version v1.8.1");
     });
 
-    await mountSidebar();
-
-    expect(accessibleName(versionLink())).toBe("Version v1.8.1, Update available, what's new");
-  });
-
-  it.each(["dev", "develop", "master", "latest"])(
-    "does not ask about updates for the %j build the server never checks",
-    async (version) => {
-      api.getConfig.mockResolvedValue({ version });
-      api.latest.mockResolvedValue({ tag_name: "v1.9.0", html_url: "https://github.com/SyncYomi/SyncYomi" });
+    it("says in words when an update is available", async () => {
+      api.latest.mockResolvedValue(NEW_RELEASE);
 
       await mountSidebar();
 
-      expect(api.latest).not.toHaveBeenCalled();
-      expect(accessibleName(versionLink())).toBe(`Version ${version}, what's new`);
-    },
-  );
+      expect(accessibleName(brandLink())).toBe("SyncYomi Update available");
+    });
 
-  it("tells the menu it navigated when the version is followed", async () => {
-    const { wrapper } = await mountSidebar();
+    it.each(["dev", "develop", "master", "latest"])(
+      "does not ask about updates for the %j build the server never checks",
+      async (version) => {
+        api.getConfig.mockResolvedValue({ version });
+        api.latest.mockResolvedValue(NEW_RELEASE);
 
-    versionLink().click();
-    await flushPromises();
+        await mountSidebar();
 
-    expect(wrapper.findComponent(AppSidebar).emitted("navigate")).toHaveLength(1);
-  });
-});
-
-describe("AppSidebar navigation", () => {
-  beforeEach(() => {
-    document.body.replaceChildren();
-    Object.values(api).forEach((mock) => mock.mockReset());
-    api.getConfig.mockResolvedValue({ version: "1.8.1" });
-    api.latest.mockResolvedValue(new Response(null, { status: 204 }));
+        expect(api.latest).not.toHaveBeenCalled();
+        expect(accessibleName(brandLink())).toBe(`SyncYomi version ${version}`);
+        expect(whatsNewBadge()).toBeNull();
+      },
+    );
   });
 
-  it("opens with the overview and marks it as the current page there", async () => {
-    await mountSidebar("/overview");
+  describe("navigation", () => {
+    it("lists the five pages with the overview first and marks the current one", async () => {
+      await mountSidebar("/overview");
 
-    const links = [...document.querySelectorAll<HTMLAnchorElement>("nav[aria-label='Main'] a")];
-    expect(links.map((link) => link.textContent?.trim())).toEqual([
-      "Overview",
-      "API keys",
-      "Logs",
-      "Notifications",
-      "Settings",
-    ]);
-    expect(links[0]?.getAttribute("href")).toBe("/overview");
-    expect(links[0]?.getAttribute("aria-current")).toBe("page");
+      const links = [...document.querySelectorAll<HTMLAnchorElement>("nav[aria-label='Main'] a")];
+      expect(links.map((link) => accessibleName(link))).toEqual([
+        "Overview",
+        "API keys",
+        "Logs",
+        "Notifications",
+        "Settings",
+      ]);
+      expect(links.map((link) => link.getAttribute("aria-current"))).toEqual(["page", null, null, null, null]);
+      expect(links.map((link) => link.dataset.active)).toEqual(["true", "false", "false", "false", "false"]);
+    });
+
+    it("shows an icon on every page link without adding to its name", async () => {
+      await mountSidebar();
+
+      const icons = [...document.querySelectorAll("nav a svg")];
+      expect(icons).toHaveLength(6);
+      expect(icons.every((icon) => icon.getAttribute("aria-hidden") === "true")).toBe(true);
+    });
+
+    it("keeps what's new apart from the main pages", async () => {
+      await mountSidebar("/whats-new");
+
+      expect(whatsNewLink().getAttribute("href")).toBe("/whats-new");
+      expect(accessibleName(whatsNewLink())).toBe("What's new");
+      expect(whatsNewLink().getAttribute("aria-current")).toBe("page");
+    });
+
+    it("badges what's new when an update is available", async () => {
+      api.latest.mockResolvedValue(NEW_RELEASE);
+
+      await mountSidebar();
+
+      expect(accessibleName(whatsNewBadge())).toBe("Update");
+      expect(whatsNewBadge()?.getAttribute("aria-hidden")).toBe("true");
+      expect(accessibleName(whatsNewLink())).toBe("What's new (update available)");
+    });
+
+    it("gives what's new no badge without a known update", async () => {
+      await mountSidebar();
+
+      expect(whatsNewBadge()).toBeNull();
+    });
   });
 });

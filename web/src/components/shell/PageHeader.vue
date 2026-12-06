@@ -1,21 +1,24 @@
 <template>
-  <header class="flex flex-wrap items-end gap-4">
-    <div class="min-w-0 flex-[1_1_320px]">
-      <h1 ref="titleElement" class="text-2xl font-semibold tracking-[-0.01em] outline-none" tabindex="-1">
-        {{ title }}
-      </h1>
-      <p class="mt-1 text-muted-foreground">{{ description }}</p>
-    </div>
+  <Teleport :disabled="!titleTarget" :to="titleTarget">
+    <h1 ref="titleElement" class="truncate text-base font-medium outline-none" tabindex="-1">
+      {{ title }}
+    </h1>
+  </Teleport>
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+    <p class="min-w-0 flex-[1_1_320px] text-muted-foreground">{{ description }}</p>
     <slot name="actions" />
-  </header>
+  </div>
 </template>
 
 <script lang="ts" setup>
-import { useTemplateRef } from "vue";
+import { computed, inject, useTemplateRef } from "vue";
 import { focusElement } from "@/lib/focus";
+import { PAGE_TITLE_TARGET } from "./pageTitle";
 
 defineProps<{ title: string; description: string }>();
 
+const headerBarSlot = inject(PAGE_TITLE_TARGET, null);
+const titleTarget = computed(() => headerBarSlot?.value ?? null);
 const titleElement = useTemplateRef<HTMLElement>("titleElement");
 
 defineExpose({ focusTitle: () => focusElement(titleElement.value) });

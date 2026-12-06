@@ -1,0 +1,263 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
+import { QueryClient } from "@tanstack/vue-query";
+import { createPinia, setActivePinia } from "pinia";
+import { defineComponent, h } from "vue";
+import { mountWithProviders } from "@/test/mountWithProviders";
+import { createTestRouter } from "@/test/testRouter";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { useAuthStore } from "@/store/auth/authStore";
+
+const { api } = vi.hoisted(() => ({ api: { logout: vi.fn() } }));
+
+vi.mock("@/api/APIClient", () => ({
+  APIClient: { auth: { logout: api.logout } },
+}));
+
+import NavUser from "./NavUser.vue";
+
+const InProvider = defineComponent({
+  render: () => h(SidebarProvider, null, () => h(NavUser)),
+});
+
+const mountMenu = async (path = "/keys", { blockStorage = false } = {}) => {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useAuthStore().login("kaiser");
+  if (blockStorage) vi.stubGlobal("localStorage", blockedStorage);
+  const router = await createTestRouter(path);
+  const mounted = mountWithProviders(InProvider, {}, new QueryClient(), pinia, [router]);
+  await flushPromises();
+  return { ...mounted, router };
+};
+
+const stubSystemScheme = (prefersDark: boolean) => {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query: string) =>
+      ({
+        matches: query === "(prefers-color-scheme: dark)" && prefersDark,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
+};
+
+const blockedStorage = {
+  getItem: () => {
+    throw new DOMException("Storage is blocked", "SecurityError");
+  },
+  setItem: () => {
+    throw new DOMException("Storage is blocked", "SecurityError");
+  },
+  clear: () => {},
+};
+
+const htmlIsDark = () => document.documentElement.classList.contains("dark");
+
+const textOf = (element: Element | null | undefined): string => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
+
+const spokenText = (element: Element): string => {
+  const copy = element.cloneNode(true);
+  if (!(copy instanceof Element)) return "";
+  copy.querySelectorAll("[aria-hidden='true']").forEach((hidden) => hidden.remove());
+  return textOf(copy);
+};
+
+const trigger = (): HTMLButtonElement => {
+  const button = document.querySelector<HTMLButtonElement>("button[aria-haspopup='menu']");
+  if (!button) throw new Error("No user menu button");
+  return button;
+};
+
+const press = (target: Element | null, key: string) => {
+  target?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+};
+
+const openMenu = async (): Promise<HTMLElement> => {
+  press(trigger(), "Enter");
+  await flushPromises();
+  const menu = document.querySelector<HTMLElement>("[role='menu']");
+  if (!menu) throw new Error("The user menu did not open");
+  return menu;
+};
+
+const themeItems = () => [...document.querySelectorAll<HTMLElement>("[role='menuitemradio']")];
+
+const themeItem = (name: string): HTMLElement => {
+  const item = themeItems().find((candidate) => textOf(candidate) === name);
+  if (!item) throw new Error(`No theme item ${name}`);
+  return item;
+};
+
+const checkedTheme = (): string => textOf(themeItems().find((item) => item.getAttribute("aria-checked") === "true"));
+
+describe("NavUser", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.body.replaceChildren();
+    document.documentElement.classList.remove("dark");
+    api.logout.mockReset();
+    stubSystemScheme(false);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the signed-in user on a button that opens a menu", async () => {
+    await mountMenu();
+
+    expect(spokenText(trigger())).toBe("kaiser Signed in");
+    expect(trigger().getAttribute("aria-haspopup")).toBe("menu");
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("holds the user, the theme choices, settings, what's new and sign out", async () => {
+    await mountMenu();
+
+    const menu = await openMenu();
+
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+    expect(textOf(menu.querySelector("[data-slot='dropdown-menu-label']"))).toContain("kaiser");
+    const group = menu.querySelector<HTMLElement>("[role='group']");
+    expect(textOf(document.getElementById(group?.getAttribute("aria-labelledby") ?? ""))).toBe("Theme");
+    expect(themeItems().map((item) => textOf(item))).toEqual(["Light", "Dark", "System"]);
+    expect([...menu.querySelectorAll("[role='menuitem']")].map((item) => textOf(item))).toEqual([
+      "Settings",
+      "What's new",
+      "Sign out",
+    ]);
+  });
+
+  it("links settings and what's new to their pages", async () => {
+    await mountMenu();
+    const menu = await openMenu();
+
+    const links = [...menu.querySelectorAll<HTMLAnchorElement>("a[role='menuitem']")];
+
+    expect(links.map((link) => [textOf(link), link.getAttribute("href")])).toEqual([
+      ["Settings", "/settings"],
+      ["What's new", "/whats-new"],
+    ]);
+  });
+
+  it("goes to settings when it is chosen", async () => {
+    const { router } = await mountMenu();
+    await openMenu();
+
+    [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find((item) => textOf(item) === "Settings")?.click();
+
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe("/settings"));
+  });
+
+  describe("keyboard", () => {
+    it("moves between items with the arrow keys", async () => {
+      await mountMenu();
+      await openMenu();
+      const first = themeItem("Light");
+      first.focus();
+
+      press(document.activeElement, "ArrowDown");
+      await flushPromises();
+
+      expect(textOf(document.activeElement)).toBe("Dark");
+    });
+
+    it("closes on Escape and returns focus to the user button", async () => {
+      await mountMenu();
+      trigger().focus();
+      await openMenu();
+
+      press(document.activeElement, "Escape");
+      await flushPromises();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(document.querySelector("[role='menu']")).toBeNull();
+      expect(document.activeElement).toBe(trigger());
+    });
+  });
+
+  describe("theme", () => {
+    it("defaults to dark when nothing is stored", async () => {
+      await mountMenu();
+      await openMenu();
+
+      expect(htmlIsDark()).toBe(true);
+      expect(checkedTheme()).toBe("Dark");
+    });
+
+    it("applies a stored light theme", async () => {
+      localStorage.setItem("theme", "light");
+
+      await mountMenu();
+      await openMenu();
+
+      expect(htmlIsDark()).toBe(false);
+      expect(checkedTheme()).toBe("Light");
+    });
+
+    it("follows a dark system scheme when system is stored", async () => {
+      localStorage.setItem("theme", "system");
+      stubSystemScheme(true);
+
+      await mountMenu();
+      await openMenu();
+
+      expect(htmlIsDark()).toBe(true);
+      expect(checkedTheme()).toBe("System");
+    });
+
+    it("follows a light system scheme when system is stored", async () => {
+      localStorage.setItem("theme", "system");
+
+      await mountMenu();
+
+      expect(htmlIsDark()).toBe(false);
+    });
+
+    it("falls back to dark for an unknown stored value", async () => {
+      localStorage.setItem("theme", "sepia");
+
+      await mountMenu();
+      await openMenu();
+
+      expect(htmlIsDark()).toBe(true);
+      expect(checkedTheme()).toBe("Dark");
+    });
+
+    it("persists and applies the chosen theme", async () => {
+      await mountMenu();
+      await openMenu();
+
+      themeItem("Light").click();
+      await flushPromises();
+
+      expect(localStorage.getItem("theme")).toBe("light");
+      expect(htmlIsDark()).toBe(false);
+      await openMenu();
+      expect(checkedTheme()).toBe("Light");
+    });
+
+    it("falls back to dark when storage cannot be read", async () => {
+      await mountMenu("/keys", { blockStorage: true });
+      await openMenu();
+
+      expect(htmlIsDark()).toBe(true);
+      expect(checkedTheme()).toBe("Dark");
+    });
+
+    it("still applies a choice when storage cannot be written", async () => {
+      await mountMenu("/keys", { blockStorage: true });
+      await openMenu();
+
+      themeItem("Light").click();
+      await flushPromises();
+
+      expect(htmlIsDark()).toBe(false);
+      await openMenu();
+      expect(checkedTheme()).toBe("Light");
+    });
+  });
+});

@@ -9,13 +9,15 @@ import { Toaster } from "@/components/ui/sonner";
 
 const mocks = vi.hoisted(() => {
   window.APP = { baseUrl: "/" };
-  return { getConfig: vi.fn(), logout: vi.fn(), changelog: vi.fn() };
+  return { getConfig: vi.fn(), logout: vi.fn(), changelog: vi.fn(), latest: vi.fn(), keys: vi.fn() };
 });
 vi.mock("@/api/APIClient", () => ({
   APIClient: {
     config: { get: mocks.getConfig },
     auth: { logout: mocks.logout },
     changelog: { get: mocks.changelog },
+    updates: { getLatestRelease: mocks.latest },
+    apikeys: { getAll: mocks.keys },
   },
 }));
 
@@ -32,18 +34,32 @@ const SCREEN_STUBS = Object.fromEntries(
     "ServerSettings",
     "PasswordSettings",
     "PasskeySettings",
+    "FirstRun",
+    "OverviewDashboard",
+    "ReleaseHistory",
   ].map((name) => [name, { name, template: "<div />" }]),
 );
+
+const NEW_RELEASE = {
+  tag_name: "v1.9.0",
+  html_url: "https://github.com/SyncYomi/SyncYomi/releases/tag/v1.9.0",
+};
 
 const Root = defineComponent({
   render: () => [h(RouterView), h(Toaster)],
 });
 
-const mountAt = async (path: string, stubs: Record<string, Component> = SCREEN_STUBS) => {
+type MountRouter = typeof createAppRouter;
+
+const mountAt = async (
+  path: string,
+  stubs: Record<string, Component> = SCREEN_STUBS,
+  createRouter: MountRouter = createAppRouter,
+) => {
   const pinia = createPinia();
   setActivePinia(pinia);
   useAuthStore().login("kaiser");
-  const router = createAppRouter(createMemoryHistory());
+  const router = createRouter(createMemoryHistory());
   await router.push(path);
   const wrapper = mount(Root, {
     attachTo: document.body,
@@ -56,14 +72,14 @@ const mountAt = async (path: string, stubs: Record<string, Component> = SCREEN_S
   return { wrapper, router };
 };
 
-const stubViewportWidth = (initiallyWide: boolean) => {
-  let wide = initiallyWide;
+const stubViewportWidth = (initiallyNarrow: boolean) => {
+  let narrow = initiallyNarrow;
   const widthListeners = new Set<(event: { matches: boolean }) => void>();
   vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
-    const tracksWidth = query.includes("min-width");
+    const tracksWidth = query.includes("max-width");
     return {
       get matches() {
-        return tracksWidth && wide;
+        return tracksWidth && narrow;
       },
       media: query,
       addEventListener: (_type: string, listener: (event: { matches: boolean }) => void) => {
@@ -74,34 +90,73 @@ const stubViewportWidth = (initiallyWide: boolean) => {
       },
     } as unknown as MediaQueryList;
   });
-  return (nextWide: boolean) => {
-    wide = nextWide;
-    widthListeners.forEach((listener) => listener({ matches: nextWide }));
+  return (nextNarrow: boolean) => {
+    narrow = nextNarrow;
+    widthListeners.forEach((listener) => listener({ matches: nextNarrow }));
   };
 };
 
-const openMenu = async (wrapper: Awaited<ReturnType<typeof mountAt>>["wrapper"]) => {
-  await wrapper.get("button[aria-label='Open menu']").trigger("click");
-  await flushPromises();
-  const dialog = document.querySelector<HTMLElement>("[role='dialog']");
-  if (!dialog) throw new Error("Menu did not open");
-  return dialog;
+const sidebarToggle = (): HTMLButtonElement => {
+  const toggle = document.querySelector<HTMLButtonElement>("main > header button[aria-label='Toggle sidebar']");
+  if (!toggle) throw new Error("No sidebar toggle in the page header");
+  return toggle;
 };
 
-const menuIsOpen = () => document.querySelector("[role='dialog']") !== null;
+const desktopSidebar = (): HTMLElement => {
+  const sidebar = document.querySelector<HTMLElement>("[data-slot='sidebar'][data-state]");
+  if (!sidebar) throw new Error("No desktop sidebar");
+  return sidebar;
+};
 
-const signOutButton = (wrapper: Awaited<ReturnType<typeof mountAt>>["wrapper"]) => {
-  const button = wrapper.findAll("button").find((b) => b.text() === "Sign out");
-  if (!button) throw new Error("Sign out button not rendered");
-  return button;
+const openSheet = async () => {
+  sidebarToggle().click();
+  await flushPromises();
+  const sheet = document.querySelector<HTMLElement>("[role='dialog'][data-mobile='true']");
+  if (!sheet) throw new Error("The sidebar sheet did not open");
+  return sheet;
+};
+
+const sheetIsOpen = () => document.querySelector("[role='dialog'][data-mobile='true']") !== null;
+
+const openUserMenu = async () => {
+  const trigger = [...document.querySelectorAll<HTMLElement>("button[aria-haspopup='menu']")].find((button) =>
+    button.textContent?.includes("kaiser"),
+  );
+  if (!trigger) throw new Error("No user menu button");
+  trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await flushPromises();
+  return trigger;
+};
+
+const menuItem = (name: string): HTMLElement => {
+  const item = [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find(
+    (candidate) => candidate.textContent?.trim() === name,
+  );
+  if (!item) throw new Error(`No menu item ${name}`);
+  return item;
+};
+
+const pageHeaderBar = (): HTMLElement => {
+  const header = document.querySelector<HTMLElement>("main > header");
+  if (!header) throw new Error("No page header bar");
+  return header;
+};
+
+const textOf = (element: Element | null | undefined): string => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
+
+const clearSidebarCookie = () => {
+  document.cookie = "sidebar_state=; path=/; max-age=0";
 };
 
 describe("AppShell", () => {
   beforeEach(() => {
     localStorage.clear();
+    clearSidebarCookie();
     document.body.replaceChildren();
     Object.values(mocks).forEach((mock) => mock.mockReset());
     mocks.getConfig.mockResolvedValue({ version: "1.8.1" });
+    mocks.latest.mockResolvedValue(new Response(null, { status: 204 }));
+    mocks.keys.mockResolvedValue([]);
     mocks.changelog.mockResolvedValue({
       current_version: "1.9.0",
       releases: [
@@ -116,6 +171,7 @@ describe("AppShell", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    clearSidebarCookie();
   });
 
   it("skips to the main content without leaving the page", async () => {
@@ -128,26 +184,15 @@ describe("AppShell", () => {
     expect(click.defaultPrevented).toBe(true);
     expect(router.currentRoute.value.fullPath).toBe("/keys");
     expect(document.activeElement?.id).toBe("main-content");
+    expect(document.activeElement?.tagName).toBe("MAIN");
   });
 
-  it("closes the menu when the current page's link is chosen", async () => {
-    const { wrapper } = await mountAt("/keys");
-    const menu = await openMenu(wrapper);
+  it("puts the skip link first in the tab order", async () => {
+    await mountAt("/keys");
 
-    menu.querySelector<HTMLElement>("a[href='/keys']")?.click();
+    const focusable = document.querySelector("a[href], button");
 
-    await vi.waitFor(() => expect(menuIsOpen()).toBe(false));
-  });
-
-  it("closes the menu when the window widens to the sidebar layout", async () => {
-    const setWide = stubViewportWidth(false);
-    const { wrapper } = await mountAt("/keys");
-    await openMenu(wrapper);
-
-    setWide(true);
-
-    await vi.waitFor(() => expect(menuIsOpen()).toBe(false));
-    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
+    expect(focusable?.getAttribute("href")).toBe("#main-content");
   });
 
   it("links to the five pages", async () => {
@@ -168,6 +213,7 @@ describe("AppShell", () => {
 
     const current = wrapper.findAll("nav[aria-label='Main'] a[aria-current='page']");
     expect(current.map((link) => link.text())).toEqual(["Logs"]);
+    expect(current[0]?.attributes("data-active")).toBe("true");
   });
 
   it("shows the signed-in user and the server version", async () => {
@@ -177,13 +223,28 @@ describe("AppShell", () => {
     expect(wrapper.text()).toContain("v1.8.1");
   });
 
-  it("renders the page heading and its description", async () => {
-    const { wrapper } = await mountAt("/notifications");
+  it.each([
+    ["/overview", "Welcome to SyncYomi", "Two more steps and your library is the same on every device."],
+    ["/keys", "API keys", "Devices that use the same key share one library."],
+    ["/logs", "Logs", "What the server is doing, live. Useful when a sync fails or you report a bug."],
+    ["/notifications", "Notifications", "Get a message when a sync starts, finishes or fails."],
+    ["/settings", "Settings", "The server itself and how you sign in to it."],
+    ["/whats-new", "What's new", "Every change to SyncYomi, and who made it."],
+  ])("puts the one h1 of %s in the header bar and its description at the top of the page", async (path, title, description) => {
+    await mountAt(path);
 
-    expect(wrapper.get("main h1").text()).toBe("Notifications");
-    expect(wrapper.get("main p").text()).toBe(
-      "Get a message when a sync starts, finishes or fails.",
-    );
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+    expect(textOf(pageHeaderBar().querySelector("h1"))).toBe(title);
+    const sentence = document.querySelector("main > header ~ * p");
+    expect(textOf(sentence)).toBe(description);
+  });
+
+  it("keeps the page's main action on the description row", async () => {
+    await mountAt("/notifications");
+
+    const sentence = document.querySelector("main > header ~ * p");
+    const row = sentence?.parentElement;
+    expect([...(row?.querySelectorAll("button") ?? [])].map((button) => textOf(button))).toEqual(["Add notification"]);
   });
 
   it("moves focus to the new page's heading after navigation", async () => {
@@ -193,6 +254,21 @@ describe("AppShell", () => {
 
     await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
     expect(document.activeElement?.textContent?.trim()).toBe("Settings");
+    expect(pageHeaderBar().contains(document.activeElement)).toBe(true);
+  });
+
+  it("moves focus to the new heading when the header's update link is followed", async () => {
+    mocks.latest.mockResolvedValue(NEW_RELEASE);
+    await mountAt("/keys");
+    const updateLink = [...pageHeaderBar().querySelectorAll<HTMLAnchorElement>("a")].find(
+      (link) => textOf(link) === "v1.9.0 available",
+    );
+    updateLink?.focus();
+
+    updateLink?.click();
+
+    await vi.waitFor(() => expect(textOf(document.activeElement)).toBe("What's new"));
+    expect(document.activeElement?.tagName).toBe("H1");
   });
 
   it("leaves focus where the new page put it", async () => {
@@ -228,28 +304,207 @@ describe("AppShell", () => {
     expect(document.activeElement?.textContent?.trim()).toBe("Logs");
   });
 
-  it("signs out through the API and returns to login", async () => {
-    mocks.logout.mockResolvedValue(undefined);
-    const { wrapper, router } = await mountAt("/keys");
+  describe("sidebar toggle", () => {
+    it("names the toggle and says the sidebar is expanded", async () => {
+      await mountAt("/keys");
 
-    await signOutButton(wrapper).trigger("click");
+      expect(sidebarToggle().getAttribute("aria-expanded")).toBe("true");
+      expect(sidebarToggle().getAttribute("aria-keyshortcuts")).toBe("Control+B Meta+B");
+      expect(desktopSidebar().dataset.state).toBe("expanded");
+    });
 
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe("Login"));
-    expect(mocks.logout).toHaveBeenCalledOnce();
-    expect(useAuthStore().isAuthenticated).toBe(false);
+    it("collapses the sidebar to icons and remembers it", async () => {
+      await mountAt("/keys");
+
+      sidebarToggle().click();
+      await flushPromises();
+
+      expect(desktopSidebar().dataset.state).toBe("collapsed");
+      expect(desktopSidebar().dataset.collapsible).toBe("icon");
+      expect(sidebarToggle().getAttribute("aria-expanded")).toBe("false");
+      expect(document.cookie).toContain("sidebar_state=false");
+    });
+
+    it("toggles with Ctrl+B", async () => {
+      await mountAt("/keys");
+
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true }));
+      await flushPromises();
+      expect(desktopSidebar().dataset.state).toBe("collapsed");
+
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "b", metaKey: true, bubbles: true }));
+      await flushPromises();
+      expect(desktopSidebar().dataset.state).toBe("expanded");
+    });
+
+    it("keeps every link's name when collapsed", async () => {
+      const { wrapper } = await mountAt("/keys");
+
+      sidebarToggle().click();
+      await flushPromises();
+
+      expect(wrapper.findAll("nav a").map((link) => link.text())).toEqual([
+        "Overview",
+        "API keys",
+        "Logs",
+        "Notifications",
+        "Settings",
+        "What's new",
+      ]);
+    });
+
+    describe("after a reload", () => {
+      afterEach(() => {
+        clearSidebarCookie();
+        vi.resetModules();
+      });
+
+      it("opens collapsed when it was collapsed", async () => {
+        document.cookie = "sidebar_state=false; path=/";
+        vi.resetModules();
+        const { createAppRouter: reloadedRouter } = await import("@/router");
+
+        await mountAt("/keys", SCREEN_STUBS, reloadedRouter);
+
+        expect(desktopSidebar().dataset.state).toBe("collapsed");
+        expect(sidebarToggle().getAttribute("aria-expanded")).toBe("false");
+      });
+    });
   });
 
-  it("keeps the user signed in and says so when sign out fails", async () => {
-    mocks.logout.mockRejectedValue(new Error("offline"));
-    const { wrapper, router } = await mountAt("/keys");
+  describe("update indicators", () => {
+    it("shows the new version in the header bar, linking to what's new", async () => {
+      mocks.latest.mockResolvedValue(NEW_RELEASE);
 
-    await signOutButton(wrapper).trigger("click");
-    await flushPromises();
-    await vi.waitFor(() =>
-      expect(document.body.textContent).toContain("Could not sign out. Try again."),
-    );
+      await mountAt("/keys");
 
-    expect(useAuthStore().isAuthenticated).toBe(true);
-    expect(router.currentRoute.value.path).toBe("/keys");
+      const link = [...pageHeaderBar().querySelectorAll("a")].find((candidate) => textOf(candidate) === "v1.9.0 available");
+      expect(link?.getAttribute("href")).toBe("/whats-new");
+    });
+
+    it("shows nothing in the header bar when no release is known", async () => {
+      await mountAt("/keys");
+
+      expect(pageHeaderBar().querySelector("a")).toBeNull();
+      expect(textOf(pageHeaderBar())).not.toContain("available");
+    });
+
+    it("never shows an update on a development build", async () => {
+      mocks.getConfig.mockResolvedValue({ version: "dev" });
+      mocks.latest.mockResolvedValue(NEW_RELEASE);
+
+      await mountAt("/keys");
+
+      expect(mocks.latest).not.toHaveBeenCalled();
+      expect(document.body.textContent).not.toContain("available");
+      expect(document.body.textContent).not.toContain("Update");
+    });
+  });
+
+  describe("user menu", () => {
+    it("signs out through the API and returns to login", async () => {
+      mocks.logout.mockResolvedValue(undefined);
+      const { router } = await mountAt("/keys");
+      await openUserMenu();
+
+      menuItem("Sign out").click();
+
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe("Login"));
+      expect(mocks.logout).toHaveBeenCalledOnce();
+      expect(useAuthStore().isAuthenticated).toBe(false);
+    });
+
+    it("keeps the user signed in and says so when sign out fails", async () => {
+      mocks.logout.mockRejectedValue(new Error("offline"));
+      const { router } = await mountAt("/keys");
+      await openUserMenu();
+
+      menuItem("Sign out").click();
+      await flushPromises();
+      await vi.waitFor(() => expect(document.body.textContent).toContain("Could not sign out. Try again."));
+
+      expect(useAuthStore().isAuthenticated).toBe(true);
+      expect(router.currentRoute.value.path).toBe("/keys");
+    });
+
+    it("opens settings and moves focus to its heading", async () => {
+      const { router } = await mountAt("/keys");
+      await openUserMenu();
+
+      menuItem("Settings").click();
+
+      await vi.waitFor(() => expect(router.currentRoute.value.path).toBe("/settings"));
+      await vi.waitFor(() => expect(textOf(document.activeElement)).toBe("Settings"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(document.activeElement?.tagName).toBe("H1");
+    });
+  });
+
+  describe("on a phone", () => {
+    it("hides the sidebar until the toggle opens it as a sheet", async () => {
+      stubViewportWidth(true);
+      await mountAt("/keys");
+
+      expect(document.querySelector("[data-slot='sidebar'][data-state]")).toBeNull();
+      expect(sidebarToggle().getAttribute("aria-expanded")).toBe("false");
+
+      const sheet = await openSheet();
+
+      expect(sidebarToggle().getAttribute("aria-expanded")).toBe("true");
+      expect(sheet.querySelector("nav[aria-label='Main']")).not.toBeNull();
+    });
+
+    it("closes the sheet when the current page's link is chosen and focuses the heading", async () => {
+      stubViewportWidth(true);
+      await mountAt("/keys");
+      const sheet = await openSheet();
+
+      sheet.querySelector<HTMLElement>("a[href='/keys']")?.click();
+
+      await vi.waitFor(() => expect(sheetIsOpen()).toBe(false));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(document.activeElement?.tagName).toBe("H1");
+      expect(textOf(document.activeElement)).toBe("API keys");
+    });
+
+    it("closes the sheet when another page is chosen and focuses that page's heading", async () => {
+      stubViewportWidth(true);
+      const { router } = await mountAt("/keys");
+      const sheet = await openSheet();
+
+      sheet.querySelector<HTMLElement>("a[href='/logs']")?.click();
+
+      await vi.waitFor(() => expect(router.currentRoute.value.path).toBe("/logs"));
+      await vi.waitFor(() => expect(sheetIsOpen()).toBe(false));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(textOf(document.activeElement)).toBe("Logs");
+      expect(document.activeElement?.tagName).toBe("H1");
+    });
+
+    it("closes the sheet when the window widens to the sidebar layout", async () => {
+      const setNarrow = stubViewportWidth(true);
+      await mountAt("/keys");
+      await openSheet();
+
+      setNarrow(false);
+
+      await vi.waitFor(() => expect(sheetIsOpen()).toBe(false));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(document.activeElement?.tagName).toBe("H1");
+      expect(desktopSidebar().dataset.state).toBe("expanded");
+    });
+
+    it("does not reopen the sheet when the window narrows again", async () => {
+      const setNarrow = stubViewportWidth(true);
+      await mountAt("/keys");
+      await openSheet();
+      setNarrow(false);
+      await vi.waitFor(() => expect(sheetIsOpen()).toBe(false));
+
+      setNarrow(true);
+      await flushPromises();
+
+      expect(sheetIsOpen()).toBe(false);
+    });
   });
 });

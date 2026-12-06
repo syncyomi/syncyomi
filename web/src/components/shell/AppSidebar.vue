@@ -1,80 +1,123 @@
 <template>
-  <div class="flex h-full flex-col gap-1 px-3 py-4">
-    <div class="flex flex-col gap-1 px-3 pt-2 pb-4">
-      <span class="text-base font-semibold">SyncYomi</span>
-      <RouterLink
-        v-if="serverVersion"
-        class="-ml-2 inline-flex min-h-11 items-center gap-2 self-start rounded-md px-2 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground md:min-h-8"
-        :to="{ name: 'WhatsNew' }"
-        @click="emit('navigate')"
-      >
-        <span class="sr-only">Version </span>{{ serverVersion
-        }}<span v-if="updateAvailable" class="inline-flex items-center gap-1.5 text-blue-700 dark:text-blue-300"
-          ><span class="sr-only">, </span
-          ><span aria-hidden="true" class="size-2 rounded-full bg-blue-600 dark:bg-blue-400" />Update available</span
-        ><span class="sr-only">, what's new</span>
-      </RouterLink>
-    </div>
+  <Sidebar collapsible="icon" variant="inset">
+    <SidebarHeader>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton as-child size="lg">
+            <RouterLink :to="{ name: 'Overview' }" @click="closeSheetAfterNavigation">
+              <span
+                class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground"
+              >
+                <RefreshCw aria-hidden="true" class="size-4" />
+              </span>
+              <span class="grid min-w-0 flex-1 leading-tight">
+                <span class="truncate font-semibold">SyncYomi</span>
+                <span v-if="updateAvailable" class="flex items-center gap-1.5 truncate text-xs text-link"
+                  ><span aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-link" /> Update available</span
+                >
+                <span v-else-if="serverVersion" class="truncate text-xs text-muted-foreground"
+                  ><span class="sr-only"> version </span>{{ serverVersion }}</span
+                >
+              </span>
+            </RouterLink>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    </SidebarHeader>
 
-    <nav aria-label="Main">
-      <ul class="flex flex-col gap-0.5">
-        <li v-for="link in NAV_LINKS" :key="link.name">
-          <RouterLink
-            :to="{ name: link.name }"
-            class="flex min-h-11 items-center rounded-md px-3 font-medium text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-semibold aria-[current=page]:text-sidebar-accent-foreground"
-            @click="emit('navigate')"
-          >
-            {{ link.label }}
-          </RouterLink>
-        </li>
-      </ul>
-    </nav>
+    <SidebarContent>
+      <SidebarGroup>
+        <nav aria-label="Main">
+          <SidebarMenu>
+            <SidebarMenuItem v-for="link in NAV_LINKS" :key="link.name">
+              <SidebarMenuButton
+                as-child
+                :class="NAV_ROW_CLASS"
+                :is-active="route.name === link.name"
+                :tooltip="link.label"
+              >
+                <RouterLink :to="{ name: link.name }" @click="closeSheetAfterNavigation">
+                  <component :is="link.icon" aria-hidden="true" />
+                  <span>{{ link.label }}</span>
+                </RouterLink>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </nav>
+      </SidebarGroup>
 
-    <div class="mt-auto flex flex-col gap-3 pt-6">
-      <ThemeControl />
-      <div class="flex items-center gap-2 border-t border-sidebar-border p-3 pr-0">
-        <span class="min-w-0 grow truncate text-sidebar-foreground/85">
-          {{ authStore.loggedInUser }}
-        </span>
-        <Button
-          class="min-h-11 px-3 text-sm text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-0 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-sidebar-accent dark:hover:bg-sidebar-accent"
-          :disabled="signOut.isPending.value"
-          type="button"
-          variant="ghost"
-          @click="signOut.mutate()"
-        >
-          Sign out
-        </Button>
-      </div>
-    </div>
-  </div>
+      <SidebarGroup class="mt-auto">
+        <nav aria-label="Secondary">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                as-child
+                :class="NAV_ROW_CLASS"
+                :is-active="route.name === 'WhatsNew'"
+                tooltip="What's new"
+              >
+                <RouterLink :to="{ name: 'WhatsNew' }" @click="closeSheetAfterNavigation">
+                  <Sparkles aria-hidden="true" />
+                  <span
+                    >What's new<span v-if="updateAvailable" class="sr-only"> (update available)</span></span
+                  >
+                </RouterLink>
+              </SidebarMenuButton>
+              <SidebarMenuBadge v-if="updateAvailable" aria-hidden="true" class="px-0">
+                <Badge class="py-0" variant="outline">Update</Badge>
+              </SidebarMenuBadge>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </nav>
+      </SidebarGroup>
+    </SidebarContent>
+
+    <SidebarFooter>
+      <NavUser @navigate="closeSheetAfterNavigation" />
+    </SidebarFooter>
+    <SidebarRail />
+  </Sidebar>
 </template>
 
 <script lang="ts" setup>
-import { computed } from "vue";
-import { RouterLink, useRouter } from "vue-router";
-import { useMutation, useQuery } from "@tanstack/vue-query";
-import { toast } from "vue-sonner";
-import { APIClient } from "@/api/APIClient";
-import { displayVersion } from "@/utils/version";
+import { computed, watch } from "vue";
+import { RouterLink, useRoute } from "vue-router";
+import { useQuery } from "@tanstack/vue-query";
+import { Bell, KeyRound, LayoutDashboard, RefreshCw, ScrollText, Settings, Sparkles } from "@lucide/vue";
 import { configQuery } from "@/api/configQueries";
 import { useAvailableRelease } from "@/api/updateQueries";
-import { useAuthStore } from "@/store/auth/authStore";
-import { Button } from "@/components/ui/button";
-import ThemeControl from "@/components/shell/ThemeControl.vue";
+import { displayVersion } from "@/utils/version";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+  useSidebar,
+} from "@/components/ui/sidebar";
+import { Badge } from "@/components/ui/badge";
+import NavUser from "./NavUser.vue";
 
 const NAV_LINKS = [
-  { name: "Overview", label: "Overview" },
-  { name: "Keys", label: "API keys" },
-  { name: "Logs", label: "Logs" },
-  { name: "Notifications", label: "Notifications" },
-  { name: "Settings", label: "Settings" },
+  { name: "Overview", label: "Overview", icon: LayoutDashboard },
+  { name: "Keys", label: "API keys", icon: KeyRound },
+  { name: "Logs", label: "Logs", icon: ScrollText },
+  { name: "Notifications", label: "Notifications", icon: Bell },
+  { name: "Settings", label: "Settings", icon: Settings },
 ] as const;
 
-const emit = defineEmits<{ navigate: [] }>();
+const NAV_ROW_CLASS =
+  "h-9 text-muted-foreground data-[active=true]:text-sidebar-accent-foreground";
 
-const router = useRouter();
-const authStore = useAuthStore();
+const emit = defineEmits<{ sheetClosed: [] }>();
+
+const route = useRoute();
+const { isMobile, openMobile, setOpenMobile } = useSidebar();
 
 const { data: config } = useQuery(configQuery);
 const release = useAvailableRelease();
@@ -87,14 +130,17 @@ const serverVersion = computed(() => {
   return displayVersion(version);
 });
 
-const signOut = useMutation({
-  mutationFn: () => APIClient.auth.logout(),
-  onSuccess: async () => {
-    authStore.logout();
-    await router.push({ name: "Login" });
-  },
-  onError: () => {
-    toast.error("Could not sign out. Try again.");
-  },
+const closeSheet = () => {
+  if (!openMobile.value) return;
+  setOpenMobile(false);
+  emit("sheetClosed");
+};
+
+const closeSheetAfterNavigation = () => {
+  if (isMobile.value) closeSheet();
+};
+
+watch(isMobile, (mobile) => {
+  if (!mobile) closeSheet();
 });
 </script>
