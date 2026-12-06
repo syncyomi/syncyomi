@@ -24,7 +24,7 @@
         <ToggleGroupItem
           v-for="option in LEVEL_OPTIONS"
           :key="option.value"
-          class="px-3.5 text-muted-foreground data-[state=on]:font-semibold"
+          class="px-3.5 text-muted-foreground"
           :value="option.value"
         >
           {{ option.label }}
@@ -54,13 +54,6 @@
         success-message="Copied. Lines are copied as shown, nothing is hidden."
         :value="visibleText"
       />
-      <Field class="w-auto" orientation="horizontal">
-        <Checkbox :id="wrapId" v-model="wrapLines" />
-        <FieldLabel class="font-normal" :for="wrapId">Wrap long lines</FieldLabel>
-      </Field>
-      <Button class="min-h-11 px-3.5" type="button" variant="ghost" @click="store.clearLogs()">
-        Clear
-      </Button>
     </div>
 
     <p :id="filterErrorId" class="text-sm text-destructive" data-filter-status role="status">
@@ -69,7 +62,14 @@
       </template>
     </p>
 
-    <p :id="countId" class="text-[13px] text-muted-foreground">{{ countText }}</p>
+    <div class="flex flex-wrap items-center gap-x-4">
+      <p :id="countId" class="mr-auto text-[13px] text-muted-foreground">{{ countText }}</p>
+      <Field class="w-auto" orientation="horizontal">
+        <Checkbox :id="wrapId" v-model="wrapLines" />
+        <FieldLabel class="font-normal" :for="wrapId">Wrap long lines</FieldLabel>
+      </Field>
+      <Button class="min-h-11 px-3.5" type="button" variant="ghost" @click="store.clearLogs()">Clear</Button>
+    </div>
 
     <div
       ref="viewport"
@@ -181,7 +181,7 @@ const viewport = useTemplateRef<HTMLElement>("viewport");
 const filterErrorId = useId();
 const countId = useId();
 const wrapId = useId();
-const wrapLines = ref(false);
+const wrapLines = ref(true);
 
 const textFilter = computed(() => parseTextFilter(store.searchFilter));
 const visibleLines = computed(() => filterLogs(store.logs, textFilter.value, store.levelFilter));
