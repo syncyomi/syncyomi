@@ -111,7 +111,7 @@ func fsFile(w http.ResponseWriter, r *http.Request, file string, filesystem fs.F
 	http.ServeContent(w, r, file, stat.ModTime(), reader)
 }
 
-var validRoutes = []string{"/", "settings", "logs", "onboard", "login", "logout"}
+var validRoutes = []string{"/", "keys", "logs", "notifications", "settings", "onboard", "login", "logout"}
 
 func validRoute(route string) bool {
 	for _, valid := range validRoutes {

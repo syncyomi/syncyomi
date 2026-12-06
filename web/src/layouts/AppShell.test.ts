@@ -1,0 +1,139 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { createMemoryHistory, RouterView } from "vue-router";
+import { createPinia, setActivePinia } from "pinia";
+import { VueQueryPlugin } from "@tanstack/vue-query";
+import { defineComponent, h } from "vue";
+import { vuetify } from "@/test/setup";
+import { useAuthStore } from "@/store/auth/authStore";
+import { Toaster } from "@/components/ui/sonner";
+
+const mocks = vi.hoisted(() => {
+  window.APP = { baseUrl: "/" };
+  return { getConfig: vi.fn(), logout: vi.fn() };
+});
+vi.mock("@/api/APIClient", () => ({
+  APIClient: {
+    config: { get: mocks.getConfig },
+    auth: { logout: mocks.logout },
+  },
+}));
+
+import { createAppRouter } from "@/router";
+
+const SCREEN_STUBS = Object.fromEntries(
+  [
+    "ApiKeySettings",
+    "Logs",
+    "LogsSettings",
+    "NotificationSettings",
+    "ApplicationSettings",
+    "PasswordSettings",
+    "PasskeySettings",
+  ].map((name) => [name, { name, template: "<div />" }]),
+);
+
+const Root = defineComponent({
+  render: () => [h(RouterView), h(Toaster)],
+});
+
+const mountAt = async (path: string) => {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useAuthStore().login("kaiser");
+  const router = createAppRouter(createMemoryHistory());
+  await router.push(path);
+  const wrapper = mount(Root, {
+    attachTo: document.body,
+    global: {
+      plugins: [router, pinia, VueQueryPlugin, vuetify],
+      stubs: SCREEN_STUBS,
+    },
+  });
+  await flushPromises();
+  return { wrapper, router };
+};
+
+const signOutButton = (wrapper: Awaited<ReturnType<typeof mountAt>>["wrapper"]) => {
+  const button = wrapper.findAll("button").find((b) => b.text() === "Sign out");
+  if (!button) throw new Error("Sign out button not rendered");
+  return button;
+};
+
+describe("AppShell", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.body.replaceChildren();
+    Object.values(mocks).forEach((mock) => mock.mockReset());
+    mocks.getConfig.mockResolvedValue({ version: "1.8.1" });
+  });
+
+  it("links to the four pages", async () => {
+    const { wrapper } = await mountAt("/logs");
+
+    const links = wrapper.findAll("nav[aria-label='Main'] a");
+    expect(links.map((link) => [link.text(), link.attributes("href")])).toEqual([
+      ["API keys", "/keys"],
+      ["Logs", "/logs"],
+      ["Notifications", "/notifications"],
+      ["Settings", "/settings"],
+    ]);
+  });
+
+  it("marks only the current page's link", async () => {
+    const { wrapper } = await mountAt("/logs");
+
+    const current = wrapper.findAll("nav[aria-label='Main'] a[aria-current='page']");
+    expect(current.map((link) => link.text())).toEqual(["Logs"]);
+  });
+
+  it("shows the signed-in user and the server version", async () => {
+    const { wrapper } = await mountAt("/keys");
+
+    expect(wrapper.text()).toContain("kaiser");
+    expect(wrapper.text()).toContain("v1.8.1");
+  });
+
+  it("renders the page heading and its description", async () => {
+    const { wrapper } = await mountAt("/notifications");
+
+    expect(wrapper.get("main h1").text()).toBe("Notifications");
+    expect(wrapper.get("main p").text()).toBe(
+      "Get a message when a sync starts, finishes or fails.",
+    );
+  });
+
+  it("moves focus to the new page's heading after navigation", async () => {
+    const { wrapper } = await mountAt("/keys");
+
+    await wrapper.get("nav[aria-label='Main'] a[href='/settings']").trigger("click");
+
+    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
+    expect(document.activeElement?.textContent?.trim()).toBe("Settings");
+  });
+
+  it("signs out through the API and returns to login", async () => {
+    mocks.logout.mockResolvedValue(undefined);
+    const { wrapper, router } = await mountAt("/keys");
+
+    await signOutButton(wrapper).trigger("click");
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe("Login"));
+    expect(mocks.logout).toHaveBeenCalledOnce();
+    expect(useAuthStore().isAuthenticated).toBe(false);
+  });
+
+  it("keeps the user signed in and says so when sign out fails", async () => {
+    mocks.logout.mockRejectedValue(new Error("offline"));
+    const { wrapper, router } = await mountAt("/keys");
+
+    await signOutButton(wrapper).trigger("click");
+    await flushPromises();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("Could not sign out. Try again."),
+    );
+
+    expect(useAuthStore().isAuthenticated).toBe(true);
+    expect(router.currentRoute.value.path).toBe("/keys");
+  });
+});
