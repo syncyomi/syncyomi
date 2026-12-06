@@ -2,7 +2,7 @@
   <section v-if="items.length" :aria-labelledby="titleId">
     <Alert class="gap-y-2 py-3.5" role="none" variant="attention">
       <AlertTitle class="line-clamp-none">
-        <h2 :id="titleId" class="font-semibold">{{ attentionTitle(items.length) }}</h2>
+        <h2 :id="titleId" class="font-semibold">{{ attentionTitle(attentionKeyCount(items)) }}</h2>
       </AlertTitle>
       <AlertDescription>
         <ul class="flex flex-col gap-1" role="list">
@@ -38,7 +38,7 @@ import { RouterLink } from "vue-router";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import RelativeTime from "@/components/common/RelativeTime.vue";
-import { attentionTitle, type AttentionItem } from "./overviewModel";
+import { attentionKeyCount, attentionTitle, type AttentionItem } from "./overviewModel";
 
 defineProps<{ items: readonly AttentionItem[] }>();
 

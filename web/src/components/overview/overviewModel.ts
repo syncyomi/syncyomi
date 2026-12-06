@@ -1,6 +1,7 @@
 import { explainFailure } from "@/components/keys/syncFailure";
 import { countOf, formatCount } from "@/utils/count";
 import {
+  LEGACY_DEVICE_ID,
   STALE_SYNC_MS,
   backupSchedule,
   deviceLagCounts,
@@ -8,6 +9,7 @@ import {
   formatBytes,
   keyHealth,
   lagSummary,
+  namedList,
   shownDeviceName,
   visibleDevices,
   type BackupSchedule,
@@ -40,7 +42,7 @@ export type OverviewStage =
   | { readonly kind: "overview" };
 
 export interface AttentionItem {
-  readonly kind: "failed" | "unavailable";
+  readonly kind: "failed" | "unavailable" | "older-method";
   readonly apiKey: APIKey;
   readonly sentence: SummaryParts;
 }
@@ -98,28 +100,47 @@ export const overviewStage = (snapshots: readonly KeySnapshot[]): OverviewStage 
 export const attentionTitle = (count: number): string =>
   `${countOf(count, "key", "keys")} ${count === 1 ? "needs" : "need"} attention`;
 
+const OLDER_METHOD_RECENT_MS = 30 * 24 * 60 * 60_000;
+
+export const attentionKeyCount = (items: readonly AttentionItem[]): number =>
+  new Set(items.map((item) => item.apiKey.key)).size;
+
+const statusAttention = (snapshot: KeySnapshot, now: number): AttentionItem[] => {
+  if (snapshot.statusPending) return [];
+  const { apiKey } = snapshot;
+  const health = keyHealth(snapshot.status, now);
+  if (health === "unavailable") {
+    const before = `Could not load the status of "${apiKey.name}". Retrying.`;
+    return [{ kind: "unavailable", apiKey, sentence: { before, time: null, after: "" } }];
+  }
+  if (health !== "failed" || !snapshot.status) return [];
+  const { last_message, last_device, last_event_at } = snapshot.status;
+  const summary = explainFailure(last_message, shownDeviceName(last_device, snapshot.devices ?? [])).summary;
+  return [
+    {
+      kind: "failed",
+      apiKey,
+      sentence: last_event_at
+        ? { before: `"${apiKey.name}" failed to sync `, time: last_event_at, after: `: ${summary}.` }
+        : { before: `"${apiKey.name}" failed to sync: ${summary}.`, time: null, after: "" },
+    },
+  ];
+};
+
+const olderMethodAttention = ({ apiKey, devices }: KeySnapshot, now: number): AttentionItem[] => {
+  const recent = visibleDevices(devices ?? []).filter(
+    (device) => device.protocol === "v1" && now - timeOf(device.last_seen) <= OLDER_METHOD_RECENT_MS,
+  );
+  if (recent.length === 0) return [];
+  const names = recent.filter((device) => device.device_id !== LEGACY_DEVICE_ID).map(deviceName);
+  const who = names.length > 0 ? namedList(names) : "A device";
+  const verb = names.length > 1 ? "use" : "uses";
+  const before = `${who} on ${apiKey.name} ${verb} the older sync method, which stops working in SyncYomi 2.0.`;
+  return [{ kind: "older-method", apiKey, sentence: { before, time: null, after: "" } }];
+};
+
 export const attentionItems = (snapshots: readonly KeySnapshot[], now: number): AttentionItem[] =>
-  snapshots.flatMap((snapshot): AttentionItem[] => {
-    if (snapshot.statusPending) return [];
-    const { apiKey } = snapshot;
-    const health = keyHealth(snapshot.status, now);
-    if (health === "unavailable") {
-      const before = `Could not load the status of "${apiKey.name}". Retrying.`;
-      return [{ kind: "unavailable", apiKey, sentence: { before, time: null, after: "" } }];
-    }
-    if (health !== "failed" || !snapshot.status) return [];
-    const { last_message, last_device, last_event_at } = snapshot.status;
-    const summary = explainFailure(last_message, shownDeviceName(last_device, snapshot.devices ?? [])).summary;
-    return [
-      {
-        kind: "failed",
-        apiKey,
-        sentence: last_event_at
-          ? { before: `"${apiKey.name}" failed to sync `, time: last_event_at, after: `: ${summary}.` }
-          : { before: `"${apiKey.name}" failed to sync: ${summary}.`, time: null, after: "" },
-      },
-    ];
-  });
+  snapshots.flatMap((snapshot) => [...statusAttention(snapshot, now), ...olderMethodAttention(snapshot, now)]);
 
 const lastUploader = (status: SyncStatus, devices: readonly SyncDevice[]): string =>
   status.last_status === "success" || status.last_status === "" ? shownDeviceName(status.last_device, devices) : "";

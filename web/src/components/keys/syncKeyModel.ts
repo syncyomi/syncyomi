@@ -258,12 +258,14 @@ export const olderMethodNotice = (
     .filter((device) => device.protocol === "v1" && device.device_id !== LEGACY_DEVICE_ID)
     .map(deviceName);
   if (named.length === 0) {
-    return "A device on this key uses the older sync method. Update its app to sync faster.";
+    return "A device on this key uses the older sync method, which stops working in SyncYomi 2.0. Update its app.";
   }
   return named.length === 1
-    ? `${named[0]} uses the older sync method. Update its app to sync faster.`
-    : `${NAME_LIST.format(named)} use the older sync method. Update their apps to sync faster.`;
+    ? `${named[0]} uses the older sync method, which stops working in SyncYomi 2.0. Update its app.`
+    : `${NAME_LIST.format(named)} use the older sync method, which stops working in SyncYomi 2.0. Update their apps.`;
 };
+
+export const namedList = (names: readonly string[]): string => NAME_LIST.format(names);
 
 export const backupOrigin = (entry: SyncHistoryEntry): "device" | "server" =>
   entry.etag.startsWith("uuid=") ? "device" : "server";

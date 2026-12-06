@@ -3,6 +3,7 @@ import {
   SETUP_STEPS,
   activityNote,
   attentionItems,
+  attentionKeyCount,
   attentionTitle,
   backupTotals,
   deviceTotals,
@@ -139,6 +140,75 @@ describe("attentionItems", () => {
   it("counts the keys in its heading", () => {
     expect(attentionTitle(1)).toBe("1 key needs attention");
     expect(attentionTitle(3)).toBe("3 keys need attention");
+  });
+
+  const DAY_MINUTES = 24 * 60;
+  const oldPhone = (extra: Partial<SyncDevice> = {}): SyncDevice =>
+    device({ id: 7, device_id: "old-phone", device_name: "Old phone", protocol: "v1", cursor: 0, ...extra });
+
+  it("lists a key with a device on the older sync method", () => {
+    const key = snapshot("family", { devices: [device(), oldPhone()] });
+
+    expect(attentionItems([key], NOW)).toEqual([
+      {
+        kind: "older-method",
+        apiKey: key.apiKey,
+        sentence: {
+          before: "Old phone on family uses the older sync method, which stops working in SyncYomi 2.0.",
+          time: null,
+          after: "",
+        },
+      },
+    ]);
+  });
+
+  it("names a renamed device by the name it was given", () => {
+    const key = snapshot("family", { devices: [oldPhone({ display_name: "Kitchen tablet" })] });
+
+    expect(attentionItems([key], NOW)[0]?.sentence.before).toBe(
+      "Kitchen tablet on family uses the older sync method, which stops working in SyncYomi 2.0.",
+    );
+  });
+
+  it("names every older-method device of a key in one item", () => {
+    const key = snapshot("family", {
+      devices: [oldPhone(), oldPhone({ id: 8, device_id: "old-tab", device_name: "Old tablet" })],
+    });
+
+    expect(attentionItems([key], NOW).map((item) => item.sentence.before)).toEqual([
+      "Old phone and Old tablet on family use the older sync method, which stops working in SyncYomi 2.0.",
+    ]);
+  });
+
+  it("speaks of a device when older apps gave no name", () => {
+    const key = snapshot("family", { devices: [device({ id: 9, device_id: "legacy", device_name: "", protocol: "v1" })] });
+
+    expect(attentionItems([key], NOW)[0]?.sentence.before).toBe(
+      "A device on family uses the older sync method, which stops working in SyncYomi 2.0.",
+    );
+  });
+
+  it("stops mentioning an older-method device 30 days after it was last seen", () => {
+    const seen = (minutes: number) => snapshot("family", { devices: [oldPhone({ last_seen: minutesAgo(minutes) })] });
+
+    expect(attentionItems([seen(30 * DAY_MINUTES)], NOW)).toHaveLength(1);
+    expect(attentionItems([seen(30 * DAY_MINUTES + 1)], NOW)).toEqual([]);
+  });
+
+  it("leaves out devices on the newer method and keys whose devices are not loaded", () => {
+    expect(attentionItems([snapshot("phone"), snapshot("tablet", { devices: undefined })], NOW)).toEqual([]);
+  });
+
+  it("lists a failed key and its older-method device as two items of one key", () => {
+    const key = snapshot("family", {
+      status: status({ last_status: "error", last_event_at: minutesAgo(5), last_message: TOO_LARGE }),
+      devices: [oldPhone()],
+    });
+
+    const items = attentionItems([key, snapshot("phone", { devices: [oldPhone()] })], NOW);
+
+    expect(items.map((item) => item.kind)).toEqual(["failed", "older-method", "older-method"]);
+    expect(attentionKeyCount(items)).toBe(2);
   });
 
   it("is empty when every key is fine or still loading", () => {
