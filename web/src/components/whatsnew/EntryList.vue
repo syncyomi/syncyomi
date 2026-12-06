@@ -10,7 +10,7 @@
       "
     >
       <EntryText :class="layout === 'inline' && 'min-w-0 flex-[1_1_320px] py-1'" :text="entry.text" />
-      <EntryCredit v-if="entry.author || entry.pr > 0" :entry="entry" />
+      <EntryCredit v-if="entry.author || hasPullRequest(entry.pr)" :entry="entry" />
     </li>
   </ul>
 </template>
@@ -19,6 +19,7 @@
 import type { ChangelogEntry } from "@/types/Changelog";
 import EntryCredit from "./EntryCredit.vue";
 import EntryText from "./EntryText.vue";
+import { hasPullRequest } from "./changelogModel";
 
 withDefaults(
   defineProps<{ entries: readonly ChangelogEntry[]; layout?: "inline" | "stacked" }>(),

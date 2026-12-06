@@ -7,7 +7,7 @@
       <div class="flex min-w-0 flex-[1_1_280px] flex-col gap-0.5">
         <div class="flex flex-wrap items-center gap-2.5">
           <h2 :id="headingId" class="text-lg font-semibold">{{ newVersion }} is available</h2>
-          <Badge :class="NEWS_PILL" variant="secondary">New</Badge>
+          <Badge :class="PILL_TONES.active" variant="secondary">Newer version</Badge>
         </div>
         <p class="text-muted-foreground">{{ releasedLine }}</p>
       </div>
@@ -33,6 +33,9 @@
         <CopyButton subject="update command" :value="UPDATE_COMMAND" />
       </div>
       <p class="text-[13px] text-muted-foreground">
+        This works when your compose file uses the latest tag. If it pins a version, change that first.
+      </p>
+      <p class="text-[13px] text-muted-foreground">
         Not on Docker?
         <ExternalLink v-if="pageUrl" :class="INLINE_LINK" :href="pageUrl">{{ downloadLabel }}</ExternalLink
         ><template v-else>{{ downloadLabel }}</template>
@@ -50,9 +53,9 @@ import { displayVersion, normalizeVersion, releasePageUrl } from "@/utils/versio
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import CopyButton from "@/components/common/CopyButton.vue";
-import ExternalLink from "./ExternalLink.vue";
+import ExternalLink from "@/components/common/ExternalLink.vue";
+import { PILL_TONES } from "@/components/common/pillTones";
 import { formatPublishedDate } from "./changelogModel";
-import { NEWS_PILL } from "./pills";
 
 const UPDATE_COMMAND = "docker compose pull && docker compose up -d";
 const INLINE_LINK =
@@ -66,7 +69,7 @@ const newVersion = computed(() => displayVersion(normalizeVersion(props.release.
 const pageUrl = computed(() =>
   typeof props.release.html_url === "string" ? releasePageUrl(props.release.html_url) : null,
 );
-const downloadLabel = computed(() => `Download ${newVersion.value} for your system`);
+const downloadLabel = computed(() => `Get ${newVersion.value} from the release page`);
 
 const releasedLine = computed(() => {
   const released = formatPublishedDate(props.release.published_at);

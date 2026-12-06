@@ -70,7 +70,7 @@ const headings = (level: string): string[] =>
 
 const releaseCard = (version: string): HTMLElement => {
   const heading = [...document.querySelectorAll("h2")].find((h) => h.textContent?.trim() === version);
-  const card = heading?.closest("section");
+  const card = heading?.closest("article");
   if (!card) throw new Error(`No card for ${version}`);
   return card;
 };
@@ -112,6 +112,7 @@ describe("WhatsNewView", () => {
     expect(releaseCard("v1.8.1").querySelector("time")?.getAttribute("datetime")).toBe("2026-12-03");
     expect(releaseCard("v1.8.1").textContent).toContain("3 December 2026");
     expect(releaseCard("v1.8.0").textContent).not.toContain("Installed");
+    expect(releaseCard("v1.8.0").hasAttribute("aria-labelledby")).toBe(false);
   });
 
   it("groups the entries a person reads under headings, as lists", async () => {
@@ -150,6 +151,17 @@ describe("WhatsNewView", () => {
     );
     expect(item?.querySelectorAll("a")).toHaveLength(0);
     expect(item?.textContent).not.toContain("#0");
+  });
+
+  it.each([1.5, -3, Number.MAX_SAFE_INTEGER + 2])("does not link pull request %s", async (pr) => {
+    api.changelog.mockResolvedValue({
+      current_version: "1.8.1",
+      releases: [release("1.8.1", "2026-12-03", [entry({ author: "", pr })])],
+    });
+
+    await mountPage();
+
+    expect(releaseCard("v1.8.1").querySelectorAll("a")).toHaveLength(0);
   });
 
   it("shows inline code as code and never as markup", async () => {
@@ -213,8 +225,9 @@ describe("WhatsNewView", () => {
 
     await mountPage();
 
-    expect(document.querySelectorAll("[data-slot='skeleton']").length).toBeGreaterThan(0);
-    expect(bodyText()).toContain("Loading the release history");
+    const status = document.querySelector("[role='status']");
+    expect(status?.textContent).toContain("Loading the release history");
+    expect(status?.closest("[aria-busy='true']")).toBeNull();
   });
 
   it("offers a retry when the history cannot be loaded", async () => {
@@ -262,6 +275,7 @@ describe("WhatsNewView", () => {
       await mountPage();
 
       expect(headings("h2")[0]).toBe("v1.9.0 is available");
+      expect(document.querySelector("section[aria-labelledby]")?.textContent).toContain("Newer version");
       expect(bodyText()).toContain("Released 6 December 2026 · you have v1.8.1");
       expect(headings("h3")).toContain("How to update");
       expect(document.querySelector("code")?.textContent).toBe(
@@ -269,14 +283,17 @@ describe("WhatsNewView", () => {
       );
       expect(findButton(/^Copy/)).toBeTruthy();
       expect(bodyText()).toContain("With Docker, run this where your compose file is. Your data stays in place.");
-      expect(bodyText()).toContain("Not on Docker? Download v1.9.0 for your system");
+      expect(bodyText()).toContain(
+        "This works when your compose file uses the latest tag. If it pins a version, change that first.",
+      );
+      expect(bodyText()).toContain("Not on Docker? Get v1.9.0 from the release page");
     });
 
     it("links to the release notes and the download on GitHub", async () => {
       await mountPage();
 
       expect(link(/^View release notes/).getAttribute("href")).toBe(RELEASE_PAGE);
-      expect(link(/^Download v1.9.0 for your system/).getAttribute("href")).toBe(RELEASE_PAGE);
+      expect(link(/^Get v1.9.0 from the release page/).getAttribute("href")).toBe(RELEASE_PAGE);
       expect(link(/^View release notes/).getAttribute("rel")).toBe("noopener noreferrer");
     });
 
@@ -293,8 +310,8 @@ describe("WhatsNewView", () => {
 
       expect(headings("h2")[0]).toBe("v1.9.0 is available");
       expect(() => link(/^View release notes/)).toThrow();
-      expect(() => link(/^Download/)).toThrow();
-      expect(bodyText()).toContain("Not on Docker? Download v1.9.0 for your system and replace the old file.");
+      expect(() => link(/^Get v1.9.0/)).toThrow();
+      expect(bodyText()).toContain("Not on Docker? Get v1.9.0 from the release page and replace the old file.");
     });
   });
 

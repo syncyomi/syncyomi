@@ -8,21 +8,32 @@
       @open-auto-focus="onOpenAutoFocus"
     >
       <DialogHeader class="gap-1.5 px-6 pt-6 pb-4 text-left sm:text-left">
-        <Badge :class="GOOD_PILL" class="self-start" variant="secondary">Updated</Badge>
+        <Badge :class="PILL_TONES.good" class="self-start" variant="secondary">Updated</Badge>
         <DialogTitle
           ref="title"
           class="text-xl leading-snug tracking-[-0.01em] break-words outline-none"
           tabindex="-1"
         >
-          SyncYomi is now on {{ displayVersion(normalizeVersion(shown.release.version)) }}
+          SyncYomi is now on {{ displayVersion(normalizeVersion(shown.currentVersion)) }}
         </DialogTitle>
         <DialogDescription class="text-sm">
           You were on {{ displayVersion(normalizeVersion(shown.previousVersion)) }}. Here is what changed.
         </DialogDescription>
       </DialogHeader>
 
-      <div class="border-t border-border px-6 py-4">
-        <EntryGroups :entries="shown.release.entries" layout="stacked" />
+      <div class="flex flex-col gap-4 border-t border-border px-6 py-4">
+        <EntryGroups v-if="onlyRelease" :entries="onlyRelease.entries" layout="stacked" />
+        <template v-else>
+          <div v-for="release in shown.releases" :key="release.version" class="flex flex-col gap-1.5">
+            <h3 class="text-sm font-semibold">{{ displayVersion(normalizeVersion(release.version)) }}</h3>
+            <EntryGroups :entries="release.entries" :heading-level="4" layout="stacked" />
+          </div>
+        </template>
+        <p v-if="shown.earlierCount > 0">
+          <RouterLink :class="LINK_CLASS" :to="{ name: 'WhatsNew' }" @click="seeAllReleases">
+            And {{ countOf(shown.earlierCount, "earlier release", "earlier releases") }}
+          </RouterLink>
+        </p>
       </div>
 
       <p v-if="thanks" class="border-t border-border px-6 py-3.5 text-[13px] text-muted-foreground">
@@ -34,7 +45,8 @@
 
       <div class="flex flex-wrap items-center gap-3 border-t border-border px-6 py-4">
         <RouterLink
-          class="inline-flex min-h-11 grow items-center self-center rounded-sm font-medium text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          :class="LINK_CLASS"
+          class="grow self-center"
           :to="{ name: 'WhatsNew' }"
           @click="seeAllReleases"
         >
@@ -52,7 +64,9 @@ import { RouterLink, useRoute } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
 import { changelogQuery } from "@/api/changelogQueries";
 import { focusElement } from "@/lib/focus";
+import { countOf } from "@/utils/count";
 import { displayVersion, normalizeVersion } from "@/utils/version";
+import { PILL_TONES } from "@/components/common/pillTones";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -65,11 +79,13 @@ import {
 import EntryGroups from "./EntryGroups.vue";
 import { seenVersionDecision, thanksParts, visibleEntries, type SeenVersionDecision } from "./changelogModel";
 import { readSeenVersion, rememberSeenVersion } from "./seenVersionStorage";
-import { GOOD_PILL } from "./pills";
 
 type Shown = Extract<SeenVersionDecision, { kind: "show" }>;
 
 const OPEN_DIALOG_SELECTOR = "[role='dialog'], [role='alertdialog']";
+const RELEASES_PAGE = "WhatsNew";
+const LINK_CLASS =
+  "inline-flex min-h-11 items-center rounded-sm font-medium text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 const route = useRoute();
 const changelog = useQuery(changelogQuery);
@@ -80,7 +96,18 @@ let decided = false;
 let leavingForReleases = false;
 let focusBeforeOpen: Element | null = null;
 
-const thanks = computed(() => (shown.value ? thanksParts(visibleEntries(shown.value.release.entries)) : null));
+const onlyRelease = computed(() =>
+  shown.value?.releases.length === 1 ? (shown.value.releases[0] ?? null) : null,
+);
+
+const thanks = computed(() => {
+  const releases = shown.value?.releases ?? [];
+  if (releases.length === 0) return null;
+  return thanksParts(
+    releases.flatMap((release) => visibleEntries(release.entries)),
+    releases.length,
+  );
+});
 
 const anotherDialogIsOpen = (): boolean => document.querySelector(OPEN_DIALOG_SELECTOR) !== null;
 
@@ -88,14 +115,17 @@ const decide = () => {
   const history = changelog.data.value;
   if (decided || !history) return;
   const decision = seenVersionDecision(readSeenVersion(), history);
-  if (decision.kind === "show" && anotherDialogIsOpen()) return;
+  const onReleasesPage = route.name === RELEASES_PAGE;
+  if (decision.kind === "show" && !onReleasesPage && anotherDialogIsOpen()) return;
   decided = true;
-  if (decision.kind === "remember") rememberSeenVersion(history.current_version);
-  if (decision.kind === "show") {
-    focusBeforeOpen = document.activeElement;
-    shown.value = decision;
-    open.value = true;
+  if (decision.kind === "nothing") return;
+  if (decision.kind === "remember" || onReleasesPage) {
+    rememberSeenVersion(history.current_version);
+    return;
   }
+  focusBeforeOpen = document.activeElement;
+  shown.value = decision;
+  open.value = true;
 };
 
 const onOpenChange = (next: boolean) => {

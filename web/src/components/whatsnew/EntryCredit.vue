@@ -10,12 +10,12 @@
       <ExternalLink :class="LINK_CLASS" class="text-link" :href="contributorUrl(entry.author)"
         >@{{ entry.author }}</ExternalLink
       >
-      <Badge v-if="entry.first_contribution" :class="GOOD_PILL" variant="secondary">
+      <Badge v-if="entry.first_contribution" :class="PILL_TONES.good" variant="secondary">
         First contribution
       </Badge>
     </template>
     <ExternalLink
-      v-if="entry.pr > 0"
+      v-if="hasPullRequest(entry.pr)"
       :class="LINK_CLASS"
       class="font-mono text-muted-foreground hover:text-foreground"
       :href="pullRequestUrl(entry.pr)"
@@ -27,9 +27,9 @@
 <script lang="ts" setup>
 import type { ChangelogEntry } from "@/types/Changelog";
 import { Badge } from "@/components/ui/badge";
-import ExternalLink from "./ExternalLink.vue";
-import { contributorUrl, initialOf, pullRequestUrl } from "./changelogModel";
-import { GOOD_PILL } from "./pills";
+import ExternalLink from "@/components/common/ExternalLink.vue";
+import { PILL_TONES } from "@/components/common/pillTones";
+import { contributorUrl, hasPullRequest, initialOf, pullRequestUrl } from "./changelogModel";
 
 const LINK_CLASS =
   "inline-flex min-h-11 items-center rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-10";

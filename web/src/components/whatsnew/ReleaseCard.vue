@@ -1,11 +1,7 @@
 <template>
-  <section
-    :aria-labelledby="headingId"
-    class="flex flex-col rounded-lg border border-border bg-card text-card-foreground"
-  >
+  <article class="flex flex-col rounded-lg border border-border bg-card text-card-foreground">
     <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-4 sm:px-5">
       <h2
-        :id="headingId"
         ref="heading"
         class="rounded-sm text-base font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         tabindex="-1"
@@ -45,7 +41,7 @@
         <EntryList v-if="technicalOpen" aria-label="Technical changes" :entries="technical" />
       </div>
     </template>
-  </section>
+  </article>
 </template>
 
 <script lang="ts" setup>
@@ -66,7 +62,6 @@ import {
 
 const props = defineProps<{ release: ChangelogRelease; installed: boolean }>();
 
-const headingId = useId();
 const technicalId = useId();
 const heading = useTemplateRef<HTMLElement>("heading");
 const technicalOpen = ref(false);

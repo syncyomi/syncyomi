@@ -1,6 +1,6 @@
 <template>
+  <span class="sr-only" role="status">{{ changelog.isLoading.value ? "Loading the release history" : "" }}</span>
   <div v-if="changelog.isLoading.value" aria-busy="true" class="flex flex-col gap-5">
-    <span class="sr-only" role="status">Loading the release history</span>
     <div
       v-for="placeholder in 2"
       :key="placeholder"

@@ -1,7 +1,7 @@
 import { format, isValid, parse } from "date-fns";
 import type { Changelog, ChangelogEntry, ChangelogRelease, ChangeType } from "@/types/Changelog";
 import { isDevelopmentVersion, sameVersion } from "@/utils/version";
-import { countOf } from "@/components/keys/syncKeyModel";
+import { countOf } from "@/utils/count";
 
 export type VisibleChangeType = Exclude<ChangeType, "internal">;
 
@@ -29,11 +29,18 @@ export type StoredVersion =
 export type SeenVersionDecision =
   | { readonly kind: "nothing" }
   | { readonly kind: "remember" }
-  | { readonly kind: "show"; readonly release: ChangelogRelease; readonly previousVersion: string };
+  | {
+      readonly kind: "show";
+      readonly currentVersion: string;
+      readonly previousVersion: string;
+      readonly releases: readonly ChangelogRelease[];
+      readonly earlierCount: number;
+    };
 
 export const RELEASES_SHOWN_FIRST = 5;
+export const RELEASES_SHOWN_AFTER_UPDATE = 5;
 
-export const GROUP_LABELS = {
+const GROUP_LABELS = {
   feature: "New",
   fix: "Fixed",
   docs: "Documentation",
@@ -44,6 +51,7 @@ const RELEASE_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_FORMAT = "d MMMM yyyy";
 const CODE_SPAN = /`([^`]+)`/g;
 const NAME_LIST = new Intl.ListFormat("en-US", { style: "long", type: "conjunction" });
+const GO_ZERO_TIME = "0001-01-01T00:00:00Z";
 const PROFILE_BASE = "https://github.com/";
 const PULL_REQUEST_BASE = "https://github.com/SyncYomi/SyncYomi/pull/";
 
@@ -89,14 +97,21 @@ const creditedLogins = (entries: readonly ChangelogEntry[]): string[] => {
   return logins;
 };
 
-export const thanksParts = (entries: readonly ChangelogEntry[]): ThanksPart[] | null => {
+export const thanksParts = (
+  entries: readonly ChangelogEntry[],
+  releaseCount = 1,
+): ThanksPart[] | null => {
   const logins = creditedLogins(entries);
   if (logins.length === 0) return null;
   const names = NAME_LIST.formatToParts(logins.map((login) => `@${login}`)).map(
     (part): ThanksPart => ({ kind: part.type === "element" ? "name" : "text", value: part.value }),
   );
-  return [{ kind: "text", value: "Thanks to " }, ...names, { kind: "text", value: " for this release." }];
+  const closing = releaseCount > 1 ? " for these releases." : " for this release.";
+  return [{ kind: "text", value: "Thanks to " }, ...names, { kind: "text", value: closing }];
 };
+
+const releaseIndex = (releases: readonly ChangelogRelease[], version: string): number =>
+  releases.findIndex((release) => sameVersion(release.version, version));
 
 export const seenVersionDecision = (
   stored: StoredVersion,
@@ -106,9 +121,22 @@ export const seenVersionDecision = (
   if (stored.kind === "blocked" || isDevelopmentVersion(current)) return { kind: "nothing" };
   if (stored.kind === "absent") return { kind: "remember" };
   if (sameVersion(stored.version, current)) return { kind: "nothing" };
-  const release = changelog.releases.find((candidate) => sameVersion(candidate.version, current));
-  if (!release || visibleEntries(release.entries).length === 0) return { kind: "remember" };
-  return { kind: "show", release, previousVersion: stored.version };
+  const { releases } = changelog;
+  const currentIndex = releaseIndex(releases, current);
+  const storedIndex = releaseIndex(releases, stored.version);
+  if (currentIndex === -1 || (storedIndex !== -1 && storedIndex <= currentIndex)) {
+    return { kind: "remember" };
+  }
+  const skipped = storedIndex === -1 ? releases.slice(currentIndex, currentIndex + 1) : releases.slice(currentIndex, storedIndex);
+  const withNews = skipped.filter((release) => visibleEntries(release.entries).length > 0);
+  if (withNews.length === 0) return { kind: "remember" };
+  return {
+    kind: "show",
+    currentVersion: current,
+    previousVersion: stored.version,
+    releases: withNews.slice(0, RELEASES_SHOWN_AFTER_UPDATE),
+    earlierCount: Math.max(0, withNews.length - RELEASES_SHOWN_AFTER_UPDATE),
+  };
 };
 
 export const formatReleaseDate = (date: string): string => {
@@ -118,7 +146,7 @@ export const formatReleaseDate = (date: string): string => {
 };
 
 export const formatPublishedDate = (value: unknown): string | null => {
-  if (typeof value !== "string" && !(value instanceof Date)) return null;
+  if (typeof value !== "string" || value === GO_ZERO_TIME) return null;
   const date = new Date(value);
   return isValid(date) ? format(date, DATE_FORMAT) : null;
 };
@@ -127,6 +155,8 @@ export const technicalToggleLabel = (count: number, expanded: boolean): string =
   expanded ? "Hide technical changes" : `Show ${countOf(count, "technical change", "technical changes")}`;
 
 export const contributorUrl = (login: string): string => `${PROFILE_BASE}${encodeURIComponent(login)}`;
+
+export const hasPullRequest = (pr: number): boolean => Number.isSafeInteger(pr) && pr > 0;
 
 export const pullRequestUrl = (pr: number): string => `${PULL_REQUEST_BASE}${pr}`;
 

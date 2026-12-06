@@ -148,6 +148,55 @@ describe("UpdatedDialog", () => {
     expect(localStorage.getItem(SEEN_KEY)).toBe("1.9.0");
   });
 
+  it("lists every skipped release under its own version heading", async () => {
+    localStorage.setItem(SEEN_KEY, "1.8.0");
+    api.changelog.mockResolvedValue({
+      current_version: "1.9.0",
+      releases: [
+        { version: "1.9.0", date: "2026-12-06", entries: [entry()] },
+        { version: "1.8.1", date: "2026-12-03", entries: [entry({ type: "fix", text: "A fix.", author: "other" })] },
+        { version: "1.8.0", date: "2026-12-02", entries: [entry({ text: "Already seen." })] },
+      ],
+    });
+
+    await mountDialog();
+
+    const shown = dialog();
+    expect([...shown.querySelectorAll("h3")].map((h) => h.textContent?.trim())).toEqual(["v1.9.0", "v1.8.1"]);
+    expect([...shown.querySelectorAll("h4")].map((h) => h.textContent?.trim())).toEqual(["New", "Fixed"]);
+    expect(shown.textContent).toContain("A fix.");
+    expect(shown.textContent).not.toContain("Already seen.");
+    expect(shown.textContent?.replace(/\s+/g, " ")).toContain(
+      "Thanks to @kaiserbh and @other for these releases.",
+    );
+  });
+
+  it("links to the earlier releases it leaves out", async () => {
+    localStorage.setItem(SEEN_KEY, "1.0.0");
+    const versions = ["1.9.0", "1.8.0", "1.7.0", "1.6.0", "1.5.0", "1.4.0", "1.3.0", "1.0.0"];
+    api.changelog.mockResolvedValue({
+      current_version: "1.9.0",
+      releases: versions.map((version) => ({ version, date: "2026-12-01", entries: [entry()] })),
+    });
+
+    await mountDialog();
+
+    const shown = dialog();
+    expect(shown.querySelectorAll("h3")).toHaveLength(5);
+    const earlier = [...shown.querySelectorAll("a")].find((a) => a.textContent?.includes("earlier releases"));
+    expect(earlier?.textContent?.trim()).toBe("And 2 earlier releases");
+    expect(earlier?.getAttribute("href")).toBe("/whats-new");
+  });
+
+  it("remembers silently when the first page after an update is what's new", async () => {
+    localStorage.setItem(SEEN_KEY, "1.8.1");
+
+    await mountDialog("/whats-new");
+
+    expect(isDialogOpen()).toBe(false);
+    expect(localStorage.getItem(SEEN_KEY)).toBe("1.9.0");
+  });
+
   it("does nothing on a development build", async () => {
     localStorage.setItem(SEEN_KEY, "1.8.1");
     api.changelog.mockResolvedValue(history("dev", [entry()]));

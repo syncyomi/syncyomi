@@ -1,9 +1,13 @@
 <template>
   <div class="flex flex-col gap-3">
     <div v-for="group in groups" :key="group.type" class="flex flex-col">
-      <h3 :class="GROUP_HEADING_CLASSES[group.type]" class="text-[13px] font-semibold">
+      <component
+        :is="`h${headingLevel}`"
+        :class="GROUP_HEADING_CLASSES[group.type]"
+        class="text-[13px] font-semibold"
+      >
         {{ group.label }}
-      </h3>
+      </component>
       <EntryList :entries="group.entries" :layout="layout" />
     </div>
   </div>
@@ -22,8 +26,12 @@ const GROUP_HEADING_CLASSES = {
 } satisfies Record<VisibleChangeType, string>;
 
 const props = withDefaults(
-  defineProps<{ entries: readonly ChangelogEntry[]; layout?: "inline" | "stacked" }>(),
-  { layout: "inline" },
+  defineProps<{
+    entries: readonly ChangelogEntry[];
+    layout?: "inline" | "stacked";
+    headingLevel?: 3 | 4;
+  }>(),
+  { layout: "inline", headingLevel: 3 },
 );
 
 const groups = computed(() => entryGroups(props.entries));

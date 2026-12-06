@@ -5,6 +5,7 @@ import {
   entryGroups,
   formatPublishedDate,
   formatReleaseDate,
+  hasPullRequest,
   initialOf,
   isInstalledRelease,
   pullRequestUrl,
@@ -171,6 +172,12 @@ describe("thanksParts", () => {
     );
   });
 
+  it("thanks people for several releases when more than one is shown", () => {
+    expect(thanksParts([entry()], 2)?.map((part) => part.value).join("")).toBe(
+      "Thanks to @kaiserbh for these releases.",
+    );
+  });
+
   it("returns null when nobody is credited", () => {
     expect(thanksParts([entry({ author: "" })])).toBeNull();
   });
@@ -178,11 +185,10 @@ describe("thanksParts", () => {
 
 describe("seenVersionDecision", () => {
   const history = [release("1.8.1", [entry({ type: "fix" })]), release("1.8.0")];
+  const stored = (version: string) => ({ kind: "stored", version }) as const;
 
   it("does nothing on a development build", () => {
-    expect(seenVersionDecision({ kind: "stored", version: "1.8.0" }, changelog("dev", history))).toEqual({
-      kind: "nothing",
-    });
+    expect(seenVersionDecision(stored("1.8.0"), changelog("dev", history))).toEqual({ kind: "nothing" });
   });
 
   it("does nothing when storage is blocked", () => {
@@ -198,31 +204,84 @@ describe("seenVersionDecision", () => {
   });
 
   it("does nothing when the version was already seen", () => {
-    expect(seenVersionDecision({ kind: "stored", version: "v1.8.1" }, changelog("1.8.1", history))).toEqual({
+    expect(seenVersionDecision(stored("v1.8.1"), changelog("1.8.1", history))).toEqual({
       kind: "nothing",
     });
   });
 
   it("shows the release after an update", () => {
-    expect(seenVersionDecision({ kind: "stored", version: "1.8.0" }, changelog("1.8.1", history))).toEqual({
+    expect(seenVersionDecision(stored("1.8.0"), changelog("1.8.1", history))).toEqual({
       kind: "show",
-      release: history[0],
+      currentVersion: "1.8.1",
       previousVersion: "1.8.0",
+      releases: [history[0]],
+      earlierCount: 0,
     });
   });
 
-  it("remembers silently when the new release has only technical changes", () => {
-    const technicalOnly = [release("1.8.1", [entry({ type: "internal" })])];
+  it("remembers silently after a downgrade", () => {
+    const withNewer = [release("1.9.0"), ...history];
 
-    expect(
-      seenVersionDecision({ kind: "stored", version: "1.8.0" }, changelog("1.8.1", technicalOnly)),
-    ).toEqual({ kind: "remember" });
+    expect(seenVersionDecision(stored("1.9.0"), changelog("1.8.1", withNewer))).toEqual({
+      kind: "remember",
+    });
   });
 
   it("remembers silently when the history has no entry for the running version", () => {
-    expect(seenVersionDecision({ kind: "stored", version: "1.8.0" }, changelog("1.9.0", history))).toEqual({
+    expect(seenVersionDecision(stored("1.8.0"), changelog("1.9.0", history))).toEqual({
       kind: "remember",
     });
+  });
+
+  it("remembers silently when the new releases have only technical changes", () => {
+    const technicalOnly = [release("1.8.1", [entry({ type: "internal" })]), release("1.8.0")];
+
+    expect(seenVersionDecision(stored("1.8.0"), changelog("1.8.1", technicalOnly))).toEqual({
+      kind: "remember",
+    });
+  });
+
+  it("shows every release that was skipped, newest first", () => {
+    const skipped = [
+      release("1.8.1", [entry({ type: "fix" })]),
+      release("1.8.0", [entry({ type: "internal" })]),
+      release("1.7.1", [entry({ type: "docs" })]),
+      release("1.7.0"),
+    ];
+
+    const decision = seenVersionDecision(stored("1.7.0"), changelog("1.8.1", skipped));
+
+    expect(decision.kind === "show" && decision.releases.map((item) => item.version)).toEqual([
+      "1.8.1",
+      "1.7.1",
+    ]);
+    expect(decision.kind === "show" && decision.earlierCount).toBe(0);
+  });
+
+  it("shows the five newest skipped releases and counts the rest", () => {
+    const versions = ["1.8.1", "1.8.0", "1.7.4", "1.7.3", "1.7.2", "1.7.1", "1.7.0", "1.6.0"];
+    const long = versions.map((version) => release(version));
+
+    const decision = seenVersionDecision(stored("1.6.0"), changelog("1.8.1", long));
+
+    expect(decision.kind === "show" && decision.releases.map((item) => item.version)).toEqual(
+      versions.slice(0, 5),
+    );
+    expect(decision.kind === "show" && decision.earlierCount).toBe(2);
+  });
+
+  it("shows only the running release when the stored version is not in the history", () => {
+    const decision = seenVersionDecision(stored("0.9.0"), changelog("1.8.1", history));
+
+    expect(decision.kind === "show" && decision.releases.map((item) => item.version)).toEqual(["1.8.1"]);
+  });
+
+  it("shows a skipped release even when the running one has only technical changes", () => {
+    const quietLatest = [release("1.8.1", [entry({ type: "internal" })]), release("1.8.0"), release("1.7.0")];
+
+    const decision = seenVersionDecision(stored("1.7.0"), changelog("1.8.1", quietLatest));
+
+    expect(decision.kind === "show" && decision.releases.map((item) => item.version)).toEqual(["1.8.0"]);
   });
 });
 
@@ -238,13 +297,25 @@ describe("formatting", () => {
   it("formats when a GitHub release was published, and skips a missing date", () => {
     expect(formatPublishedDate("2026-12-06T10:00:00Z")).toBe("6 December 2026");
     expect(formatPublishedDate("")).toBeNull();
-    expect(formatPublishedDate(undefined)).toBeNull();
   });
 
   it("labels the technical changes toggle with a count", () => {
     expect(technicalToggleLabel(3, false)).toBe("Show 3 technical changes");
     expect(technicalToggleLabel(1, false)).toBe("Show 1 technical change");
     expect(technicalToggleLabel(3, true)).toBe("Hide technical changes");
+  });
+
+  it("accepts only a positive whole pull request number", () => {
+    expect(hasPullRequest(376)).toBe(true);
+    expect(hasPullRequest(0)).toBe(false);
+    expect(hasPullRequest(-3)).toBe(false);
+    expect(hasPullRequest(1.5)).toBe(false);
+    expect(hasPullRequest(Number.NaN)).toBe(false);
+    expect(hasPullRequest(2 ** 60)).toBe(false);
+  });
+
+  it("treats the zero time Go sends for a missing date as missing", () => {
+    expect(formatPublishedDate("0001-01-01T00:00:00Z")).toBeNull();
   });
 
   it("links contributors and pull requests on GitHub", () => {
