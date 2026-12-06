@@ -49,13 +49,13 @@ describe("updateHint", () => {
   it("asks a device on the older sync method to update", () => {
     const old = device({ id: 2, protocol: "v1", app_name: "", app_version: "" });
 
-    expect(updateHint(old, [device(), old])).toBe("Uses the older sync method, which stops working in 2.0.");
+    expect(updateHint(old, [device(), old])).toBe("Uses the older sync method, which stops working in SyncYomi 2.0.");
   });
 
   it("asks a lone device on the older sync method to update, since this server supports the newer one", () => {
     const old = device({ protocol: "v1" });
 
-    expect(updateHint(old, [old])).toBe("Uses the older sync method, which stops working in 2.0.");
+    expect(updateHint(old, [old])).toBe("Uses the older sync method, which stops working in SyncYomi 2.0.");
   });
 
   it("names the newer version another device on the key runs", () => {

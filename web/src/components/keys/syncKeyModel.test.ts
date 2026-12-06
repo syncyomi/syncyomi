@@ -235,7 +235,7 @@ describe("devices", () => {
     const old = device({ protocol: "v1", cursor: 0 });
 
     expect(deviceStates(old, [old], 12)).toEqual([
-      { label: "Update the app", tone: "attention", title: "Uses the older sync method, which stops working in 2.0." },
+      { label: "Update the app", tone: "attention", title: "Uses the older sync method, which stops working in SyncYomi 2.0." },
     ]);
   });
 
@@ -303,21 +303,21 @@ describe("devices", () => {
 
   it("names the devices on the older sync method", () => {
     expect(olderMethodNotice(status(), [device({ protocol: "v1", cursor: 0 })])).toBe(
-      "Pixel 9 uses the older sync method, which stops working in SyncYomi 2.0. Update its app.",
+      "Pixel 9 uses the older sync method, which stops working in SyncYomi 2.0.",
     );
     expect(olderMethodNotice(status({ last_protocol: "v1" }), [])).toBe(
-      "A device on this key uses the older sync method, which stops working in SyncYomi 2.0. Update its app.",
+      "A device on this key uses the older sync method, which stops working in SyncYomi 2.0.",
     );
     expect(olderMethodNotice(status(), [device()])).toBeNull();
     expect(olderMethodNotice(status(), [device({ protocol: "v1", cursor: 0, display_name: "Old tablet" })])).toBe(
-      "Old tablet uses the older sync method, which stops working in SyncYomi 2.0. Update its app.",
+      "Old tablet uses the older sync method, which stops working in SyncYomi 2.0.",
     );
     expect(
       olderMethodNotice(status(), [
         device({ protocol: "v1", cursor: 0 }),
         device({ id: 2, device_id: "tab", device_name: "Old tablet", protocol: "v1", cursor: 0 }),
       ]),
-    ).toBe("Pixel 9 and Old tablet use the older sync method, which stops working in SyncYomi 2.0. Update their apps.");
+    ).toBe("Pixel 9 and Old tablet use the older sync method, which stops working in SyncYomi 2.0.");
   });
 });
 

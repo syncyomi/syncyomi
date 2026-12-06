@@ -135,7 +135,7 @@ const olderMethodAttention = ({ apiKey, devices }: KeySnapshot, now: number): At
   const names = recent.filter((device) => device.device_id !== LEGACY_DEVICE_ID).map(deviceName);
   const who = names.length > 0 ? namedList(names) : "A device";
   const verb = names.length > 1 ? "use" : "uses";
-  const before = `${who} on ${apiKey.name} ${verb} the older sync method, which stops working in SyncYomi 2.0.`;
+  const before = `${who} on "${apiKey.name}" ${verb} the older sync method, which stops working in SyncYomi 2.0.`;
   return [{ kind: "older-method", apiKey, sentence: { before, time: null, after: "" } }];
 };
 

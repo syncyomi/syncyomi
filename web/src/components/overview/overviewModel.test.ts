@@ -154,7 +154,7 @@ describe("attentionItems", () => {
         kind: "older-method",
         apiKey: key.apiKey,
         sentence: {
-          before: "Old phone on family uses the older sync method, which stops working in SyncYomi 2.0.",
+          before: 'Old phone on "family" uses the older sync method, which stops working in SyncYomi 2.0.',
           time: null,
           after: "",
         },
@@ -166,7 +166,7 @@ describe("attentionItems", () => {
     const key = snapshot("family", { devices: [oldPhone({ display_name: "Kitchen tablet" })] });
 
     expect(attentionItems([key], NOW)[0]?.sentence.before).toBe(
-      "Kitchen tablet on family uses the older sync method, which stops working in SyncYomi 2.0.",
+      'Kitchen tablet on "family" uses the older sync method, which stops working in SyncYomi 2.0.',
     );
   });
 
@@ -176,7 +176,7 @@ describe("attentionItems", () => {
     });
 
     expect(attentionItems([key], NOW).map((item) => item.sentence.before)).toEqual([
-      "Old phone and Old tablet on family use the older sync method, which stops working in SyncYomi 2.0.",
+      'Old phone and Old tablet on "family" use the older sync method, which stops working in SyncYomi 2.0.',
     ]);
   });
 
@@ -184,7 +184,7 @@ describe("attentionItems", () => {
     const key = snapshot("family", { devices: [device({ id: 9, device_id: "legacy", device_name: "", protocol: "v1" })] });
 
     expect(attentionItems([key], NOW)[0]?.sentence.before).toBe(
-      "A device on family uses the older sync method, which stops working in SyncYomi 2.0.",
+      'A device on "family" uses the older sync method, which stops working in SyncYomi 2.0.',
     );
   });
 
