@@ -98,6 +98,9 @@
     [data-slot="button"],
     [data-slot="input"],
     [data-slot="switch"],
+    [data-slot="checkbox"],
+    [data-slot="toggle"],
+    [data-slot="toggle-group-item"],
     [data-slot="dialog-close"],
     [data-slot="sheet-close"],
     [data-slot="dialog-trigger"],
@@ -119,6 +122,15 @@
 
 [data-mobile="true"] [data-sidebar="menu-button"] {
   min-height: 44px;
+}
+
+:is([data-slot="toggle"], [data-slot="toggle-group-item"]) {
+  min-height: 44px;
+}
+
+[data-slot="field"]:has(> [data-slot="checkbox"]) > [data-slot="field-label"] {
+  min-height: 44px;
+  cursor: pointer;
 }
 
 @media (max-width: 47.999rem) {
