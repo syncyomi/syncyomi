@@ -1,10 +1,15 @@
 package sync
 
 import (
+	"context"
+	"fmt"
 	"reflect"
+	gosync "sync"
 	"testing"
 	"time"
 
+	"github.com/SyncYomi/SyncYomi/internal/backup"
+	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 )
 
@@ -109,5 +114,50 @@ func TestReportSyncEvent_SendsNoSyncDetailWithoutASession(t *testing.T) {
 				t.Errorf("payload = %+v, want the %s message for the device as before", got, tc.event)
 			}
 		})
+	}
+}
+
+func TestReportSyncEvent_AnEndingWhileAPartStillMergesShowsTheCountsSoFar(t *testing.T) {
+	svc, notifier, _ := newTimedNotifyingService(t)
+	const count = 4
+	all := make([]*pb.BackupManga, 0, 32)
+	for i := range 32 {
+		all = append(all, mangaOf(1, fmt.Sprintf("/m%02d", i), 1, true))
+	}
+	partOf := func(index int) (Part, *pb.Backup) {
+		part := Part{Index: index, Count: count}
+		var body []*pb.BackupManga
+		for _, m := range all {
+			if part.contains(backup.MangaKey(m.Source, m.Url)) {
+				body = append(body, m)
+			}
+		}
+		return part, library(nil, body...)
+	}
+	first, firstBody := partOf(0)
+	if _, err := svc.Merge(context.Background(), MergeRequest{APIKey: "key1", Device: device("A"), Full: true, Part: &first, Backup: firstBody}); err != nil {
+		t.Fatal(err)
+	}
+
+	var wg gosync.WaitGroup
+	for index := 1; index < count; index++ {
+		wg.Go(func() {
+			part, body := partOf(index)
+			finished := svc.ObserveSyncRequest("key1", device("A"))
+			defer finished()
+			if _, err := svc.Merge(context.Background(), MergeRequest{APIKey: "key1", Device: device("A"), Full: true, Part: &part, Backup: body}); err != nil {
+				t.Errorf("part %s: %v", part, err)
+			}
+		})
+	}
+	report(t, svc, "A", "SYNC_SUCCESS", "")
+	wg.Wait()
+
+	got := notifier.last(t).Sync
+	if got == nil || got.Kind != domain.SyncLogKindFull {
+		t.Fatalf("sync = %+v, want the full sync that had merged its first part", got)
+	}
+	if added := got.Changes.MangaAdded; added < len(firstBody.BackupManga) || added > len(all) {
+		t.Errorf("manga added = %d, want at least the %d of the first part and at most all %d", added, len(firstBody.BackupManga), len(all))
 	}
 }
