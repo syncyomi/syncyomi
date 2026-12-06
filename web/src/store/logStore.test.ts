@@ -48,6 +48,20 @@ describe("logsStore", () => {
     expect(store.capped).toBe(true);
   });
 
+  it("numbers each line in arrival order, past the cap and after a clear", () => {
+    const store = useLogsStore();
+    for (let i = 0; i < 10_002; i++) store.addLog(logEvent(`line ${i}`));
+    const beforeClear = store.logs.map((line) => line.seq);
+
+    store.clearLogs();
+    store.addLog(logEvent("after clear"));
+
+    expect(beforeClear[0]).toBe(2);
+    expect(beforeClear.at(-1)).toBe(10_001);
+    expect(beforeClear.every((seq, i) => i === 0 || seq === (beforeClear[i - 1] ?? 0) + 1)).toBe(true);
+    expect(store.logs[0]?.seq).toBe(10_002);
+  });
+
   it("does not make every line deeply reactive", () => {
     const store = useLogsStore();
     store.addLog(logEvent("first"));

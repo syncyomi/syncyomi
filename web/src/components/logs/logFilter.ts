@@ -65,11 +65,11 @@ const matchesLevel = (level: string, filter: LevelFilter): boolean => {
   }
 };
 
-export const filterLogs = (
-  lines: readonly LogEvent[],
+export const filterLogs = <Line extends LogEvent>(
+  lines: readonly Line[],
   text: TextFilter,
   level: LevelFilter,
-): LogEvent[] => lines.filter((line) => matchesLevel(line.level, level) && matchesText(line.message, text));
+): Line[] => lines.filter((line) => matchesLevel(line.level, level) && matchesText(line.message, text));
 
 export const levelWord = (level: string): string => LEVEL_WORDS[level] ?? level.toLowerCase();
 

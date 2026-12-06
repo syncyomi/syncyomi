@@ -73,6 +73,14 @@ const mountViewer = async (pinia = createPinia()) => {
 };
 
 const VIEWPORT_HEIGHT = 480;
+const ROW_HEIGHT = 24;
+
+const fitScrollHeightToRows = (region: HTMLElement) => {
+  Object.defineProperty(region, "scrollHeight", {
+    configurable: true,
+    get: () => parseFloat(region.querySelector<HTMLElement>(":scope > div")?.style.height ?? "0"),
+  });
+};
 const clientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
 
 describe("LiveLogViewer", () => {
@@ -231,6 +239,42 @@ describe("LiveLogViewer", () => {
     await send(...Array.from({ length: 10_001 }, (_, i) => line("INF", `line ${i}`)));
 
     expect(bodyText()).toContain("Showing the last 10,000 lines");
+  });
+
+  it("keeps the lines being read still while paused as the oldest lines are dropped", async () => {
+    await mountViewer();
+    await send(...Array.from({ length: 10_000 }, (_, i) => line("INF", `line ${i}`)));
+    const region = logRegion();
+    fitScrollHeightToRows(region);
+    region.scrollTop = 120_000;
+    region.dispatchEvent(new Event("scroll"));
+    await flushPromises();
+    expect(findButton(/follow live$/i).textContent?.trim()).toBe("Paused, follow live");
+    const firstRowBefore = renderedMessages()[0];
+
+    await send(...Array.from({ length: 10 }, (_, i) => line("INF", `new ${i}`)));
+
+    expect(renderedMessages()[0]).toBe(firstRowBefore);
+    expect(region.scrollTop).toBe(120_000 - 10 * ROW_HEIGHT);
+  });
+
+  it("scrolls to the newest line when following and the log is full", async () => {
+    await mountViewer();
+    await send(...Array.from({ length: 10_000 }, (_, i) => line("INF", `line ${i}`)));
+    const region = logRegion();
+    fitScrollHeightToRows(region);
+    region.scrollTop = region.scrollHeight - VIEWPORT_HEIGHT;
+    region.dispatchEvent(new Event("scroll"));
+    await flushPromises();
+    const scrollTo = vi.spyOn(region, "scrollTo");
+
+    await send(line("INF", "newest"));
+
+    expect(findButton(/follow/i).textContent?.trim()).toBe("Following live");
+    expect(scrollTo.mock.lastCall?.[0]).toEqual(
+      expect.objectContaining({ top: region.scrollHeight - VIEWPORT_HEIGHT }),
+    );
+    expect(renderedMessages().at(-1)).toBe("newest");
   });
 
   it("follows live again each time the page opens", async () => {

@@ -161,12 +161,17 @@ const textFilter = computed(() => parseTextFilter(store.searchFilter));
 const visibleLines = computed(() => filterLogs(store.logs, textFilter.value, store.levelFilter));
 
 const virtualizer = useVirtualizer(
-  computed(() => ({
-    count: visibleLines.value.length,
-    getScrollElement: () => viewport.value,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: 12,
-  })),
+  computed(() => {
+    const lines = visibleLines.value;
+    return {
+      count: lines.length,
+      getItemKey: (index: number) => lines[index]?.seq ?? -1 - index,
+      getScrollElement: () => viewport.value,
+      estimateSize: () => ROW_HEIGHT,
+      overscan: 12,
+      anchorTo: "end" as const,
+    };
+  }),
 );
 
 const measureRow = (row: Element | ComponentPublicInstance | null) => {
@@ -206,8 +211,7 @@ const emptyText = computed(() =>
 
 const scrollToNewest = async () => {
   await nextTick();
-  const count = visibleLines.value.length;
-  if (count > 0) virtualizer.value.scrollToIndex(count - 1, { align: "end" });
+  if (visibleLines.value.length > 0) virtualizer.value.scrollToEnd();
 };
 
 const toggleFollowing = () => {
@@ -222,12 +226,9 @@ const onScroll = () => {
   if (!atBottom) store.scrollOnNewLog = false;
 };
 
-watch(
-  () => visibleLines.value.length,
-  () => {
-    if (store.scrollOnNewLog) void scrollToNewest();
-  },
-);
+watch(visibleLines, () => {
+  if (store.scrollOnNewLog) void scrollToNewest();
+});
 
 let source: EventSource | undefined;
 
