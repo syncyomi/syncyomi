@@ -18,7 +18,7 @@ See [sync-protocol-v2.md](sync-protocol-v2.md) for the protocol.
 | Endpoint | Purpose |
 |---|---|
 | `GET /sync/v2/capabilities` | `200 {"version":2,"merge":…,"deletions":…,"snapshot":…,"features":["parts","items"],"fullSync":{"parts":n}}`; `n` is the suggested part count for the key (stored chapters of the key, tombstones included, / 10000, rounded up); `items` means the server merges [client-defined items](sync-protocol-v2.md#client-defined-items) (`Backup.items`); old servers answer `404`, servers without parts omit `features` and `fullSync` |
-| `POST /sync/v2/merge` | merge the uploaded backup, receive what the client lacks (`X-Device-ID` required; `X-Sync-Cursor`, `X-Sync-Full`, `X-Sync-Part`, `X-Sync-Deleted-Categories`; responds with `X-Sync-Cursor`, `X-Sync-Changed`, `X-Sync-Full-Requested`, and `X-Sync-Part` when it answered in part mode) |
+| `POST /sync/v2/merge` | merge the uploaded backup, receive what the client lacks (`X-Device-ID` required; `X-Device-Name`, `X-App-Name` and `X-App-Version` optional, see [Device headers](#device-headers); `X-Sync-Cursor`, `X-Sync-Full`, `X-Sync-Part`, `X-Sync-Deleted-Categories`; responds with `X-Sync-Cursor`, `X-Sync-Changed`, `X-Sync-Full-Requested`, and `X-Sync-Part` when it answered in part mode) |
 | `POST /sync/v2/deletions` | tombstone deletions of any of the ten built-in item kinds or a client-defined kind (`{"items":[{"kind":…,"key":…,"at":…}]}` plus the legacy `deletedChapters`/`deletedCategories` shapes); responds `{"acknowledged":n,"applied":m}`. Idempotent; an entry the server cannot apply (a kind that is neither built-in nor a valid client-defined name, an empty, NUL-containing or oversized key — over 4096 bytes, or 1024 for a client-defined kind — or one a newer stored copy supersedes) is acknowledged but not applied |
 | `GET /sync/v2/snapshot` | the whole merged library; `304` when `X-Sync-Cursor` is current |
 
@@ -36,7 +36,7 @@ Download the payload stored for the key.
 | Header | Direction | Meaning |
 |---|---|---|
 | `If-None-Match` | request | ETag from a previous response; answer is `304` if unchanged |
-| `X-Device-ID`, `X-Device-Name` | request | optional; records the device in the web UI |
+| `X-Device-ID`, `X-Device-Name`, `X-App-Name`, `X-App-Version` | request | optional; records the device in the web UI, see [Device headers](#device-headers) |
 | `ETag` | response | opaque version tag, echo it back verbatim |
 | `Content-Encoding: gzip` | response | when the request sent `Accept-Encoding: gzip` |
 
@@ -50,7 +50,7 @@ Replace the payload and get a new `ETag`.
 |---|---|
 | `If-Match` | last ETag the client saw; `412` if the stored ETag differs (another device wrote in between). Omit to overwrite unconditionally. |
 | `Content-Encoding: gzip` | body is gzip-compressed |
-| `X-Device-ID`, `X-Device-Name` | optional device identification |
+| `X-Device-ID`, `X-Device-Name`, `X-App-Name`, `X-App-Version` | optional device identification, see [Device headers](#device-headers) |
 
 Responses: `200` + `ETag`, `400` body is not a valid backup, `401`, `412`, `413` body larger than `syncMaxBodySizeMB`. A gzipped payload may inflate to at most four times `syncMaxBodySizeMB`; a larger one is stored and served back verbatim but never imported.
 
@@ -62,7 +62,20 @@ Report sync progress; drives notifications and the status shown in the web UI.
 { "event": "SYNC_SUCCESS", "device_id": "…", "device_name": "Pixel 8", "message": "" }
 ```
 
-`event` is one of `SYNC_STARTED`, `SYNC_SUCCESS`, `SYNC_FAILED`, `SYNC_ERROR`, `SYNC_CANCELLED`. `device_id`/`device_name` are optional; the `X-Device-*` headers take precedence. Responses: `204`, `400`, `401`.
+`event` is one of `SYNC_STARTED`, `SYNC_SUCCESS`, `SYNC_FAILED`, `SYNC_ERROR`, `SYNC_CANCELLED`. `device_id`/`device_name` are optional; the `X-Device-*` headers take precedence, and `X-App-Name`/`X-App-Version` are read from the headers only. Responses: `204`, `400`, `401`.
+
+### Device headers
+
+Every sync request (v1 and v2) and `POST /sync/event` may carry these headers. All are optional, and a client that sends none keeps working.
+
+| Header | Meaning |
+|---|---|
+| `X-Device-ID` | stable identifier of the device (required by v2 merge and deletions) |
+| `X-Device-Name` | the name the device reports about itself, for example `Pixel 8` |
+| `X-App-Name` | the app the device runs, for example `TachiyomiSY` |
+| `X-App-Version` | the version of that app, for example `1.12.0` |
+
+`X-App-Name` and `X-App-Version` are untrusted input: the server trims them, drops control characters and cuts each to 64 characters. A non-empty value replaces the stored one; an empty or absent header leaves it as it was. The web UI shows them next to the device.
 
 ### ETag semantics
 
@@ -75,7 +88,9 @@ Report sync progress; drives notifications and the status shown in the web UI.
 | Endpoint | Returns |
 |---|---|
 | `GET /sync/admin/{apikey}/status` | last upload, last event/status/device/message, stored payload size — `404` if nothing is known yet |
-| `GET /sync/admin/{apikey}/devices` | devices seen for the key, newest first |
+| `GET /sync/admin/{apikey}/devices` | devices seen for the key, newest first. Each has `id`, `device_id`, `device_name` (what the device reports), `display_name` (the name a user gave it, empty when unset), `app_name`, `app_version` (empty until the device sends them), `last_seen`, `last_event`, `last_status`, `last_message`, `protocol`, `cursor` and `created_at` |
+| `PATCH /sync/admin/{apikey}/devices/{id}` | rename a device: `{"name":"Kitchen tablet"}`, `Content-Type: application/json`. The name is trimmed and at most 64 characters without control characters; an empty name clears it. Sync requests never change `display_name`, even when the device later reports another `device_name`. Returns the updated device (`200`), `400` malformed JSON / missing `name` / name too long or with control characters / non-numeric id, `401`, `404` no such device for the key, `413` body over 4 KiB |
+| `DELETE /sync/admin/{apikey}/devices/{id}` | forget a device (`204`, `404` no such device for the key); `{id}` is the `id` of the list entry, not the `device_id` |
 | `GET /sync/admin/{apikey}/history` | kept payload versions, newest first (`id`, `etag`, `size`, `created_at`) |
 | `POST /sync/admin/{apikey}/history/{id}/restore` | rebuilds the item store from that version; returns `{"etag": "…"}`, `404` for an unknown id, `422` if the entry cannot be decoded |
 

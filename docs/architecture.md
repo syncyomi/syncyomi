@@ -99,7 +99,7 @@ when its client disconnects, so a retry with the old cursor finds the same conte
 | `sync_state`, `sync_item` | the merged library: one row per manga/chapter/category/setting with its version and the `seq` of its last change |
 | `sync_data` | the last full backup rendered from the items (served to v1 clients and as the v2 snapshot) and its ETag; rendered on demand and at most every 15 minutes per key after a change, never inside a merge |
 | `sync_data_history` | the last *N* payloads (`syncHistoryLimit`): v1 uploads and each render, so a bad sync can be rolled back from the web UI |
-| `sync_device` | devices seen for the key (from `X-Device-ID`/`X-Device-Name` headers or the `device_id`/`device_name` fields of sync events), last seen time and last reported status |
+| `sync_device` | devices seen for the key (from `X-Device-ID`/`X-Device-Name`/`X-App-Name`/`X-App-Version` headers or the `device_id`/`device_name` fields of sync events), the name a user gave each one, last seen time and last reported status |
 | `sync_status` | last successful upload, last reported event and message |
 
 ### Why the merge moved to the server
