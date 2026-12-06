@@ -9,7 +9,7 @@ import {
 } from "./apiErrorMessage";
 
 export const LOGIN_FAILED_MESSAGE =
-  "Login failed. Please check your username and password.";
+  "Sign in failed. Please check your username and password.";
 export const LOGIN_UNAVAILABLE_MESSAGE =
   "Could not sign in right now. Try again shortly.";
 

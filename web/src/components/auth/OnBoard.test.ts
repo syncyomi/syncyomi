@@ -47,8 +47,8 @@ const type = async (label: string, value: string) => {
   await flushPromises();
 };
 
-const fillAndSubmit = async (password: string, repeat = password) => {
-  await type("Username", "admin");
+const fillAndSubmit = async (password: string, repeat = password, username = "admin") => {
+  await type("Username", username);
   await type("Password", password);
   await type("Repeat password", repeat);
   document.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
@@ -73,6 +73,52 @@ describe("OnBoard", () => {
     expect(field("Username").autocomplete).toBe("username");
     expect(field("Password").autocomplete).toBe("new-password");
     expect(field("Repeat password").autocomplete).toBe("new-password");
+  });
+
+  it("asks for a username and focuses it", async () => {
+    await mountOnboard();
+
+    await fillAndSubmit("12345678", "12345678", "");
+
+    expect(onboardMock).not.toHaveBeenCalled();
+    expect(describedText(field("Username"))).toContain("Choose a username.");
+    expect(document.activeElement).toBe(field("Username"));
+  });
+
+  it.each([" admin", "admin ", " admin "])(
+    "rejects the username %j instead of changing it",
+    async (username) => {
+      await mountOnboard();
+
+      await fillAndSubmit("12345678", "12345678", username);
+
+      expect(onboardMock).not.toHaveBeenCalled();
+      expect(field("Username").value).toBe(username);
+      expect(describedText(field("Username"))).toContain(
+        "Remove the space at the start or end of the username.",
+      );
+      expect(document.activeElement).toBe(field("Username"));
+    },
+  );
+
+  it("keeps spaces inside the username", async () => {
+    await mountOnboard();
+
+    await fillAndSubmit("12345678", "12345678", "ad min");
+
+    expect(onboardMock).toHaveBeenCalledWith("ad min", "12345678");
+  });
+
+  it("shows the server's password policy message", async () => {
+    onboardMock.mockRejectedValue(new ApiError("Password must be at least 8 characters\n", 400));
+    await mountOnboard();
+
+    await fillAndSubmit("12345678");
+
+    expect(document.querySelector("[role='alert']")?.textContent?.trim()).toBe(
+      "Password must be at least 8 characters",
+    );
+    expect(pushMock).not.toHaveBeenCalled();
   });
 
   it("rejects a password of 7 characters next to the field", async () => {

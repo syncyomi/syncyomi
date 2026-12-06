@@ -111,6 +111,7 @@ const mutation = useMutation({
   },
   onError: (error) => {
     message.value = loginErrorMessage(error);
+    passwordInput.value?.select();
   },
 });
 
@@ -144,7 +145,7 @@ const submit = async () => {
     passwordInput.value?.focus();
     return;
   }
-  mutation.mutate({ username: username.value.trim(), password: password.value });
+  mutation.mutate({ username: username.value, password: password.value });
 };
 
 onMounted(async () => {

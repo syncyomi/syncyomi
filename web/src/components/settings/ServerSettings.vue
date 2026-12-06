@@ -24,27 +24,19 @@
 
     <template v-else>
       <dl class="flex flex-col">
-        <div v-for="item in rows" :key="item.label" :class="ROW_CLASS">
+        <div v-for="item in rows" :key="item.kind" :class="ROW_CLASS">
           <dt class="flex-[0_0_160px] text-muted-foreground">{{ item.label }}</dt>
           <dd class="flex min-w-0 flex-[1_1_240px] flex-wrap items-center gap-x-2 gap-y-1 break-words">
             <span :class="item.monospace && 'font-mono text-[13px]'">{{ item.value }}</span>
-            <template v-if="item.label === 'Version'">
-              <a
-                v-if="release"
-                class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 underline-offset-2 hover:underline dark:bg-[#2A1F08] dark:text-amber-300"
-                :href="release.html_url"
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                {{ release.tag_name || release.name }} available
-              </a>
-              <span
-                v-else-if="upToDate"
-                class="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-[#0F2A1A] dark:text-green-300"
-              >
-                Up to date
-              </span>
-            </template>
+            <a
+              v-if="item.kind === 'version' && release"
+              class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 underline-offset-2 hover:underline dark:bg-[#2A1F08] dark:text-amber-300"
+              :href="release.url"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              {{ release.name }} available<span class="sr-only"> (opens in a new tab)</span>
+            </a>
             <span v-if="item.extra" class="font-mono text-[13px] text-muted-foreground">{{ item.extra }}</span>
           </dd>
         </div>
@@ -55,15 +47,15 @@
       </p>
       <div class="flex items-center gap-4 border-t border-border px-4 py-2 sm:px-5">
         <span class="flex min-w-0 flex-1 flex-col">
-          <span :id="switchLabelId" class="font-medium">Check for updates</span>
+          <Label :for="switchId" class="text-base leading-normal">Check for updates</Label>
           <span :id="switchHintId" class="text-[13px] text-muted-foreground">
             Shows a note here when a new version is out.
           </span>
         </span>
         <span class="flex min-h-11 items-center">
           <Switch
+            :id="switchId"
             :aria-describedby="switchHintId"
-            :aria-labelledby="switchLabelId"
             class="h-6 w-11 [&_[data-slot=switch-thumb]]:size-5"
             :model-value="config.check_for_updates"
             @update:model-value="setChecks.mutate(Boolean($event))"
@@ -81,9 +73,10 @@ import { format, isValid } from "date-fns";
 import { toast } from "vue-sonner";
 import { APIClient } from "@/api/APIClient";
 import { CONFIG_KEY, configQuery } from "@/api/configQueries";
-import { displayVersion } from "@/utils/version";
+import { displayVersion, isDevelopmentVersion, releasePageUrl } from "@/utils/version";
 import type { GithubRelease } from "@/types/Update";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 
@@ -92,7 +85,7 @@ const ROW_CLASS = "flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py
 const SHORT_COMMIT = 7;
 
 const headingId = useId();
-const switchLabelId = useId();
+const switchId = useId();
 const switchHintId = useId();
 const queryClient = useQueryClient();
 
@@ -101,6 +94,7 @@ const config = computed(() => configResult.data.value);
 
 const updates = useQuery({
   queryKey: UPDATES_KEY,
+  enabled: computed(() => !!config.value && !isDevelopmentVersion(config.value.version)),
   queryFn: () => APIClient.updates.getLatestRelease(),
   retry: false,
   refetchOnWindowFocus: false,
@@ -113,31 +107,35 @@ const isRelease = (value: unknown): value is GithubRelease =>
   typeof value.html_url === "string" &&
   value.html_url !== "";
 
-const release = computed(() => (isRelease(updates.data.value) ? updates.data.value : null));
-
-const isDevelopment = computed(() => !config.value?.version || config.value.version === "dev");
-
-const upToDate = computed(
-  () =>
-    !!config.value?.check_for_updates &&
-    !isDevelopment.value &&
-    updates.isSuccess.value &&
-    release.value === null,
-);
+const release = computed(() => {
+  const latest = updates.data.value;
+  if (!isRelease(latest)) return null;
+  const url = releasePageUrl(latest.html_url);
+  return url ? { name: latest.tag_name || latest.name, url } : null;
+});
 
 const builtOn = computed(() => {
   const date = config.value?.date ? new Date(config.value.date) : null;
   return date && isValid(date) ? format(date, "d MMMM yyyy") : "Development build";
 });
 
-const rows = computed(() => {
+interface ServerRow {
+  readonly kind: "version" | "built" | "address";
+  readonly label: string;
+  readonly value: string;
+  readonly monospace: boolean;
+  readonly extra: string;
+}
+
+const rows = computed((): ServerRow[] => {
   const current = config.value;
   if (!current) return [];
   const commit = current.commit ? current.commit.slice(0, SHORT_COMMIT) : "";
   return [
-    { label: "Version", value: displayVersion(current.version || "dev"), monospace: false, extra: "" },
-    { label: "Built", value: builtOn.value, monospace: false, extra: commit ? `· ${commit}` : "" },
+    { kind: "version", label: "Version", value: displayVersion(current.version || "dev"), monospace: false, extra: "" },
+    { kind: "built", label: "Built", value: builtOn.value, monospace: false, extra: commit ? `· ${commit}` : "" },
     {
+      kind: "address",
       label: "Address",
       value: `${current.host}:${current.port} ${current.base_url}`,
       monospace: true,

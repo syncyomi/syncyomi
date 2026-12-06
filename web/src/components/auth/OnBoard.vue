@@ -21,24 +21,13 @@
           {{ errors.username }}
         </p>
       </div>
-      <div class="flex flex-col gap-1.5">
-        <Label :for="passwordId">Password</Label>
-        <SecretInput
-          :id="passwordId"
-          ref="passwordInput"
-          v-model="password"
-          :aria-describedby="passwordDescribedBy"
-          :aria-invalid="errors.password ? 'true' : undefined"
-          autocomplete="new-password"
-          :monospace="false"
-          noun="password"
-        />
-        <PasswordStrengthMeter v-if="password" :id="strengthId" :password="password" />
-        <span v-else :id="lengthHintId" class="text-[13px] text-muted-foreground">{{ LENGTH_HINT }}</span>
-        <p v-if="errors.password" :id="errorId('password')" class="text-sm text-destructive">
-          {{ errors.password }}
-        </p>
-      </div>
+      <NewPasswordField
+        ref="passwordInput"
+        v-model="password"
+        :error="errors.password"
+        label="Password"
+        noun="password"
+      />
       <div class="flex flex-col gap-1.5">
         <Label :for="repeatId">Repeat password</Label>
         <SecretInput
@@ -76,27 +65,26 @@ import { useMutation } from "@tanstack/vue-query";
 import { APIClient } from "@/api/APIClient";
 import { focusElement } from "@/lib/focus";
 import { useAuthStore } from "@/store/auth/authStore";
-import { LENGTH_HINT, confirmationProblem, newPasswordProblem } from "@/domain/passwordRules";
+import { confirmationProblem, newPasswordProblem } from "@/domain/passwordRules";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import PasswordStrengthMeter from "@/components/common/PasswordStrengthMeter.vue";
+import NewPasswordField from "@/components/common/NewPasswordField.vue";
 import SecretInput from "@/components/common/SecretInput.vue";
 import AuthCard from "./AuthCard.vue";
 import { onboardErrorMessage } from "./onboardError";
 
 type FieldKey = "username" | "password" | "repeat";
 
+const SURROUNDING_SPACE = "Remove the space at the start or end of the username.";
+
 const router = useRouter();
 const authStore = useAuthStore();
 const idPrefix = useId();
 const usernameId = useId();
-const passwordId = useId();
 const repeatId = useId();
-const strengthId = useId();
-const lengthHintId = useId();
 const usernameInput = useTemplateRef<InstanceType<typeof Input>>("usernameInput");
-const passwordInput = useTemplateRef<InstanceType<typeof SecretInput>>("passwordInput");
+const passwordInput = useTemplateRef<InstanceType<typeof NewPasswordField>>("passwordInput");
 const repeatInput = useTemplateRef<InstanceType<typeof SecretInput>>("repeatInput");
 
 const username = ref("");
@@ -108,6 +96,7 @@ const message = ref("");
 const problems = (): Partial<Record<FieldKey, string>> => {
   const found: Partial<Record<FieldKey, string>> = {};
   if (!username.value.trim()) found.username = "Choose a username.";
+  else if (username.value !== username.value.trim()) found.username = SURROUNDING_SPACE;
   const passwordProblem = newPasswordProblem(password.value);
   if (passwordProblem) found.password = passwordProblem;
   const repeatProblem = confirmationProblem(repeat.value, password.value);
@@ -117,12 +106,6 @@ const problems = (): Partial<Record<FieldKey, string>> => {
 
 const errors = computed(() => (attempted.value ? problems() : {}));
 const errorId = (key: FieldKey) => `${idPrefix}-${key}-error`;
-
-const passwordDescribedBy = computed(() =>
-  [errors.value.password ? errorId("password") : "", password.value ? strengthId : lengthHintId]
-    .filter(Boolean)
-    .join(" "),
-);
 
 const mutation = useMutation({
   mutationFn: (values: { username: string; password: string }) =>
@@ -155,6 +138,6 @@ const submit = async () => {
     repeatInput.value?.focus();
     return;
   }
-  mutation.mutate({ username: username.value.trim(), password: password.value });
+  mutation.mutate({ username: username.value, password: password.value });
 };
 </script>

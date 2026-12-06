@@ -73,10 +73,19 @@ describe("ServerSettings", () => {
     expect(bodyText()).toContain("The address is set in config.toml. Restart the server after changing it.");
   });
 
-  it("says the server is up to date when checks find no newer release", async () => {
+  it("makes no claim next to the version when no newer release is known", async () => {
     await mountServer();
 
-    expect(row("Version")).toContain("Up to date");
+    expect(row("Version").trim()).toBe("Versionv1.8.1");
+    expect(row("Version")).not.toContain("Up to date");
+  });
+
+  it("makes no claim next to the version when the update check fails", async () => {
+    api.latest.mockRejectedValue(new Error("offline"));
+
+    await mountServer();
+
+    expect(row("Version").trim()).toBe("Versionv1.8.1");
   });
 
   it("links to the release page when a newer version is out", async () => {
@@ -90,8 +99,33 @@ describe("ServerSettings", () => {
 
     const link = document.querySelector<HTMLAnchorElement>("dl a");
     expect(link?.textContent).toContain("v1.9.0 available");
+    expect(link?.textContent).toContain("opens in a new tab");
+    expect(link?.target).toBe("_blank");
     expect(link?.getAttribute("href")).toBe("https://github.com/SyncYomi/SyncYomi/releases/tag/v1.9.0");
-    expect(row("Version")).not.toContain("Up to date");
+  });
+
+  it.each(["javascript:alert(document.cookie)", "https://example.com/SyncYomi/releases/tag/v1.9.0"])(
+    "does not link a release whose page is %s",
+    async (url) => {
+      api.latest.mockResolvedValue({ tag_name: "v1.9.0", name: "v1.9.0", html_url: url });
+
+      await mountServer();
+
+      expect(document.querySelector("dl a")).toBeNull();
+    },
+  );
+
+  it("finds the version row by what it is, not by its label", async () => {
+    api.latest.mockResolvedValue({
+      tag_name: "v1.9.0",
+      name: "v1.9.0",
+      html_url: "https://github.com/SyncYomi/SyncYomi/releases/tag/v1.9.0",
+    });
+
+    await mountServer();
+
+    expect(row("Version")).toContain("v1.9.0 available");
+    expect(row("Built")).not.toContain("available");
   });
 
   it("does not claim the server is up to date when checks are off", async () => {
@@ -109,10 +143,21 @@ describe("ServerSettings", () => {
 
     expect(row("Version")).toContain("dev");
     expect(row("Built")).toContain("Development build");
-    expect(row("Version")).not.toContain("Up to date");
   });
 
-  it("turns update checks off at once and checks again when turned on", async () => {
+  it.each(["dev", "develop", "master", "latest", ""])(
+    "does not ask about updates for the %j build the server never checks",
+    async (version) => {
+      api.getConfig.mockResolvedValue(config({ version }));
+
+      await mountServer();
+
+      expect(api.latest).not.toHaveBeenCalled();
+      expect(document.querySelector("dl a")).toBeNull();
+    },
+  );
+
+  it("turns update checks off at once and refreshes the release note", async () => {
     api.updateConfig.mockImplementation(async (update: Partial<Config>) => {
       api.getConfig.mockResolvedValue(config(update));
     });
@@ -128,6 +173,44 @@ describe("ServerSettings", () => {
     expect(api.updateConfig).toHaveBeenCalledWith({ check_for_updates: false });
     expect(api.check).toHaveBeenCalled();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["updates"] });
+  });
+
+  it("checks for updates again when turned on", async () => {
+    api.getConfig.mockResolvedValue(config({ check_for_updates: false }));
+    api.updateConfig.mockImplementation(async (update: Partial<Config>) => {
+      api.getConfig.mockResolvedValue(config(update));
+    });
+    await mountServer();
+    expect(updatesSwitch().getAttribute("aria-checked")).toBe("false");
+    api.latest.mockClear();
+    api.latest.mockResolvedValue({
+      tag_name: "v1.9.0",
+      name: "v1.9.0",
+      html_url: "https://github.com/SyncYomi/SyncYomi/releases/tag/v1.9.0",
+    });
+
+    updatesSwitch().click();
+    await flushPromises();
+
+    expect(updatesSwitch().getAttribute("aria-checked")).toBe("true");
+    expect(api.updateConfig).toHaveBeenCalledWith({ check_for_updates: true });
+    expect(api.check).toHaveBeenCalledTimes(1);
+    expect(api.latest).toHaveBeenCalled();
+    expect(row("Version")).toContain("v1.9.0 available");
+  });
+
+  it("toggles update checks from the switch's label", async () => {
+    api.updateConfig.mockResolvedValue(undefined);
+    await mountServer();
+    const label = [...document.querySelectorAll("label")].find(
+      (candidate) => candidate.textContent?.trim() === "Check for updates",
+    );
+
+    label?.click();
+    await flushPromises();
+
+    expect(label?.htmlFor).toBe(updatesSwitch().id);
+    expect(api.updateConfig).toHaveBeenCalledWith({ check_for_updates: false });
   });
 
   it("goes back when saving the update setting fails", async () => {

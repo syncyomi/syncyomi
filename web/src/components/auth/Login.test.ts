@@ -194,6 +194,28 @@ describe("Login", () => {
     expect(mocks.push).toHaveBeenCalledWith("/");
   });
 
+  it("sends the username exactly as typed, spaces included", async () => {
+    mocks.login.mockResolvedValue(undefined);
+    await mountLogin();
+    await type("Username", " admin ");
+    await type("Password", "right-password-1");
+
+    await submit();
+
+    expect(mocks.login).toHaveBeenCalledWith(" admin ", "right-password-1");
+  });
+
+  it("asks for a username made only of spaces", async () => {
+    await mountLogin();
+    await type("Username", "   ");
+    await type("Password", "right-password-1");
+
+    await submit();
+
+    expect(mocks.login).not.toHaveBeenCalled();
+    expect(describedText(field("Username"))).toContain("Enter your username.");
+  });
+
   it("says when the username or password is wrong and keeps the user here", async () => {
     mocks.login.mockRejectedValue(new ApiError("unauthorized", 401));
     await mountLogin();
@@ -202,8 +224,23 @@ describe("Login", () => {
 
     await submit();
 
-    expect(alertText()).toBe("Login failed. Please check your username and password.");
+    expect(alertText()).toBe("Sign in failed. Please check your username and password.");
     expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("puts focus on the password with its text selected after a failed sign in", async () => {
+    mocks.login.mockRejectedValue(new ApiError("unauthorized", 401));
+    await mountLogin();
+    await type("Username", "admin");
+    await type("Password", "wrong-password");
+
+    await submit();
+
+    const password = field("Password");
+    expect(document.activeElement).toBe(password);
+    expect(password.selectionStart).toBe(0);
+    expect(password.selectionEnd).toBe("wrong-password".length);
+    expect(alertText()).toContain("Sign in failed.");
   });
 
   it("shows the server's rate limit message", async () => {

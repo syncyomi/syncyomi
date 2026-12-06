@@ -76,7 +76,7 @@ test.describe.serial("auth", () => {
     await page.getByLabel("Password", { exact: true }).fill("wrong-password");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
-    await expect(page.getByText(/login failed/i)).toBeVisible();
+    await expect(page.getByText(/sign in failed/i)).toBeVisible();
     await expect(page).toHaveURL(/login/);
   });
 
@@ -132,7 +132,7 @@ test.describe.serial("auth", () => {
     await page.getByLabel("Username").fill(USER);
     await page.getByLabel("Password", { exact: true }).fill(PASS);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page.getByText(/login failed/i)).toBeVisible();
+    await expect(page.getByText(/sign in failed/i)).toBeVisible();
 
     await page.getByLabel("Password", { exact: true }).fill(NEW_PASS);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();

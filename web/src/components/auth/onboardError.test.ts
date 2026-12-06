@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/ApiError";
 import {
-  ONBOARD_FAILED_MESSAGE,
   ONBOARD_UNAVAILABLE_MESSAGE,
   onboardErrorMessage,
 } from "./onboardError";
@@ -33,16 +32,16 @@ describe("onboardErrorMessage", () => {
     );
   });
 
-  it("keeps the one-account hint for a refused onboarding", () => {
+  it("says only one account is allowed when the server refuses onboarding", () => {
     expect(onboardErrorMessage(new ApiError("Forbidden", 403))).toBe(
-      ONBOARD_FAILED_MESSAGE,
+      "Could not create the account. Only one account is allowed.",
     );
   });
 
   it.each([new TypeError("Failed to fetch"), "boom", undefined])(
-    "falls back to the one-account hint for %j",
+    "does not blame the one-account rule for %j",
     (error) => {
-      expect(onboardErrorMessage(error)).toBe(ONBOARD_FAILED_MESSAGE);
+      expect(onboardErrorMessage(error)).toBe(ONBOARD_UNAVAILABLE_MESSAGE);
     },
   );
 });
