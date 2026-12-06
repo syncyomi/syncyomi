@@ -32,18 +32,13 @@
         </div>
 
         <CardAction class="flex w-full flex-wrap items-center gap-2 self-center sm:w-auto">
-          <InputGroup class="w-full sm:w-auto sm:max-w-80">
-            <code class="min-w-0 flex-1 px-3 py-2.5 font-mono text-[13px] break-all">
-              <template v-if="revealed">{{ apiKey.key }}</template>
-              <template v-else>
-                <span aria-hidden="true">{{ maskKey(apiKey.key) }}</span>
-                <span class="sr-only">Hidden key ending in {{ keyEnding(apiKey.key) }}</span>
-              </template>
-            </code>
-            <InputGroupAddon align="inline-end">
-              <CopyButton subject="API key" :value="apiKey.key" variant="ghost" />
-            </InputGroupAddon>
-          </InputGroup>
+          <CopyField class="w-full sm:w-auto sm:max-w-80" subject="API key" :value="apiKey.key">
+            <template v-if="revealed">{{ apiKey.key }}</template>
+            <template v-else>
+              <span aria-hidden="true">{{ maskKey(apiKey.key) }}</span>
+              <span class="sr-only">Hidden key ending in {{ keyEnding(apiKey.key) }}</span>
+            </template>
+          </CopyField>
           <div class="flex w-full gap-2 sm:w-auto">
             <Button class="min-h-11 flex-1 px-3.5 sm:flex-none" variant="outline" @click="connectOpen = true">
               QR code<span class="sr-only"> for {{ apiKey.name }}</span>
@@ -121,7 +116,6 @@ import { syncKeys } from "@/api/syncQueries";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -133,7 +127,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import ConnectDeviceDialog from "./ConnectDeviceDialog.vue";
-import CopyButton from "@/components/common/CopyButton.vue";
+import CopyField from "@/components/common/CopyField.vue";
 import KeyDetails from "./KeyDetails.vue";
 import KeyHealthBadge from "./KeyHealthBadge.vue";
 import RelativeTime from "@/components/common/RelativeTime.vue";

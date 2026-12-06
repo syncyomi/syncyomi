@@ -20,10 +20,8 @@ export const badgeVariants = cva(
           "border-transparent bg-badge-good text-green-800 dark:text-green-300",
         attention:
           "border-transparent bg-badge-attention text-amber-900 dark:text-amber-300",
-        news:
+        info:
           "border-transparent bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300",
-        neutral:
-          "border-transparent bg-secondary text-secondary-foreground",
       },
     },
     defaultVariants: {

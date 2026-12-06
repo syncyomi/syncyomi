@@ -79,10 +79,10 @@ describe("keyHealth", () => {
     expect(keyHealth(unknown, NOW)).toBe("unavailable");
   });
 
-  it("has a pill for every health, neutral for the uncertain ones", () => {
-    expect(HEALTH_PILLS.stalled).toEqual({ label: "Last sync did not finish", tone: "neutral" });
-    expect(HEALTH_PILLS.unavailable).toEqual({ label: "Status unavailable", tone: "neutral" });
-    expect(HEALTH_PILLS.syncing).toEqual({ label: "Syncing", tone: "news" });
+  it("has a pill for every health, secondary for the uncertain ones", () => {
+    expect(HEALTH_PILLS.stalled).toEqual({ label: "Last sync did not finish", tone: "secondary" });
+    expect(HEALTH_PILLS.unavailable).toEqual({ label: "Status unavailable", tone: "secondary" });
+    expect(HEALTH_PILLS.syncing).toEqual({ label: "Syncing", tone: "info" });
   });
 });
 

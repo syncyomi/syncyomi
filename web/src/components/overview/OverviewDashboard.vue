@@ -8,56 +8,78 @@
   </ul>
 
   <div class="grid items-start gap-4 lg:grid-cols-2">
-    <section :aria-labelledby="keysTitleId" :class="CARD_CLASS">
-      <div :class="CARD_HEADER_CLASS">
-        <h2 :id="keysTitleId" class="grow text-[15px] font-semibold">API keys</h2>
-        <RouterLink :class="TEXT_LINK" :to="{ name: 'Keys' }">Manage<span class="sr-only"> API keys</span></RouterLink>
-      </div>
-      <ul role="list">
-        <li v-for="row in keyRows" :key="row.apiKey.key" class="border-t border-border">
-          <RouterLink
-            class="flex min-h-14 items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-            :to="{ name: 'Keys', query: { key: row.apiKey.name } }"
-          >
-            <span class="flex min-w-0 flex-1 flex-col">
-              <span class="font-medium break-words">{{ row.apiKey.name }}</span>
-              <span v-if="row.loading" class="mt-1 flex">
-                <span aria-hidden="true" class="inline-block h-4 w-32 animate-pulse rounded-md bg-primary/10" />
-                <span class="sr-only">, loading</span>
-              </span>
-              <span v-else-if="row.detail" class="text-[13px] text-muted-foreground"
-                ><span class="sr-only">, </span>{{ row.detail }}</span
-              >
-            </span>
-            <span v-if="!row.loading" class="shrink-0"><span class="sr-only">, </span><KeyHealthBadge :health="row.health" /></span>
-          </RouterLink>
-        </li>
-      </ul>
-    </section>
-
-    <section :aria-labelledby="activityTitleId" :class="CARD_CLASS">
-      <div :class="CARD_HEADER_CLASS">
-        <h2 :id="activityTitleId" class="grow text-[15px] font-semibold">Recent activity</h2>
-        <RouterLink :class="TEXT_LINK" :to="{ name: 'Logs' }">Open logs</RouterLink>
-      </div>
-      <div v-if="devicesPending" aria-busy="true" class="flex flex-col gap-3 border-t border-border px-4 py-3">
-        <span class="sr-only">Loading recent activity</span>
-        <Skeleton class="h-10 w-full" />
-        <Skeleton class="h-10 w-full" />
-      </div>
-      <template v-else>
-        <ul v-if="activity.length" role="list">
-          <li v-for="line in activity" :key="line.id" class="flex flex-col border-t border-border px-4 py-2.5">
-            <span :class="line.failed && 'font-medium text-callout-attention-foreground'" class="break-words">{{
-              line.text
-            }}</span>
-            <span class="text-[13px] break-words text-muted-foreground">
-              <RelativeTime :value="line.at" /><template v-if="line.detail"> · {{ line.detail }}</template>
-            </span>
+    <section :aria-labelledby="keysTitleId" class="min-w-0">
+      <Card class="gap-0 py-0">
+        <CardHeader :class="CARD_HEADER_CLASS">
+          <h2 :id="keysTitleId" class="grow text-[15px] font-semibold">API keys</h2>
+          <CardAction class="self-center">
+            <Button as-child :class="LINK_BUTTON_CLASS" variant="link">
+              <RouterLink :to="{ name: 'Keys' }">Manage<span class="sr-only"> API keys</span></RouterLink>
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <ul role="list">
+          <li v-for="row in keyRows" :key="row.apiKey.key" class="border-t">
+            <Item as-child class="min-h-14 flex-nowrap gap-3 rounded-none" size="sm">
+              <RouterLink :to="{ name: 'Keys', query: { key: row.apiKey.name } }">
+                <ItemContent class="min-w-0 gap-0">
+                  <span class="font-medium break-words">{{ row.apiKey.name }}</span>
+                  <template v-if="row.loading">
+                    <Skeleton class="mt-1 h-4 w-32" />
+                    <span class="sr-only">, loading</span>
+                  </template>
+                  <span v-else-if="row.detail" class="text-[13px] text-muted-foreground"
+                    ><span class="sr-only">, </span>{{ row.detail }}</span
+                  >
+                </ItemContent>
+                <ItemActions v-if="!row.loading"
+                  ><span class="sr-only">, </span><KeyHealthBadge :health="row.health"
+                /></ItemActions>
+              </RouterLink>
+            </Item>
           </li>
         </ul>
-        <p v-if="note" class="border-t border-border px-4 py-3 text-muted-foreground">{{ note }}</p>
-      </template>
+      </Card>
+    </section>
+
+    <section :aria-labelledby="activityTitleId" class="min-w-0">
+      <Card class="gap-0 py-0">
+        <CardHeader :class="CARD_HEADER_CLASS">
+          <h2 :id="activityTitleId" class="grow text-[15px] font-semibold">Recent activity</h2>
+          <CardAction class="self-center">
+            <Button as-child :class="LINK_BUTTON_CLASS" variant="link">
+              <RouterLink :to="{ name: 'Logs' }">Open logs</RouterLink>
+            </Button>
+          </CardAction>
+        </CardHeader>
+        <CardContent v-if="devicesPending" aria-busy="true" class="flex flex-col gap-3 border-t px-4 py-3">
+          <span class="sr-only">Loading recent activity</span>
+          <Skeleton class="h-10 w-full" />
+          <Skeleton class="h-10 w-full" />
+        </CardContent>
+        <template v-else>
+          <ul v-if="activity.length" role="list">
+            <Item
+              v-for="line in activity"
+              :key="line.id"
+              as="li"
+              class="flex-col items-stretch gap-0 rounded-none border-x-0 border-b-0 py-2.5"
+              size="sm"
+              variant="outline"
+            >
+              <ItemTitle
+                :class="line.failed ? 'text-callout-attention-foreground' : 'font-normal'"
+                class="block w-full text-sm leading-normal break-words"
+                >{{ line.text }}</ItemTitle
+              >
+              <ItemDescription class="line-clamp-none text-[13px] text-pretty break-words">
+                <RelativeTime :value="line.at" /><template v-if="line.detail"> · {{ line.detail }}</template>
+              </ItemDescription>
+            </Item>
+          </ul>
+          <p v-if="note" class="border-t px-4 py-3 text-muted-foreground">{{ note }}</p>
+        </template>
+      </Card>
     </section>
   </div>
 
@@ -67,9 +89,11 @@
 <script lang="ts" setup>
 import { computed, useId } from "vue";
 import { RouterLink } from "vue-router";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardHeader } from "@/components/ui/card";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import RelativeTime from "@/components/common/RelativeTime.vue";
-import { TEXT_LINK } from "@/components/common/linkStyles";
 import KeyHealthBadge from "@/components/keys/KeyHealthBadge.vue";
 import { keyHealth } from "@/components/keys/syncKeyModel";
 import AttentionBanner from "./AttentionBanner.vue";
@@ -84,8 +108,8 @@ import {
   type KeySnapshot,
 } from "./overviewModel";
 
-const CARD_CLASS = "flex min-w-0 flex-col rounded-lg border border-border bg-card text-card-foreground";
 const CARD_HEADER_CLASS = "flex items-center gap-3 px-4 pt-2 pb-1";
+const LINK_BUTTON_CLASS = "min-h-11 px-0";
 
 const props = defineProps<{ snapshots: readonly KeySnapshot[] }>();
 

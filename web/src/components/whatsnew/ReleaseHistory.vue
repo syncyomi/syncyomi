@@ -1,32 +1,22 @@
 <template>
   <span class="sr-only" role="status">{{ changelog.isLoading.value ? "Loading the release history" : "" }}</span>
   <div v-if="changelog.isLoading.value" aria-busy="true" class="flex flex-col gap-5">
-    <div
-      v-for="placeholder in 2"
-      :key="placeholder"
-      class="flex flex-col gap-3 rounded-lg border border-border bg-card p-5"
-    >
+    <Card v-for="placeholder in 2" :key="placeholder" class="gap-3 p-5">
       <Skeleton class="h-5 w-24" />
       <Skeleton class="h-4 w-80 max-w-full" />
       <Skeleton class="h-4 w-64 max-w-full" />
-    </div>
+    </Card>
   </div>
 
-  <div
+  <LoadError
     v-else-if="changelog.isError.value || !changelog.data.value"
-    class="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-card p-5"
-    role="alert"
-  >
-    <p class="grow">Could not load the release history.</p>
-    <Button class="min-h-11 px-4" variant="outline" @click="changelog.refetch()">Try again</Button>
-  </div>
+    message="Could not load the release history."
+    @retry="changelog.refetch()"
+  />
 
-  <p
-    v-else-if="releases.length === 0"
-    class="rounded-lg border border-dashed border-input p-8 text-center text-muted-foreground"
-  >
-    No releases are listed yet.
-  </p>
+  <Empty v-else-if="releases.length === 0" class="border border-input">
+    <EmptyDescription>No releases are listed yet.</EmptyDescription>
+  </Empty>
 
   <template v-else>
     <p v-if="developmentBuild" class="text-[13px] text-muted-foreground">
@@ -43,7 +33,7 @@
     </ul>
     <Button
       v-if="!showOlder && releases.length > RELEASES_SHOWN_FIRST"
-      class="min-h-11 self-start px-0 text-link"
+      class="min-h-11 self-start px-0"
       variant="link"
       @click="revealOlder"
     >
@@ -58,7 +48,10 @@ import { useQuery } from "@tanstack/vue-query";
 import { changelogQuery } from "@/api/changelogQueries";
 import { isDevelopmentVersion } from "@/utils/version";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Empty, EmptyDescription } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import LoadError from "@/components/common/LoadError.vue";
 import ReleaseCard from "./ReleaseCard.vue";
 import { RELEASES_SHOWN_FIRST, isInstalledRelease } from "./changelogModel";
 

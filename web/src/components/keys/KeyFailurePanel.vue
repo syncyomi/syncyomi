@@ -12,14 +12,12 @@
           <Separator class="bg-callout-attention-border" />
           <h4 class="text-[15px] font-semibold text-callout-attention-heading">How to fix it</h4>
           <p>{{ explanation.fix.text }}</p>
-          <InputGroup v-if="explanation.fix.code" class="bg-background">
-            <code class="min-w-0 flex-1 px-3 py-2.5 font-mono text-[13px] break-all text-foreground">{{
-              explanation.fix.code
-            }}</code>
-            <InputGroupAddon align="inline-end">
-              <CopyButton subject="setting name" :value="explanation.fix.code" variant="ghost" />
-            </InputGroupAddon>
-          </InputGroup>
+          <CopyField
+            v-if="explanation.fix.code"
+            class="bg-background"
+            subject="setting name"
+            :value="explanation.fix.code"
+          />
           <p v-if="explanation.note" class="text-[13px]">{{ explanation.note }}</p>
         </template>
 
@@ -45,9 +43,8 @@ import { RouterLink } from "vue-router";
 import { CircleAlertIcon, ShieldCheckIcon } from "@lucide/vue";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Separator } from "@/components/ui/separator";
-import CopyButton from "@/components/common/CopyButton.vue";
+import CopyField from "@/components/common/CopyField.vue";
 import { explainFailure } from "./syncFailure";
 
 const props = defineProps<{ status: SyncStatus }>();

@@ -114,6 +114,14 @@ const hasLink = (name: string): boolean => {
   }
 };
 
+const progressbar = (name: string, root: ParentNode = document.body): HTMLElement => {
+  const found = [...root.querySelectorAll<HTMLElement>("[role='progressbar']")].find(
+    (candidate) => candidate.getAttribute("aria-label") === name,
+  );
+  if (!found) throw new Error(`No progress bar named ${name}`);
+  return found;
+};
+
 const section = (heading: string): HTMLElement => {
   const title = [...document.querySelectorAll("h2")].find((h) => h.textContent?.trim() === heading);
   const container = title?.closest("section");
@@ -162,8 +170,10 @@ describe("OverviewView", () => {
       expect(h1()).toBe("Welcome to SyncYomi");
       const setup = section("Get set up");
       expect(setup.textContent).toContain("1 of 3 done");
-      expect(setup.querySelector("progress")?.getAttribute("value")).toBe("1");
-      expect(setup.querySelector("progress")?.getAttribute("aria-valuetext")).toBe("1 of 3 done");
+      const bar = progressbar("Setup progress", setup);
+      const share = Number(bar.getAttribute("aria-valuenow")) / Number(bar.getAttribute("aria-valuemax"));
+      expect(share).toBeCloseTo(1 / 3);
+      expect(bar.getAttribute("aria-valuetext")).toBe("1 of 3 done");
       expect(bodyText()).toContain("Two more steps and your library is the same on every device.");
       expect([...setup.querySelectorAll("li")].map((step) => step.querySelector(".sr-only")?.textContent)).toEqual([
         ", done",

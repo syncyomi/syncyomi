@@ -9,12 +9,11 @@
     </Card>
   </div>
 
-  <Alert v-else-if="keysQuery.isError.value">
-    <AlertTitle class="line-clamp-none">Could not load your API keys.</AlertTitle>
-    <AlertDescription class="mt-2">
-      <Button class="min-h-11 px-4" variant="outline" @click="keysQuery.refetch()">Try again</Button>
-    </AlertDescription>
-  </Alert>
+  <LoadError
+    v-else-if="keysQuery.isError.value"
+    message="Could not load your API keys."
+    @retry="keysQuery.refetch()"
+  />
 
   <Empty v-else-if="keys.length === 0" class="border border-input">
     <EmptyHeader>
@@ -40,11 +39,10 @@
 import { computed, nextTick, reactive, watch, type ComponentPublicInstance } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { apiKeysQuery } from "@/api/syncQueries";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import LoadError from "@/components/common/LoadError.vue";
 import KeyCard from "./KeyCard.vue";
 
 type CardHandle = InstanceType<typeof KeyCard>;
