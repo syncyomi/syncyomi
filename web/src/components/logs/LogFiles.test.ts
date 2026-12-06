@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
-import { bodyText, findButton, mountWithToaster } from "@/components/common/testHarness";
+import { bodyText, findButton, mountWithProviders } from "@/test/mountWithProviders";
 
 const { api } = vi.hoisted(() => {
   window.APP = { baseUrl: "/" };
@@ -29,7 +29,7 @@ const config = (extra: Partial<Config> = {}): Config => ({
 });
 
 const mountFiles = async () => {
-  const mounted = mountWithToaster(LogFiles);
+  const mounted = mountWithProviders(LogFiles);
   await flushPromises();
   return mounted;
 };
@@ -62,7 +62,10 @@ describe("LogFiles", () => {
     expect(row?.textContent).toContain("49 kB");
     expect(row?.textContent).toContain("2 minutes ago");
     expect(bodyText()).toContain("Files rotate at 50 MB and the last 3 are kept.");
-    expect(bodyText()).toContain("replaced with REDACTED");
+    expect(bodyText()).toContain(
+      "Check a log file before you share it. API keys written as apikey=… are hidden in downloads, but notification addresses and tokens can still appear.",
+    );
+    expect(bodyText()).toContain("/config/logs/syncyomi.log");
   });
 
   it("downloads a file through the logs endpoint", async () => {
@@ -95,6 +98,16 @@ describe("LogFiles", () => {
     await flushPromises();
 
     await vi.waitFor(() => expect(bodyText()).toContain("Could not download syncyomi.log. Try again."));
+  });
+
+  it("says older files are not kept when the server keeps none", async () => {
+    api.config.mockResolvedValue(config({ log_max_backups: 0 }));
+    api.files.mockResolvedValue({ files: [], count: 0 });
+
+    await mountFiles();
+
+    expect(bodyText()).toContain("Files rotate at 50 MB and older files are not kept.");
+    expect(bodyText()).not.toContain("the last 0");
   });
 
   it("explains that file logging is off when the server has no log path", async () => {

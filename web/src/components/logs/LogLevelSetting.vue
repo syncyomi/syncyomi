@@ -5,13 +5,17 @@
   >
     <h2 :id="headingId" class="text-[15px] font-semibold">How much to record</h2>
     <label class="text-[13px] text-muted-foreground" :for="selectId">Detail level</label>
-    <Skeleton v-if="configQuery.isLoading.value" class="h-11 w-full" />
+    <Skeleton v-if="configResult.isLoading.value" class="h-11 w-full" />
+    <div v-else-if="configResult.isError.value" class="flex flex-wrap items-center gap-3" role="alert">
+      <p class="grow text-sm">Could not load the current level.</p>
+      <Button class="min-h-11 px-4" variant="outline" @click="configResult.refetch()">Try again</Button>
+    </div>
     <select
       v-else
       :id="selectId"
       :aria-describedby="hintId"
-      class="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
-      :disabled="setLevel.isPending.value"
+      :aria-disabled="setLevel.isPending.value ? 'true' : undefined"
+      class="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:opacity-60"
       :value="selected"
       @change="onChange"
     >
@@ -30,6 +34,8 @@ import { computed, ref, useId, watch } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { APIClient } from "@/api/APIClient";
+import { CONFIG_KEY, configQuery } from "@/api/configQueries";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const LEVELS = [
@@ -49,14 +55,9 @@ const selectId = useId();
 const hintId = useId();
 const queryClient = useQueryClient();
 
-const configQuery = useQuery({
-  queryKey: ["config"],
-  queryFn: () => APIClient.config.get(),
-  retry: false,
-  refetchOnWindowFocus: false,
-});
+const configResult = useQuery(configQuery);
 
-const savedLevel = computed(() => configQuery.data.value?.log_level ?? "");
+const savedLevel = computed(() => configResult.data.value?.log_level ?? "");
 const selected = ref<string>(savedLevel.value);
 
 watch(savedLevel, (level) => {
@@ -66,7 +67,7 @@ watch(savedLevel, (level) => {
 const setLevel = useMutation({
   mutationFn: (level: Level) => APIClient.config.update({ log_level: level }),
   onSuccess: (_result, level) => {
-    void queryClient.invalidateQueries({ queryKey: ["config"] });
+    void queryClient.invalidateQueries({ queryKey: CONFIG_KEY });
     toast.success(`Log level set to ${LEVELS.find((option) => option.value === level)?.name}`);
   },
   onError: () => {
@@ -76,7 +77,12 @@ const setLevel = useMutation({
 });
 
 const onChange = (event: Event) => {
-  const value = event.target instanceof HTMLSelectElement ? event.target.value : "";
+  const select = event.target instanceof HTMLSelectElement ? event.target : null;
+  if (setLevel.isPending.value) {
+    if (select) select.value = selected.value;
+    return;
+  }
+  const value = select?.value ?? "";
   if (!isLevel(value)) return;
   selected.value = value;
   setLevel.mutate(value);

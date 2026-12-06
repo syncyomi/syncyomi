@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { QueryClient } from "@tanstack/vue-query";
-import { bodyText, mountWithToaster } from "@/components/common/testHarness";
+import { bodyText, mountWithProviders } from "@/test/mountWithProviders";
 
 const { config } = vi.hoisted(() => ({ config: { get: vi.fn(), update: vi.fn() } }));
 
@@ -25,7 +25,7 @@ const choose = async (value: string) => {
 };
 
 const mountSetting = async (queryClient = new QueryClient()) => {
-  const mounted = mountWithToaster(LogLevelSetting, {}, queryClient);
+  const mounted = mountWithProviders(LogLevelSetting, {}, queryClient);
   await flushPromises();
   return mounted;
 };
@@ -66,6 +66,31 @@ describe("LogLevelSetting", () => {
     expect(config.update).toHaveBeenCalledWith({ log_level: "DEBUG" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["config"] });
     await vi.waitFor(() => expect(bodyText()).toContain("Log level set to Debug"));
+  });
+
+  it("stays focusable but ignores changes while a change is saving", async () => {
+    config.update.mockReturnValue(new Promise(() => {}));
+    await mountSetting();
+
+    await choose("DEBUG");
+    expect(levelSelect().getAttribute("aria-disabled")).toBe("true");
+    expect(levelSelect().disabled).toBe(false);
+    await choose("ERROR");
+
+    expect(config.update).toHaveBeenCalledTimes(1);
+    expect(levelSelect().value).toBe("DEBUG");
+  });
+
+  it("says so when the current level cannot be loaded", async () => {
+    config.get.mockRejectedValueOnce(new Error("offline"));
+    config.get.mockResolvedValueOnce({ log_level: "WARN" });
+    await mountSetting();
+    expect(bodyText()).toContain("Could not load the current level.");
+
+    [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Try again")?.click();
+    await flushPromises();
+
+    expect(levelSelect().value).toBe("WARN");
   });
 
   it("goes back to the saved level when the change fails", async () => {

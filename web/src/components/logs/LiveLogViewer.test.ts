@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import type { LogEvent } from "@/types/Logs";
-import { bodyText, findButton, mountWithToaster } from "@/components/common/testHarness";
+import { createPinia } from "pinia";
+import { bodyText, findButton, mountWithProviders } from "@/test/mountWithProviders";
 
 const stream = vi.hoisted(() => ({
   source: null as null | { onmessage: ((event: { data: string }) => void) | null; close: () => void },
@@ -25,7 +26,7 @@ import LiveLogViewer from "./LiveLogViewer.vue";
 const line = (level: string, message: string): LogEvent => ({
   time: "2026-12-06T14:23:31Z",
   level,
-  message,
+  message: `${message}\n`,
 });
 
 const send = async (...lines: LogEvent[]) => {
@@ -65,8 +66,8 @@ const chooseLevel = async (label: string) => {
   await flushPromises();
 };
 
-const mountViewer = async () => {
-  const mounted = mountWithToaster(LiveLogViewer);
+const mountViewer = async (pinia = createPinia()) => {
+  const mounted = mountWithProviders(LiveLogViewer, {}, undefined, pinia);
   await flushPromises();
   return mounted;
 };
@@ -131,7 +132,9 @@ describe("LiveLogViewer", () => {
 
     expect(filterInput().getAttribute("aria-invalid")).toBe("true");
     const errorId = filterInput().getAttribute("aria-describedby") ?? "";
-    expect(document.getElementById(errorId)?.textContent).toContain("not a valid regular expression");
+    const message = document.getElementById(errorId);
+    expect(message?.textContent).toContain("not a valid regular expression");
+    expect(message?.closest("[role='status']")).not.toBeNull();
     expect(renderedMessages()).toEqual(["Pixel 9 synced"]);
   });
 
@@ -160,7 +163,6 @@ describe("LiveLogViewer", () => {
     await mountViewer();
     await send(line("INF", "a"));
     const follow = findButton("Following live");
-    expect(follow.getAttribute("aria-pressed")).toBe("true");
     const region = logRegion();
     Object.defineProperty(region, "scrollHeight", { configurable: true, value: 10_000 });
     Object.defineProperty(region, "clientHeight", { configurable: true, value: 400 });
@@ -168,12 +170,12 @@ describe("LiveLogViewer", () => {
 
     region.dispatchEvent(new Event("scroll"));
     await flushPromises();
-    expect(follow.getAttribute("aria-pressed")).toBe("false");
+    expect(follow.textContent?.trim()).toBe("Paused, follow live");
 
     const scrollTo = vi.spyOn(region, "scrollTo");
     follow.click();
     await flushPromises();
-    expect(follow.getAttribute("aria-pressed")).toBe("true");
+    expect(follow.textContent?.trim()).toBe("Following live");
     expect(scrollTo).toHaveBeenCalled();
   });
 
@@ -189,8 +191,11 @@ describe("LiveLogViewer", () => {
 
     expect(writeText).toHaveBeenCalledTimes(1);
     const copied = String(writeText.mock.calls[0]?.[0]);
-    expect(copied).toContain("info keep me");
+    expect(copied).toMatch(/^\d{2}:\d{2}:\d{2} info keep me$/);
     expect(copied).not.toContain("drop me");
+    await vi.waitFor(() =>
+      expect(bodyText()).toContain("Copied. Lines are copied as shown, nothing is hidden."),
+    );
   });
 
   it("clears the lines on request", async () => {
@@ -202,6 +207,65 @@ describe("LiveLogViewer", () => {
 
     expect(renderedMessages()).toEqual([]);
     expect(bodyText()).toContain("Waiting for new log lines");
+  });
+
+  it("keeps a status region ready for the pattern error before there is one", async () => {
+    await mountViewer();
+
+    const status = document.querySelector("[data-filter-status]");
+    expect(status?.getAttribute("role")).toBe("status");
+    expect(status?.textContent?.trim()).toBe("");
+  });
+
+  it("describes the log region with the line count", async () => {
+    await mountViewer();
+    await send(line("INF", "a"), line("INF", "b"));
+
+    const countId = logRegion().getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(countId)?.textContent).toContain("2 lines");
+  });
+
+  it("says when older lines were dropped", async () => {
+    await mountViewer();
+
+    await send(...Array.from({ length: 10_001 }, (_, i) => line("INF", `line ${i}`)));
+
+    expect(bodyText()).toContain("Showing the last 10,000 lines");
+  });
+
+  it("follows live again each time the page opens", async () => {
+    const pinia = createPinia();
+    const first = await mountViewer(pinia);
+    await send(line("INF", "a"));
+    const region = logRegion();
+    Object.defineProperty(region, "scrollHeight", { configurable: true, value: 10_000 });
+    region.scrollTop = 1_000;
+    region.dispatchEvent(new Event("scroll"));
+    await flushPromises();
+    expect(findButton(/follow live$/i).textContent?.trim()).toBe("Paused, follow live");
+    first.wrapper.unmount();
+
+    await mountViewer(pinia);
+
+    expect(findButton(/follow/i).textContent?.trim()).toBe("Following live");
+  });
+
+  it("wraps long lines on request and lets rows grow", async () => {
+    await mountViewer();
+    await send(line("INF", "x".repeat(400)));
+    const wrap = [...document.querySelectorAll<HTMLInputElement>("input[type='checkbox']")].find(
+      (input) => input.closest("label")?.textContent?.trim() === "Wrap long lines",
+    );
+    expect(wrap?.checked).toBe(false);
+    expect(logRegion().querySelector<HTMLElement>("[data-log-line]")?.style.height).toBe("24px");
+
+    wrap?.click();
+    await flushPromises();
+
+    const row = logRegion().querySelector<HTMLElement>("[data-log-line]");
+    expect(row?.className).toContain("whitespace-pre-wrap");
+    expect(row?.style.height).toBe("");
+    expect(row?.hasAttribute("data-index")).toBe(true);
   });
 
   it("closes the stream when it leaves the page", async () => {

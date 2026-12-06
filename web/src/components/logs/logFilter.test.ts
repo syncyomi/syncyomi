@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LogEvent } from "@/types/Logs";
-import { filterLogs, formatLogLines, levelWord, parseTextFilter } from "./logFilter";
+import { filterLogs, formatLogLines, levelWord, parseLine, parseTextFilter } from "./logFilter";
 
 const line = (level: string, message: string): LogEvent => ({
   time: "2026-12-06T14:23:31Z",
@@ -41,6 +41,17 @@ describe("parseTextFilter", () => {
 
     expect(filter).toEqual({ kind: "invalid", reason: "Unterminated character class" });
     expect(filterLogs(LINES, filter, "all")).toHaveLength(LINES.length);
+  });
+
+  it.each(["/api/sync", "/api/v1/sync", "/healthz/readiness", "/api/sig", "/sync/gg", "/sync/x"])(
+    "reads the path-like %s as plain text",
+    (input) => {
+      expect(parseTextFilter(input)).toEqual({ kind: "text", needle: input.toLowerCase() });
+    },
+  );
+
+  it("accepts the flags that matter for matching a line", () => {
+    expect(parseTextFilter("/^pixel/im").kind).toBe("regex");
   });
 
   it("does not treat a lone slash as a regular expression", () => {
@@ -86,4 +97,23 @@ describe("formatLogLines", () => {
       "14:23:31 info Pixel 9 synced to phone",
     );
   });
+});
+
+describe("parseLine", () => {
+  it("drops the newline the server ends every message with", () => {
+    const data = JSON.stringify({ time: "2026-12-06T14:23:31Z", level: "INF", message: "Pixel 9 synced\n" });
+
+    expect(parseLine(data)).toEqual({ time: "2026-12-06T14:23:31Z", level: "INF", message: "Pixel 9 synced" });
+  });
+
+  it("fills in a missing time or level", () => {
+    expect(parseLine(JSON.stringify({ message: "hello" }))).toEqual({ time: "", level: "", message: "hello" });
+  });
+
+  it.each(["not json", "null", "42", JSON.stringify({ level: "INF" }), JSON.stringify({ message: 7 })])(
+    "ignores %s",
+    (data) => {
+      expect(parseLine(data)).toBeNull();
+    },
+  );
 });

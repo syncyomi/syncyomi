@@ -6,8 +6,11 @@
     <div class="px-4 pt-4 pb-2">
       <h2 :id="headingId" class="text-[15px] font-semibold">Log files</h2>
       <p class="mt-0.5 text-[13px] text-muted-foreground">
-        Attach one of these when you report a problem. Values written as apikey=, passkey=,
-        authkey= or secret_key= are replaced with REDACTED in downloads.
+        Check a log file before you share it. API keys written as apikey=… are hidden in downloads,
+        but notification addresses and tokens can still appear.
+      </p>
+      <p v-if="logPath" class="mt-0.5 text-[13px] text-muted-foreground">
+        Written to <span class="font-mono break-all">{{ logPath }}</span>
       </p>
       <p v-if="rotation" class="mt-0.5 text-[13px] text-muted-foreground">{{ rotation }}</p>
     </div>
@@ -58,6 +61,7 @@ import { computed, useId } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { APIClient } from "@/api/APIClient";
+import { configQuery } from "@/api/configQueries";
 import { baseUrl } from "@/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -72,23 +76,22 @@ const filesQuery = useQuery({
   refetchOnWindowFocus: false,
 });
 
-const configQuery = useQuery({
-  queryKey: ["config"],
-  queryFn: () => APIClient.config.get(),
-  retry: false,
-  refetchOnWindowFocus: false,
-});
+const configResult = useQuery(configQuery);
 
 const files = computed(() => filesQuery.data.value?.files ?? []);
 
+const logPath = computed(() => configResult.data.value?.log_path ?? "");
+
 const rotation = computed(() => {
-  const current = configQuery.data.value;
+  const current = configResult.data.value;
   if (!current?.log_path || !current.log_max_size) return "";
-  return `Files rotate at ${current.log_max_size} MB and the last ${current.log_max_backups} are kept.`;
+  const kept =
+    current.log_max_backups > 0 ? `the last ${current.log_max_backups} are kept` : "older files are not kept";
+  return `Files rotate at ${current.log_max_size} MB and ${kept}.`;
 });
 
 const emptyText = computed(() =>
-  configQuery.data.value && !configQuery.data.value.log_path
+  configResult.data.value && !configResult.data.value.log_path
     ? "The server is not writing log files. Set logPath in config.toml and restart to keep them."
     : "No log files yet.",
 );

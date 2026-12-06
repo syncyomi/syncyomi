@@ -1,6 +1,4 @@
-import type { LogEvent } from "@/types/Logs";
-
-export type LevelFilter = "all" | "warnings" | "errors";
+import type { LevelFilter, LogEvent } from "@/types/Logs";
 export type TextFilter =
   | { kind: "none" }
   | { kind: "text"; needle: string }
@@ -8,6 +6,7 @@ export type TextFilter =
   | { kind: "invalid"; reason: string };
 
 const REGEX_INPUT = /^\/(.+)\/([a-z]*)$/;
+const MATCHING_FLAGS: ReadonlySet<string> = new Set(["i", "m", "s", "u", "v"]);
 /** V8 prefixes regex errors with the whole pattern, which the filter field already shows. */
 const ENGINE_PREFIX = /^Invalid regular expression: \/.*\/[a-z]*: /;
 
@@ -24,11 +23,16 @@ const LEVEL_WORDS: Readonly<Record<string, string>> = {
 const ERROR_LEVELS: ReadonlySet<string> = new Set(["ERR", "FTL", "PNC"]);
 const WARNING_LEVELS: ReadonlySet<string> = new Set(["WRN", ...ERROR_LEVELS]);
 
+const hasOnlyMatchingFlags = (flags: string): boolean =>
+  [...flags].every((flag) => MATCHING_FLAGS.has(flag)) && new Set(flags).size === flags.length;
+
 export const parseTextFilter = (input: string): TextFilter => {
   const trimmed = input.trim();
   if (!trimmed) return { kind: "none" };
   const regex = REGEX_INPUT.exec(trimmed);
-  if (!regex) return { kind: "text", needle: trimmed.toLowerCase() };
+  if (!regex || !hasOnlyMatchingFlags(regex[2] ?? "")) {
+    return { kind: "text", needle: trimmed.toLowerCase() };
+  }
   try {
     return { kind: "regex", pattern: new RegExp(regex[1] ?? "", regex[2]) };
   } catch (error) {
@@ -79,3 +83,26 @@ export const formatLogLines = (
   formatTime: (time: string) => string,
 ): string =>
   lines.map((line) => `${formatTime(line.time)} ${levelWord(line.level)} ${line.message}`).join("\n");
+
+const textField = (value: object, key: string): string | undefined => {
+  if (!(key in value)) return undefined;
+  const field: unknown = Reflect.get(value, key);
+  return typeof field === "string" ? field : undefined;
+};
+
+export const parseLine = (data: string): LogEvent | null => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const message = textField(parsed, "message");
+  if (message === undefined) return null;
+  return {
+    time: textField(parsed, "time") ?? "",
+    level: textField(parsed, "level") ?? "",
+    message: message.replace(/\r?\n$/, ""),
+  };
+};
