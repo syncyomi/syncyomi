@@ -1,14 +1,19 @@
 package notification
 
 import (
+	"bytes"
 	"cmp"
+	"context"
+	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/SyncYomi/SyncYomi/pkg/errors"
@@ -16,12 +21,14 @@ import (
 )
 
 const (
-	maxResponseRead    = 4096
-	maxResponseDrain   = 65536
-	longSegmentLength  = 16
-	maxResponseSummary = 200
-	minSecretLength    = 4
-	redactedMarker     = "[redacted]"
+	maxResponseRead   = 4096
+	maxResponseDrain  = 65536
+	longSegmentLength = 16
+	minSecretLength   = 4
+	redactedMarker    = "[redacted]"
+	sendTimeout       = 30 * time.Second
+	maxRetryWait      = 30 * time.Second
+	minRetryWait      = time.Second
 )
 
 type delivery struct {
@@ -138,7 +145,7 @@ func (d delivery) fail(action string, err error, host string) error {
 
 	scrubbed := &scrubbedError{text: d.scrub.Replace(cause.Error()), cause: cause}
 
-	event := d.log.Error().Err(scrubbed)
+	event := d.log.Warn().Err(scrubbed)
 	if host == "" {
 		event.Msg(action)
 		return errors.Wrap(scrubbed, "%s", action)
@@ -150,48 +157,162 @@ func (d delivery) fail(action string, err error, host string) error {
 }
 
 func (d delivery) invalidAddress() error {
-	d.log.Error().Msg("request address is not a valid URL")
+	d.log.Warn().Msg("request address is not a valid URL")
 
 	return errors.New("could not create request: the address is not a valid URL")
 }
 
-func (d delivery) summarize(body io.Reader) string {
+func readResponse(body io.Reader) []byte {
 	raw, _ := io.ReadAll(io.LimitReader(body, maxResponseRead))
 	_, _ = io.Copy(io.Discard, io.LimitReader(body, maxResponseDrain))
 
-	text := strings.ToValidUTF8(string(raw), "")
-	text = strings.Map(dropControl, d.scrub.Replace(text))
-	text = strings.Join(strings.Fields(text), " ")
-
-	if utf8.RuneCountInString(text) > maxResponseSummary {
-		text = string([]rune(text)[:maxResponseSummary]) + "..."
-	}
-
-	return text
+	return raw
 }
 
-func dropControl(r rune) rune {
-	if unicode.IsControl(r) && !unicode.IsSpace(r) {
-		return -1
+func (d delivery) badStatus(status int) error {
+	message := "bad status"
+	if status == http.StatusTooManyRequests {
+		message = "rate limited again, giving up"
 	}
+	d.log.Warn().Int("status", status).Msg(message)
 
-	return r
+	return errors.New("bad status: %d", status)
 }
 
-func (d delivery) response(res *http.Response) string {
-	summary := d.summarize(res.Body)
-
-	d.log.Trace().Int("status", res.StatusCode).Str("response", summary).Msg("response received")
-
-	return summary
+type poster struct {
+	client *http.Client
+	sleep  func(ctx context.Context, wait time.Duration) error
 }
 
-func (d delivery) badStatus(res *http.Response, summary string) error {
-	d.log.Error().Int("status", res.StatusCode).Str("response", summary).Msg("bad status")
+func newPoster() poster {
+	return poster{client: &http.Client{Timeout: sendTimeout}, sleep: sleepFor}
+}
 
-	if summary == "" {
-		return errors.New("bad status: %d", res.StatusCode)
+func sleepFor(ctx context.Context, wait time.Duration) error {
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+type outgoing struct {
+	url       string
+	headers   map[string]string
+	body      []byte
+	delivered func(status int) bool
+}
+
+func anySuccess(status int) bool {
+	return status >= 200 && status < 300
+}
+
+func onlyOK(status int) bool {
+	return status == http.StatusOK
+}
+
+func (p poster) post(ctx context.Context, d delivery, out outgoing) error {
+	status, header, raw, err := p.attempt(ctx, d, out)
+	if err != nil {
+		return err
 	}
 
-	return errors.New("bad status: %d response: %s", res.StatusCode, summary)
+	if status == http.StatusTooManyRequests {
+		wait := retryWait(header, raw)
+		d.log.Warn().Int("status", status).Dur("wait", wait).Msg("rate limited, trying once more")
+		if err := p.sleep(ctx, wait); err != nil {
+			return d.fail("stopped waiting for the rate limit", err, "")
+		}
+
+		status, _, _, err = p.attempt(ctx, d, out)
+		if err != nil {
+			return err
+		}
+	}
+
+	if !out.delivered(status) {
+		return d.badStatus(status)
+	}
+
+	d.log.Debug().Msg("notification sent")
+
+	return nil
+}
+
+func (p poster) attempt(ctx context.Context, d delivery, out outgoing) (int, http.Header, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, out.url, bytes.NewReader(out.body))
+	if err != nil {
+		return 0, nil, nil, d.invalidAddress()
+	}
+	for name, value := range out.headers {
+		req.Header.Set(name, value)
+	}
+
+	res, err := p.client.Do(req)
+	if err != nil {
+		return 0, nil, nil, d.fail("could not make request", err, req.URL.Host)
+	}
+	defer res.Body.Close()
+
+	raw := readResponse(res.Body)
+	d.log.Trace().Int("status", res.StatusCode).Msg("response received")
+
+	return res.StatusCode, res.Header, raw, nil
+}
+
+func retryWait(header http.Header, body []byte) time.Duration {
+	seconds, found := headerRetrySeconds(header.Get("Retry-After"))
+	if !found {
+		seconds, found = bodyRetrySeconds(body)
+	}
+
+	switch {
+	case !found || seconds <= minRetryWait.Seconds():
+		return minRetryWait
+	case seconds >= maxRetryWait.Seconds():
+		return maxRetryWait
+	}
+
+	return time.Duration(seconds * float64(time.Second))
+}
+
+func headerRetrySeconds(value string) (float64, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, false
+	}
+	if seconds, err := strconv.ParseFloat(value, 64); err == nil {
+		return seconds, !math.IsNaN(seconds) && !math.IsInf(seconds, 0)
+	}
+	if at, err := http.ParseTime(value); err == nil {
+		return time.Until(at).Seconds(), true
+	}
+
+	return 0, false
+}
+
+// bodyRetrySeconds reads the wait Discord puts in "retry_after" and Telegram in "parameters.retry_after", both in seconds.
+func bodyRetrySeconds(body []byte) (float64, bool) {
+	var answer struct {
+		RetryAfter *float64 `json:"retry_after"`
+		Parameters struct {
+			RetryAfter *float64 `json:"retry_after"`
+		} `json:"parameters"`
+	}
+	if err := json.Unmarshal(body, &answer); err != nil {
+		return 0, false
+	}
+
+	switch {
+	case answer.RetryAfter != nil:
+		return *answer.RetryAfter, true
+	case answer.Parameters.RetryAfter != nil:
+		return *answer.Parameters.RetryAfter, true
+	}
+
+	return 0, false
 }

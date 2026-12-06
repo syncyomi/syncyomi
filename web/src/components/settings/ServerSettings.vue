@@ -41,7 +41,7 @@
         </dl>
         <CardContent class="border-t px-4 py-3 sm:px-5">
           <CardDescription class="text-[0.8125rem]">
-            Change the address in <code class="font-mono">config.toml</code>, then restart the server.
+            Set in <code class="font-mono">config.toml</code>. Restart the server after changing them.
           </CardDescription>
         </CardContent>
         <CardContent class="border-t px-4 py-2 sm:px-5">
@@ -101,7 +101,7 @@ const builtOn = computed(() => {
 });
 
 interface ServerRow {
-  readonly kind: "version" | "built" | "address" | "database";
+  readonly kind: "version" | "built" | "address" | "database" | "public-url";
   readonly label: string;
   readonly value: string;
   readonly monospace: boolean;
@@ -127,6 +127,13 @@ const rows = computed((): ServerRow[] => {
       label: "Database",
       value: current.database_type === "postgres" ? "PostgreSQL" : "SQLite",
       monospace: false,
+      extra: "",
+    },
+    {
+      kind: "public-url",
+      label: "Public URL",
+      value: current.public_url || "Not set",
+      monospace: Boolean(current.public_url),
       extra: "",
     },
   ];

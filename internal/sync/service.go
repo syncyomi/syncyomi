@@ -3,7 +3,6 @@ package sync
 import (
 	"context"
 	"errors"
-	"fmt"
 	gosync "sync"
 	"time"
 
@@ -364,11 +363,7 @@ func (s *service) ReportSyncEvent(ctx context.Context, apiKey string, event stri
 		}
 	})
 
-	keyName := "Unknown"
-	if key, err := s.apiRepo.Get(ctx, apiKey); err == nil && key != nil && key.Name != "" {
-		keyName = key.Name
-	}
-	payload := s.buildSyncPayload(ev, keyName, dev.Name, detailMessage)
+	payload := s.syncNotification(ctx, apiKey, ev, dev, detailMessage, now)
 	s.notificationService.Send(ev, payload)
 	return nil
 }
@@ -402,71 +397,5 @@ func statusFromEvent(ev domain.NotificationEvent) string {
 		return "cancelled"
 	default:
 		return ""
-	}
-}
-
-func (s *service) buildSyncPayload(event domain.NotificationEvent, keyName string, deviceName string, detailMessage string) domain.NotificationPayload {
-	devicePart := ""
-	if deviceName != "" {
-		devicePart = fmt.Sprintf(" from device **%s**", deviceName)
-	}
-	userPart := fmt.Sprintf(" (user **%s**)", keyName)
-	ts := time.Now()
-
-	switch event {
-	case domain.NotificationEventSyncStarted:
-		return domain.NotificationPayload{
-			Subject:   "Sync started",
-			Message:   fmt.Sprintf("Your library is syncing%s with **%s**. Give it a moment to finish.", devicePart, keyName),
-			Event:     event,
-			Timestamp: ts,
-		}
-	case domain.NotificationEventSyncSuccess:
-		return domain.NotificationPayload{
-			Subject:   "Sync completed",
-			Message:   fmt.Sprintf("Your library finished syncing%s. All set with **%s**.", devicePart, keyName),
-			Event:     event,
-			Timestamp: ts,
-		}
-	case domain.NotificationEventSyncFailed:
-		msg := fmt.Sprintf("Sync didn’t complete for **%s**%s.", keyName, devicePart)
-		if detailMessage != "" {
-			msg += " " + detailMessage
-		}
-		return domain.NotificationPayload{
-			Subject:   "Sync failed",
-			Message:   msg,
-			Event:     event,
-			Timestamp: ts,
-		}
-	case domain.NotificationEventSyncError:
-		msg := fmt.Sprintf("Something went wrong while syncing with **%s**%s.", keyName, devicePart)
-		if detailMessage != "" {
-			msg += " " + detailMessage
-		}
-		return domain.NotificationPayload{
-			Subject:   "Sync error",
-			Message:   msg,
-			Event:     event,
-			Timestamp: ts,
-		}
-	case domain.NotificationEventSyncCancelled:
-		msg := fmt.Sprintf("Sync was cancelled for **%s**%s.", keyName, devicePart)
-		if detailMessage != "" {
-			msg += " " + detailMessage
-		}
-		return domain.NotificationPayload{
-			Subject:   "Sync cancelled",
-			Message:   msg,
-			Event:     event,
-			Timestamp: ts,
-		}
-	default:
-		return domain.NotificationPayload{
-			Subject:   "Sync Event",
-			Message:   fmt.Sprintf("Sync event %s%s%s.", event, devicePart, userPart),
-			Event:     event,
-			Timestamp: ts,
-		}
 	}
 }

@@ -22,7 +22,7 @@ type authService interface {
 	CurrentPasswordStamp(ctx context.Context) (string, error)
 	ChangePassword(ctx context.Context, change auth.PasswordChange) error
 	VerifyCurrentPassword(ctx context.Context, password string) error
-	NotifyLoginBlocked(client string)
+	NotifyLoginBlocked(client string, blockedFor time.Duration)
 }
 
 type authHandler struct {

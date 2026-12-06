@@ -32,6 +32,7 @@ const config = (extra: Partial<Config> = {}): Config => ({
   date: "2026-12-03T10:00:00Z",
   network_addresses: [],
   database_type: "sqlite",
+  public_url: "",
   ...extra,
 });
 
@@ -75,7 +76,7 @@ describe("ServerSettings", () => {
     expect(row("Address")).toContain("0.0.0.0:8282");
     expect(row("Address")).toContain("/");
     expect(row("Database")).toContain("SQLite");
-    expect(bodyText()).toContain("Change the address in config.toml, then restart the server.");
+    expect(bodyText()).toContain("Set in config.toml. Restart the server after changing them.");
   });
 
   it("names PostgreSQL when the server uses it", async () => {
@@ -84,6 +85,20 @@ describe("ServerSettings", () => {
     await mountServer();
 
     expect(row("Database")).toContain("PostgreSQL");
+  });
+
+  it("shows the public URL that notifications link to", async () => {
+    api.getConfig.mockResolvedValue(config({ public_url: "https://sync.example.com" }));
+
+    await mountServer();
+
+    expect(row("Public URL").trim()).toBe("Public URLhttps://sync.example.com");
+  });
+
+  it("says the public URL is not set when the server has none", async () => {
+    await mountServer();
+
+    expect(row("Public URL").trim()).toBe("Public URLNot set");
   });
 
   it("makes no claim next to the version when no newer release is known", async () => {

@@ -24,6 +24,7 @@ type configJson struct {
 	Date             string   `json:"date"`
 	NetworkAddresses []string `json:"network_addresses"`
 	DatabaseType     string   `json:"database_type"`
+	PublicURL        string   `json:"public_url"`
 }
 
 type configHandler struct {
@@ -70,6 +71,7 @@ func (h configHandler) getConfig(w http.ResponseWriter, r *http.Request) {
 		Date:             h.server.date,
 		NetworkAddresses: h.networkAddresses(),
 		DatabaseType:     databaseKind(h.cfg.Config.DatabaseType),
+		PublicURL:        h.cfg.Config.PublicURL,
 	}
 
 	render.JSON(w, r, conf)

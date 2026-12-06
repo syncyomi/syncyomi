@@ -79,9 +79,15 @@ func main() {
 		syncStore        = database.NewSyncStore(log, db, cfg.Config.SyncHistoryLimit)
 	)
 
+	notificationOptions := notification.Options{
+		Version:   version,
+		PublicURL: cfg.Config.PublicURL,
+		BaseURL:   cfg.Config.BaseURL,
+	}
+
 	var (
 		apiService          = api.NewService(log, apikeyRepo)
-		notificationService = notification.NewService(log, notificationRepo)
+		notificationService = notification.NewService(log, notificationRepo, notificationOptions)
 		updateService       = update.NewUpdate(log, cfg.Config)
 		schedulingService   = scheduler.NewService(log, cfg.Config, notificationService, updateService)
 		userService         = user.NewService(userRepo)
@@ -113,6 +119,10 @@ func main() {
 		log.Info().Msgf("Passkeys enabled for %s", cfg.Config.WebauthnOrigin)
 	} else if cfg.WebauthnOriginErr != nil {
 		log.Warn().Err(cfg.WebauthnOriginErr).Msg("Ignoring webauthnOrigin, passkeys are off")
+	}
+
+	if cfg.PublicURLErr != nil {
+		log.Warn().Err(cfg.PublicURLErr).Msg("Ignoring publicUrl, notifications carry no link")
 	}
 
 	events.NewSubscribers(log, bus, notificationService)
@@ -153,6 +163,7 @@ func main() {
 			log.Log().Msg("shutting down server sighup")
 			srv.Shutdown()
 			syncService.Flush()
+			notificationService.Close()
 			err := db.Close()
 			if err != nil {
 				log.Fatal().Stack().Err(err).Msg("could not close db connection")
@@ -162,6 +173,7 @@ func main() {
 		case syscall.SIGINT, syscall.SIGQUIT:
 			srv.Shutdown()
 			syncService.Flush()
+			notificationService.Close()
 			err := db.Close()
 			if err != nil {
 				log.Fatal().Stack().Err(err).Msg("could not close db connection")
@@ -171,6 +183,7 @@ func main() {
 		case syscall.SIGKILL, syscall.SIGTERM:
 			srv.Shutdown()
 			syncService.Flush()
+			notificationService.Close()
 			err := db.Close()
 			if err != nil {
 				log.Fatal().Stack().Err(err).Msg("could not close db connection")

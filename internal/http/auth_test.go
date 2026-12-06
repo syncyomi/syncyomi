@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SyncYomi/SyncYomi/internal/auth"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
@@ -30,6 +31,7 @@ type mockAuthService struct {
 	changeErr    error
 	changeCalls  []auth.PasswordChange
 	blocked      []string
+	blockedFor   []time.Duration
 	loginCalls   int
 	verifyErr    error
 	verifyCalls  []string
@@ -63,8 +65,9 @@ func (m *mockAuthService) ChangePassword(ctx context.Context, change auth.Passwo
 	return nil
 }
 
-func (m *mockAuthService) NotifyLoginBlocked(client string) {
+func (m *mockAuthService) NotifyLoginBlocked(client string, blockedFor time.Duration) {
 	m.blocked = append(m.blocked, client)
+	m.blockedFor = append(m.blockedFor, blockedFor)
 }
 
 func (m *mockAuthService) VerifyCurrentPassword(ctx context.Context, password string) error {
@@ -640,6 +643,9 @@ func TestAuthHandler_rateLimit(t *testing.T) {
 
 		if len(mock.blocked) != 1 || mock.blocked[0] != "203.0.113.5" {
 			t.Errorf("NotifyLoginBlocked calls = %v, want one for 203.0.113.5", mock.blocked)
+		}
+		if len(mock.blockedFor) != 1 || mock.blockedFor[0] <= 0 || mock.blockedFor[0] > failureWindow {
+			t.Errorf("NotifyLoginBlocked durations = %v, want how long the client stays blocked", mock.blockedFor)
 		}
 	})
 

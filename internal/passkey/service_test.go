@@ -181,7 +181,7 @@ func TestService_registration(t *testing.T) {
 			t.Fatalf("List() = %+v, %v, want one passkey named Laptop", list, err)
 		}
 		events := f.notifier.events
-		if len(events) != 1 || events[0].Event != domain.NotificationEventPasskeyAdded || !strings.Contains(events[0].Message, "Laptop") {
+		if len(events) != 1 || events[0].Event != domain.NotificationEventPasskeyAdded || events[0].Passkey == nil || events[0].Passkey.Name != "Laptop" {
 			t.Errorf("notifications = %+v, want one PASSKEY_ADDED naming Laptop", events)
 		}
 	})

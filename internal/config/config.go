@@ -188,6 +188,17 @@ sessionSecret = "{{ .sessionSecret }}"
 #
 #webauthnOrigin = ""
 #webauthnRpName = "SyncYomi"
+
+# Public URL
+#
+# Default: "" (no links)
+#
+# Set publicUrl to the address people use to open SyncYomi, for example
+# "https://sync.example.com", to add a link back to the web UI to
+# notifications. It must start with http:// or https://. The baseUrl above is
+# added to it when it is not already part of the address.
+#
+#publicUrl = ""
 `
 
 func writeConfig(configPath string, configFile string) error {
@@ -281,6 +292,7 @@ type Config interface {
 type AppConfig struct {
 	Config            *domain.Config
 	WebauthnOriginErr error
+	PublicURLErr      error
 	m                 sync.Mutex
 }
 
@@ -357,6 +369,12 @@ func (c *AppConfig) load(configPath string) {
 	}
 	if strings.TrimSpace(c.Config.WebauthnRpName) == "" {
 		c.Config.WebauthnRpName = defaultWebauthnRpName
+	}
+
+	publicURL, err := normalizePublicURL(c.Config.PublicURL)
+	c.Config.PublicURL = publicURL
+	if err != nil {
+		c.PublicURLErr = fmt.Errorf("%s: %w", viper.ConfigFileUsed(), err)
 	}
 
 	origins, err := NormalizeOrigins(c.Config.CorsAllowedOrigins)

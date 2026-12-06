@@ -535,14 +535,14 @@ func TestService_CurrentPasswordStamp(t *testing.T) {
 func TestService_NotifyLoginBlocked(t *testing.T) {
 	f := newFixture(t, true)
 
-	f.svc.NotifyLoginBlocked("203.0.113.7")
+	f.svc.NotifyLoginBlocked("203.0.113.7", 15*time.Minute)
 
 	events := f.notifier.sent()
 	if len(events) != 1 || events[0].Event != domain.NotificationEventLoginBlocked {
 		t.Fatalf("notifications = %+v, want one LOGIN_BLOCKED", events)
 	}
-	if !strings.Contains(events[0].Message, "203.0.113.7") {
-		t.Errorf("message = %q, want it to name the blocked address", events[0].Message)
+	if block := events[0].LoginBlock; block == nil || block.Address != "203.0.113.7" || block.Duration != 15*time.Minute {
+		t.Errorf("login block = %+v, want the blocked address and how long it is blocked", block)
 	}
 }
 

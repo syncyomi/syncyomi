@@ -15,7 +15,7 @@ type NotificationRepo interface {
 }
 
 type NotificationSender interface {
-	Send(event NotificationEvent, payload NotificationPayload) error
+	Send(ctx context.Context, payload NotificationPayload) error
 	CanSend(event NotificationEvent) bool
 }
 
@@ -42,10 +42,49 @@ type Notification struct {
 }
 
 type NotificationPayload struct {
-	Subject   string
-	Message   string
-	Event     NotificationEvent
-	Timestamp time.Time
+	Event      NotificationEvent
+	Timestamp  time.Time
+	Title      string
+	Summary    string
+	Key        *NotificationKey
+	Device     *NotificationDevice
+	Protocol   string
+	Failure    *NotificationFailure
+	Update     *NotificationUpdate
+	LoginBlock *NotificationLoginBlock
+	Passkey    *NotificationPasskey
+	Link       string
+}
+
+type NotificationKey struct {
+	Name string `json:"name"`
+}
+
+type NotificationDevice struct {
+	ID         string `json:"id,omitempty"`
+	Name       string `json:"name,omitempty"`
+	AppName    string `json:"app_name,omitempty"`
+	AppVersion string `json:"app_version,omitempty"`
+}
+
+type NotificationFailure struct {
+	Cause  string `json:"cause,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+type NotificationUpdate struct {
+	CurrentVersion string `json:"current_version,omitempty"`
+	NewVersion     string `json:"new_version"`
+	ReleaseURL     string `json:"release_url,omitempty"`
+}
+
+type NotificationLoginBlock struct {
+	Address  string
+	Duration time.Duration
+}
+
+type NotificationPasskey struct {
+	Name string `json:"name"`
 }
 
 type NotificationType string

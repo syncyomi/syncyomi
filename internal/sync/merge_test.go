@@ -35,6 +35,7 @@ func (fakeNotifier) Update(context.Context, domain.Notification) (*domain.Notifi
 func (fakeNotifier) Delete(context.Context, int) error                         { return nil }
 func (fakeNotifier) Send(domain.NotificationEvent, domain.NotificationPayload) {}
 func (fakeNotifier) Test(context.Context, domain.Notification) error           { return nil }
+func (fakeNotifier) Close()                                                    {}
 
 func newTestService(t testing.TB) (*service, *database.DB) {
 	t.Helper()

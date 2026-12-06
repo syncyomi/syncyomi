@@ -1,6 +1,7 @@
 package notification
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -56,18 +57,18 @@ func webhookSettings(url, token string) domain.Notification {
 	}
 }
 
-func TestWebhookSender_SendPostsJSON(t *testing.T) {
+func TestWebhookSender_KeepsTheLegacyFields(t *testing.T) {
 	srv, rec := newRecordingServer(t, http.StatusOK, "")
 	sender := NewWebhookSender(zerolog.Nop(), webhookSettings(srv.URL, ""))
 	timestamp := time.Date(2026, 10, 10, 12, 30, 0, 0, time.FixedZone("plus2", 2*60*60))
 	payload := domain.NotificationPayload{
-		Subject:   "Sync Completed Successfully!",
-		Message:   "Sync Completed BETWEEN **DEVICE** AND SERVER",
+		Title:     "Sync completed",
+		Summary:   "Pixel 9 finished syncing to phone.",
 		Event:     domain.NotificationEventSyncSuccess,
 		Timestamp: timestamp,
 	}
 
-	err := sender.Send(domain.NotificationEventSyncSuccess, payload)
+	err := sender.Send(t.Context(), payload)
 
 	if err != nil {
 		t.Fatalf("Send: unexpected error %v", err)
@@ -81,18 +82,35 @@ func TestWebhookSender_SendPostsJSON(t *testing.T) {
 	if rec.userAgent != "SyncYomi" {
 		t.Errorf("User-Agent: got %q, want SyncYomi", rec.userAgent)
 	}
-	var got webhookPayload
-	if err := json.Unmarshal(rec.body, &got); err != nil {
-		t.Fatalf("decode body %q: %v", rec.body, err)
+	var got struct {
+		Version   *int    `json:"version"`
+		Event     *string `json:"event"`
+		Subject   *string `json:"subject"`
+		Message   *string `json:"message"`
+		Timestamp *string `json:"timestamp"`
 	}
-	want := webhookPayload{
-		Event:     "SYNC_SUCCESS",
-		Subject:   payload.Subject,
-		Message:   payload.Message,
-		Timestamp: timestamp.UTC().Format(time.RFC3339),
+	decoder := json.NewDecoder(bytes.NewReader(rec.body))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&got); err != nil {
+		t.Fatalf("decode body %q: want the legacy fields as strings and nothing unknown: %v", rec.body, err)
 	}
-	if got != want {
-		t.Errorf("body: got %+v, want %+v", got, want)
+	legacy := []struct {
+		field string
+		got   *string
+		want  string
+	}{
+		{"event", got.Event, "SYNC_SUCCESS"},
+		{"subject", got.Subject, "Sync completed"},
+		{"message", got.Message, "Pixel 9 finished syncing to phone."},
+		{"timestamp", got.Timestamp, "2026-10-10T10:30:00Z"},
+	}
+	for _, field := range legacy {
+		if field.got == nil || *field.got != field.want {
+			t.Errorf("%s: got %v, want the string %q", field.field, field.got, field.want)
+		}
+	}
+	if got.Version == nil || *got.Version != 2 {
+		t.Errorf("version: got %v, want 2", got.Version)
 	}
 }
 
@@ -100,7 +118,7 @@ func TestWebhookSender_SendBearerToken(t *testing.T) {
 	srv, rec := newRecordingServer(t, http.StatusOK, "")
 	sender := NewWebhookSender(zerolog.Nop(), webhookSettings(srv.URL, "s3cret"))
 
-	err := sender.Send(domain.NotificationEventSyncSuccess, domain.NotificationPayload{})
+	err := sender.Send(t.Context(), domain.NotificationPayload{})
 
 	if err != nil {
 		t.Fatalf("Send: unexpected error %v", err)
@@ -114,7 +132,7 @@ func TestWebhookSender_SendOmitsAuthorizationWithoutToken(t *testing.T) {
 	srv, rec := newRecordingServer(t, http.StatusOK, "")
 	sender := NewWebhookSender(zerolog.Nop(), webhookSettings(srv.URL, ""))
 
-	err := sender.Send(domain.NotificationEventSyncSuccess, domain.NotificationPayload{})
+	err := sender.Send(t.Context(), domain.NotificationPayload{})
 
 	if err != nil {
 		t.Fatalf("Send: unexpected error %v", err)
@@ -128,13 +146,13 @@ func TestWebhookSender_SendRejectsNon2xx(t *testing.T) {
 	srv, _ := newRecordingServer(t, http.StatusInternalServerError, "boom")
 	sender := NewWebhookSender(zerolog.Nop(), webhookSettings(srv.URL, ""))
 
-	err := sender.Send(domain.NotificationEventSyncSuccess, domain.NotificationPayload{})
+	err := sender.Send(t.Context(), domain.NotificationPayload{})
 
 	if err == nil {
 		t.Fatal("Send: got nil error, want one mentioning the status")
 	}
-	if !strings.Contains(err.Error(), "500") || !strings.Contains(err.Error(), "boom") {
-		t.Errorf("error: got %q, want it to contain 500 and boom", err.Error())
+	if !strings.Contains(err.Error(), "500") || strings.Contains(err.Error(), "boom") {
+		t.Errorf("error: got %q, want the status 500 without the receiver's answer", err.Error())
 	}
 }
 
@@ -142,7 +160,7 @@ func TestWebhookSender_SendAcceptsNoContent(t *testing.T) {
 	srv, _ := newRecordingServer(t, http.StatusNoContent, "")
 	sender := NewWebhookSender(zerolog.Nop(), webhookSettings(srv.URL, ""))
 
-	err := sender.Send(domain.NotificationEventSyncSuccess, domain.NotificationPayload{})
+	err := sender.Send(t.Context(), domain.NotificationPayload{})
 
 	if err != nil {
 		t.Errorf("Send: got %v, want nil", err)

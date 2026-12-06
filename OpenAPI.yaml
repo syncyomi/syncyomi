@@ -1499,6 +1499,11 @@ components:
           type: string
           enum: [sqlite, postgres]
           description: The database the server stores its data in.
+        public_url:
+          type: string
+          description: >-
+            The `publicUrl` setting: the address of the web UI that notifications link back to. Empty when it
+            is not set. Read-only.
     ConfigUpdate:
       type: object
       properties:
