@@ -172,7 +172,6 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (resp *MergeRespo
 		return nil, err
 	}
 	applied, changes, storeMoved, err := s.writeMerge(ctx, req, prepared)
-	prepared.view = nil
 	trace.lap(&trace.write)
 	if storeMoved {
 		s.scheduleSnapshot(req.APIKey)
@@ -272,6 +271,7 @@ func (s *service) prepareMerge(ctx context.Context, req MergeRequest, items []*m
 }
 
 func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *preparedMerge) (applied *merge.Result, changes domain.SyncChanges, storeMoved bool, err error) {
+	defer func() { prepared.view = nil }()
 	err = s.store.Tx(ctx, req.APIKey, func(tx domain.SyncStoreTx) error {
 		seqBefore := tx.Seq()
 		view := prepared.view
