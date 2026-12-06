@@ -64,9 +64,8 @@ const submit = async () => {
   await flushPromises();
 };
 
-const statusElement = () =>
-  [...document.querySelectorAll("[data-password-status]")].find((el) => el.textContent?.trim());
-const statusText = () => statusElement()?.textContent?.trim() ?? "";
+const buttonRowMessage = (role: "status" | "alert"): string =>
+  findButton(/^Chang/).parentElement?.querySelector(`[role='${role}']`)?.textContent?.trim() ?? "";
 
 describe("PasswordSettings", () => {
   beforeEach(() => {
@@ -135,6 +134,16 @@ describe("PasswordSettings", () => {
     expect(describedText(field("Repeat new password"))).toContain("Passwords must match.");
   });
 
+  it("keeps the empty announcement region in the button row instead of a blank row of its own", async () => {
+    await mountForm();
+
+    const region = findButton("Change password").parentElement?.querySelector("[role='status']");
+
+    expect(region).not.toBeNull();
+    expect(region?.textContent?.trim()).toBe("");
+    expect(document.querySelector("[data-password-status]")).toBeNull();
+  });
+
   it("changes the password, says what happened and clears the form", async () => {
     changePasswordMock.mockResolvedValue(undefined);
     await mountForm();
@@ -143,8 +152,7 @@ describe("PasswordSettings", () => {
     await submit();
 
     expect(changePasswordMock).toHaveBeenCalledWith(CURRENT, NEXT, false);
-    expect(statusText()).toBe("Password changed. Every other signed in browser has been signed out.");
-    expect(statusElement()?.getAttribute("role")).toBe("status");
+    expect(buttonRowMessage("status")).toBe("Password changed. Every other signed in browser has been signed out.");
     expect(field("Current password").value).toBe("");
     expect(field("New password").value).toBe("");
     expect(field("Current password").getAttribute("aria-invalid")).toBeNull();
@@ -195,7 +203,7 @@ describe("PasswordSettings", () => {
       await submit();
 
       expect(changePasswordMock).toHaveBeenCalledWith(CURRENT, NEXT, true);
-      expect(statusText()).toContain("passkeys removed");
+      expect(buttonRowMessage("status")).toContain("passkeys removed");
       expect(removeBox()?.checked).toBe(false);
     });
   });
@@ -207,8 +215,7 @@ describe("PasswordSettings", () => {
 
     await submit();
 
-    expect(statusText()).toBe("Could not change the password. Try again.");
-    expect(statusElement()?.getAttribute("role")).toBe("alert");
+    expect(buttonRowMessage("alert")).toBe("Could not change the password. Try again.");
   });
 
   it("shows the server's reason and keeps the form when the current password is wrong", async () => {
@@ -218,7 +225,7 @@ describe("PasswordSettings", () => {
 
     await submit();
 
-    expect(statusText()).toBe("Current password is incorrect");
+    expect(buttonRowMessage("alert")).toBe("Current password is incorrect");
     expect(field("New password").value).toBe(NEXT);
   });
 
@@ -229,7 +236,7 @@ describe("PasswordSettings", () => {
 
     await submit();
 
-    expect(statusText()).toContain("Could not reach the server");
+    expect(buttonRowMessage("alert")).toContain("Could not reach the server");
   });
 
   it("ignores a second submit while the first is in flight and keeps the button focusable", async () => {

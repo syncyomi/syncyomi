@@ -25,30 +25,46 @@
         :value="username"
       />
 
-      <div v-for="field in FIELDS" :key="field.key" class="flex max-w-md flex-col gap-1.5">
-        <Label :for="inputId(field.key)">{{ field.label }}</Label>
+      <div class="flex max-w-md flex-col gap-1.5">
+        <Label :for="currentId">Current password</Label>
         <SecretInput
-          :id="inputId(field.key)"
-          :ref="(input) => rememberInput(field.key, input)"
-          v-model="values[field.key]"
-          :aria-describedby="describedBy(field.key)"
-          :aria-invalid="errors[field.key] ? 'true' : undefined"
-          :autocomplete="field.autocomplete"
+          :id="currentId"
+          ref="currentInput"
+          v-model="values.current"
+          :aria-describedby="errors.current ? currentErrorId : undefined"
+          :aria-invalid="errors.current ? 'true' : undefined"
+          autocomplete="current-password"
           :monospace="false"
-          :noun="field.noun"
+          noun="current password"
         />
-        <PasswordStrengthMeter
-          v-if="field.key === 'next' && values.next"
-          :id="strengthId"
-          :password="values.next"
+        <p v-if="errors.current" :id="currentErrorId" class="text-sm text-destructive">
+          {{ errors.current }}
+        </p>
+      </div>
+
+      <NewPasswordField
+        ref="nextInput"
+        v-model="values.next"
+        class="max-w-md"
+        :error="errors.next"
+        label="New password"
+        noun="new password"
+      />
+
+      <div class="flex max-w-md flex-col gap-1.5">
+        <Label :for="confirmId">Repeat new password</Label>
+        <SecretInput
+          :id="confirmId"
+          ref="confirmInput"
+          v-model="values.confirm"
+          :aria-describedby="errors.confirm ? confirmErrorId : undefined"
+          :aria-invalid="errors.confirm ? 'true' : undefined"
+          autocomplete="new-password"
+          :monospace="false"
+          noun="repeated password"
         />
-        <span
-          v-else-if="field.key === 'next'"
-          :id="lengthHintId"
-          class="text-[13px] text-muted-foreground"
-        >{{ LENGTH_HINT }}</span>
-        <p v-if="errors[field.key]" :id="errorId(field.key)" class="text-sm text-destructive">
-          {{ errors[field.key] }}
+        <p v-if="errors.confirm" :id="confirmErrorId" class="text-sm text-destructive">
+          {{ errors.confirm }}
         </p>
       </div>
 
@@ -69,14 +85,7 @@
         </span>
       </div>
 
-      <p class="max-w-md text-sm text-green-700 dark:text-green-300" data-password-status role="status">{{
-        status?.kind === "success" ? status.message : ""
-      }}</p>
-      <p v-if="status?.kind === 'error'" class="max-w-md text-sm text-destructive" data-password-status role="alert">
-        {{ status.message }}
-      </p>
-
-      <div>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button
           :aria-disabled="mutation.isPending.value ? 'true' : undefined"
           class="min-h-11 px-4 aria-disabled:opacity-60"
@@ -84,37 +93,38 @@
         >
           {{ mutation.isPending.value ? "Changing password…" : "Change password" }}
         </Button>
+        <p class="max-w-md text-sm text-green-700 dark:text-green-300" role="status">{{
+          status?.kind === "success" ? status.message : ""
+        }}</p>
+        <p v-if="status?.kind === 'error'" class="max-w-md text-sm text-destructive" role="alert">
+          {{ status.message }}
+        </p>
       </div>
     </form>
   </section>
 </template>
 
 <script lang="ts" setup>
-import { computed, reactive, ref, useId, type ComponentPublicInstance } from "vue";
+import { computed, reactive, ref, useId, useTemplateRef } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { APIClient } from "@/api/APIClient";
 import { PASSKEYS_KEY, capabilitiesQuery, passkeysQuery } from "@/api/passkeyQueries";
 import { useAuthStore } from "@/store/auth/authStore";
-import { LENGTH_HINT, confirmationProblem, newPasswordProblem } from "@/domain/passwordRules";
+import { confirmationProblem, newPasswordProblem } from "@/domain/passwordRules";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import PasswordStrengthMeter from "@/components/common/PasswordStrengthMeter.vue";
+import NewPasswordField from "@/components/common/NewPasswordField.vue";
 import SecretInput from "@/components/common/SecretInput.vue";
 import { settingsErrorMessage } from "./settingsError";
 
 type FieldKey = "current" | "next" | "confirm";
-type SecretHandle = InstanceType<typeof SecretInput>;
 
 interface Status {
   readonly kind: "success" | "error";
   readonly message: string;
 }
 
-const FIELDS: readonly { key: FieldKey; label: string; noun: string; autocomplete: string }[] = [
-  { key: "current", label: "Current password", noun: "current password", autocomplete: "current-password" },
-  { key: "next", label: "New password", noun: "new password", autocomplete: "new-password" },
-  { key: "confirm", label: "Repeat new password", noun: "repeated password", autocomplete: "new-password" },
-];
+const FIELD_ORDER: readonly FieldKey[] = ["current", "next", "confirm"];
 
 const TEXT = {
   success: "Password changed. Every other signed in browser has been signed out.",
@@ -123,17 +133,22 @@ const TEXT = {
   failed: "Could not change the password. Try again.",
 };
 
-const idPrefix = useId();
 const headingId = useId();
-const strengthId = useId();
-const lengthHintId = useId();
+const currentId = useId();
+const currentErrorId = useId();
+const confirmId = useId();
+const confirmErrorId = useId();
 const revokeHintId = useId();
 const queryClient = useQueryClient();
 const authStore = useAuthStore();
 const username = computed(() => authStore.loggedInUser);
 
 const values = reactive<Record<FieldKey, string>>({ current: "", next: "", confirm: "" });
-const inputs = new Map<FieldKey, SecretHandle>();
+const inputs = {
+  current: useTemplateRef<InstanceType<typeof SecretInput>>("currentInput"),
+  next: useTemplateRef<InstanceType<typeof NewPasswordField>>("nextInput"),
+  confirm: useTemplateRef<InstanceType<typeof SecretInput>>("confirmInput"),
+} satisfies Record<FieldKey, unknown>;
 const attempted = ref(false);
 const status = ref<Status | null>(null);
 const revokePasskeys = ref(false);
@@ -157,28 +172,10 @@ const problems = (): Partial<Record<FieldKey, string>> => {
 
 const errors = computed(() => (attempted.value ? problems() : {}));
 
-const inputId = (key: FieldKey) => `${idPrefix}-${key}`;
-const errorId = (key: FieldKey) => `${idPrefix}-${key}-error`;
-
-const describedBy = (key: FieldKey): string | undefined => {
-  const ids = [errors.value[key] ? errorId(key) : ""];
-  if (key === "next") ids.push(values.next ? strengthId : lengthHintId);
-  const joined = ids.filter(Boolean).join(" ");
-  return joined || undefined;
-};
-
-const isSecretHandle = (value: unknown): value is SecretHandle =>
-  typeof value === "object" && value !== null && "focus" in value && "hide" in value;
-
-const rememberInput = (key: FieldKey, input: Element | ComponentPublicInstance | null) => {
-  if (isSecretHandle(input)) inputs.set(key, input);
-  else inputs.delete(key);
-};
-
 const clearPasswords = () => {
-  for (const { key } of FIELDS) {
+  for (const key of FIELD_ORDER) {
     values[key] = "";
-    inputs.get(key)?.hide();
+    inputs[key].value?.hide();
   }
   attempted.value = false;
 };
@@ -206,9 +203,9 @@ const submit = () => {
   status.value = null;
   attempted.value = true;
   const found = problems();
-  const invalid = FIELDS.find(({ key }) => found[key]);
+  const invalid = FIELD_ORDER.find((key) => found[key]);
   if (invalid) {
-    inputs.get(invalid.key)?.focus();
+    inputs[invalid].value?.focus();
     return;
   }
   mutation.mutate({
