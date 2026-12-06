@@ -1688,6 +1688,12 @@ components:
           type: string
         devices:
           type: string
+        quiet_routine:
+          type: boolean
+          default: false
+          description: >-
+            Deliver `SYNC_STARTED`, `SYNC_SUCCESS` and `SYNC_CANCELLED` without sound. Every other event
+            is delivered as usual. Left out of a request, it is off.
         created_at:
           type: string
           format: date-time
