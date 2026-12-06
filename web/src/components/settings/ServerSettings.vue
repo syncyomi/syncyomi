@@ -101,7 +101,7 @@ const builtOn = computed(() => {
 });
 
 interface ServerRow {
-  readonly kind: "version" | "built" | "address" | "database";
+  readonly kind: "version" | "built" | "address" | "database" | "public-url";
   readonly label: string;
   readonly value: string;
   readonly monospace: boolean;
@@ -127,6 +127,13 @@ const rows = computed((): ServerRow[] => {
       label: "Database",
       value: current.database_type === "postgres" ? "PostgreSQL" : "SQLite",
       monospace: false,
+      extra: "",
+    },
+    {
+      kind: "public-url",
+      label: "Public URL",
+      value: current.public_url || "Not set",
+      monospace: Boolean(current.public_url),
       extra: "",
     },
   ];

@@ -14,6 +14,7 @@ interface Config {
   date: string;
   network_addresses: string[];
   database_type: "sqlite" | "postgres";
+  public_url: string;
 }
 
 interface ConfigUpdate {
