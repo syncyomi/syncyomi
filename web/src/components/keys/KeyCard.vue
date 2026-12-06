@@ -32,7 +32,11 @@
         </div>
 
         <CardAction class="flex w-full flex-wrap items-center gap-2 self-center sm:w-auto">
-          <CopyField class="w-full sm:w-auto sm:max-w-80" subject="API key" :value="apiKey.key">
+          <CopyField
+            class="w-full sm:w-auto sm:max-w-80 lg:w-92 lg:max-w-none lg:[&>code]:whitespace-nowrap"
+            subject="API key"
+            :value="apiKey.key"
+          >
             <template v-if="revealed">{{ apiKey.key }}</template>
             <template v-else>
               <span aria-hidden="true">{{ maskKey(apiKey.key) }}</span>
