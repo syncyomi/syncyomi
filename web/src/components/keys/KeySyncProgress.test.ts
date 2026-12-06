@@ -310,6 +310,26 @@ describe("live sync progress", () => {
       expect(sync.log.mock.calls.length - before.log).toBe(0);
     });
 
+    it("stops showing a sync after three failed polls in a row", async () => {
+      sync.status.mockResolvedValue(IDLE);
+      sync.progress
+        .mockResolvedValueOnce(listing())
+        .mockResolvedValueOnce(listing(progress()))
+        .mockRejectedValue(new Error("offline"));
+      await mountDetails();
+      await poll(5_000);
+      expect(regions()).toHaveLength(1);
+
+      await poll();
+      await poll(5_000);
+      expect(regions()).toHaveLength(1);
+
+      await poll(5_000);
+
+      expect(regions()).toHaveLength(0);
+      expect(announcement()).toBe("Galaxy Tab S9 started syncing");
+    });
+
     it("announces a second device on its own", async () => {
       const pixel = progress({ device_id: "pixel", device_name: "Pixel" });
       sync.progress.mockResolvedValueOnce(listing(progress())).mockResolvedValue(listing(progress(), pixel));

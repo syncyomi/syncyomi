@@ -10,6 +10,8 @@ import {
   type EstimateState,
 } from "./syncProgressModel";
 
+const MAX_FAILED_POLLS = 3;
+
 export interface KeySyncProgress {
   readonly syncs: ComputedRef<readonly SyncProgress[]>;
   readonly estimates: ShallowRef<ReadonlyMap<string, EstimateState>>;
@@ -25,6 +27,7 @@ export const useSyncProgress = (
   const listed = shallowRef<readonly SyncProgress[]>([]);
   const estimates = shallowRef<ReadonlyMap<string, EstimateState>>(new Map());
   const announcement = ref("");
+  let failedPolls = 0;
 
   const query = useQuery({
     ...progressQuery(key),
@@ -40,9 +43,23 @@ export const useSyncProgress = (
   };
 
   watch(
-    [() => query.data.value, () => query.isError.value, () => query.dataUpdatedAt.value] as const,
+    [
+      () => query.data.value,
+      () => query.isError.value,
+      () => query.dataUpdatedAt.value,
+      () => query.errorUpdateCount.value,
+    ] as const,
     ([data, failed, at]) => {
-      if (failed) return;
+      if (failed) {
+        failedPolls += 1;
+        if (failedPolls >= MAX_FAILED_POLLS && listed.value.length > 0) {
+          listed.value = [];
+          estimates.value = new Map();
+          void queryClient.invalidateQueries({ queryKey: syncKeys.status(key) });
+        }
+        return;
+      }
+      failedPolls = 0;
       const previous = listed.value;
       const current = data?.syncs ?? [];
       listed.value = current;
