@@ -136,9 +136,6 @@ const tile = (label: string): string => {
     .join(" ");
 };
 
-const tileBadge = (label: string): string =>
-  (tileCard(label)?.querySelector("[data-slot='card-action'][aria-hidden='true']")?.textContent ?? "").trim();
-
 describe("OverviewView", () => {
   beforeEach(() => {
     document.body.replaceChildren();
@@ -359,13 +356,6 @@ describe("OverviewView", () => {
       expect(tile("Devices")).toBe("Devices 3 2 up to date · 1 behind");
       expect(tile("Libraries")).toBe("Libraries 9,140 manga across 2 keys in use");
       expect(tile("Server backups")).toBe("Server backups 100.0 MB across 2 keys · next in 14 minutes");
-    });
-
-    it("badges the devices tile with the devices that are behind, which its caption also says", async () => {
-      await mountPage();
-
-      expect(tileBadge("Devices")).toBe("1 behind");
-      expect(tileBadge("Libraries")).toBe("");
     });
 
     it("lists each key with its devices, manga and health, linking to it", async () => {

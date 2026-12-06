@@ -12,10 +12,7 @@
               </span>
               <span class="grid min-w-0 flex-1 leading-tight">
                 <span class="truncate font-semibold">SyncYomi</span>
-                <span v-if="updateAvailable" class="flex items-center gap-1.5 truncate text-xs text-link"
-                  ><span aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-link" /> Update available</span
-                >
-                <span v-else-if="serverVersion" class="truncate text-xs text-muted-foreground"
+                <span v-if="serverVersion" class="truncate text-xs text-muted-foreground"
                   ><span class="sr-only"> version </span>{{ serverVersion }}</span
                 >
               </span>
@@ -34,7 +31,7 @@
                 as-child
                 :class="NAV_ROW_CLASS"
                 :is-active="route.name === link.name"
-                :tooltip="link.label"
+                :tooltip="tooltipWhenCollapsed(link.label)"
               >
                 <RouterLink :to="{ name: link.name }" @click="closeSheetAfterNavigation">
                   <component :is="link.icon" aria-hidden="true" />
@@ -47,19 +44,19 @@
       </SidebarGroup>
 
       <SidebarGroup class="mt-auto">
-        <nav aria-label="Secondary">
+        <nav aria-label="More">
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton
                 as-child
                 :class="NAV_ROW_CLASS"
                 :is-active="route.name === 'WhatsNew'"
-                tooltip="What's new"
+                :tooltip="tooltipWhenCollapsed(WHATS_NEW_LABEL)"
               >
                 <RouterLink :to="{ name: 'WhatsNew' }" @click="closeSheetAfterNavigation">
                   <Sparkles aria-hidden="true" />
                   <span
-                    >What's new<span v-if="updateAvailable" class="sr-only"> (update available)</span></span
+                    >{{ WHATS_NEW_LABEL }}<span v-if="updateAvailable" class="sr-only"> (update available)</span></span
                   >
                 </RouterLink>
               </SidebarMenuButton>
@@ -73,14 +70,14 @@
     </SidebarContent>
 
     <SidebarFooter>
-      <NavUser @navigate="closeSheetAfterNavigation" />
+      <NavUser />
     </SidebarFooter>
     <SidebarRail />
   </Sidebar>
 </template>
 
 <script lang="ts" setup>
-import { computed, watch } from "vue";
+import { computed, nextTick, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
 import { Bell, KeyRound, LayoutDashboard, RefreshCw, ScrollText, Settings, Sparkles } from "@lucide/vue";
@@ -111,13 +108,15 @@ const NAV_LINKS = [
   { name: "Settings", label: "Settings", icon: Settings },
 ] as const;
 
+const WHATS_NEW_LABEL = "What's new";
+
 const NAV_ROW_CLASS =
   "h-9 text-muted-foreground data-[active=true]:text-sidebar-accent-foreground";
 
 const emit = defineEmits<{ sheetClosed: [] }>();
 
 const route = useRoute();
-const { isMobile, openMobile, setOpenMobile } = useSidebar();
+const { isMobile, openMobile, setOpenMobile, state } = useSidebar();
 
 const { data: config } = useQuery(configQuery);
 const release = useAvailableRelease();
@@ -129,6 +128,9 @@ const serverVersion = computed(() => {
   if (!version) return "";
   return displayVersion(version);
 });
+
+const tooltipWhenCollapsed = (label: string): string | undefined =>
+  state.value === "collapsed" && !isMobile.value ? label : undefined;
 
 const closeSheet = () => {
   if (!openMobile.value) return;
@@ -143,4 +145,20 @@ const closeSheetAfterNavigation = () => {
 watch(isMobile, (mobile) => {
   if (!mobile) closeSheet();
 });
+
+watch(() => route.fullPath, closeSheet);
+
+const DESKTOP_MENU_BUTTONS = "[data-slot='sidebar'][data-state] [data-sidebar='menu-button']";
+
+const desktopMenuButtons = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(DESKTOP_MENU_BUTTONS)];
+
+/** Tooltips wrap the menu buttons only while collapsed, so toggling re-creates them and focus has to follow. */
+const keepMenuButtonFocus = async () => {
+  const focused = desktopMenuButtons().findIndex((button) => button === document.activeElement);
+  if (focused < 0) return;
+  await nextTick();
+  if (document.activeElement === document.body) desktopMenuButtons()[focused]?.focus();
+};
+
+watch(state, keepMenuButtonFocus, { flush: "pre" });
 </script>

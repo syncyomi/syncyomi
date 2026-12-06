@@ -17,16 +17,17 @@ vi.mock("@/api/APIClient", () => ({
 import NavUser from "./NavUser.vue";
 
 const InProvider = defineComponent({
-  render: () => h(SidebarProvider, null, () => h(NavUser)),
+  props: { open: { type: Boolean, default: true } },
+  setup: (props) => () => h(SidebarProvider, { defaultOpen: props.open }, () => h(NavUser)),
 });
 
-const mountMenu = async (path = "/keys", { blockStorage = false } = {}) => {
+const mountMenu = async (path = "/keys", { blockStorage = false, username = "kaiser", open = true } = {}) => {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().login("kaiser");
+  useAuthStore().login(username);
   if (blockStorage) vi.stubGlobal("localStorage", blockedStorage);
   const router = await createTestRouter(path);
-  const mounted = mountWithProviders(InProvider, {}, new QueryClient(), pinia, [router]);
+  const mounted = mountWithProviders(InProvider, { open }, new QueryClient(), pinia, [router]);
   await flushPromises();
   return { ...mounted, router };
 };
@@ -114,7 +115,43 @@ describe("NavUser", () => {
     expect(trigger().getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("holds the user, the theme choices, settings, what's new and sign out", async () => {
+  it("names the button as the account when there is no username", async () => {
+    await mountMenu("/keys", { username: "" });
+
+    expect(trigger().getAttribute("aria-label")).toBe("Account, signed in");
+    expect(trigger().querySelector("[data-slot='avatar-fallback'] svg")).not.toBeNull();
+  });
+
+  it("truncates a long username instead of widening the sidebar", async () => {
+    await mountMenu("/keys", { username: "a-very-long-username-that-does-not-fit-in-the-sidebar" });
+
+    const name = [...trigger().querySelectorAll("span")].find(
+      (span) => span.textContent === "a-very-long-username-that-does-not-fit-in-the-sidebar",
+    );
+    expect(name?.classList.contains("truncate")).toBe(true);
+    expect(name?.parentElement?.classList.contains("min-w-0")).toBe(true);
+  });
+
+  it("shows the username as a tooltip when the sidebar is collapsed", async () => {
+    await mountMenu("/keys", { open: false });
+
+    trigger().focus();
+    await flushPromises();
+
+    await vi.waitFor(() => expect(textOf(document.querySelector("[role='tooltip']"))).toBe("kaiser"));
+  });
+
+  it("has no tooltip while the sidebar is expanded", async () => {
+    await mountMenu();
+
+    trigger().focus();
+    await flushPromises();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(document.querySelector("[role='tooltip']")).toBeNull();
+  });
+
+  it("holds the user, the theme choices and sign out", async () => {
     await mountMenu();
 
     const menu = await openMenu();
@@ -124,32 +161,7 @@ describe("NavUser", () => {
     const group = menu.querySelector<HTMLElement>("[role='group']");
     expect(textOf(document.getElementById(group?.getAttribute("aria-labelledby") ?? ""))).toBe("Theme");
     expect(themeItems().map((item) => textOf(item))).toEqual(["Light", "Dark", "System"]);
-    expect([...menu.querySelectorAll("[role='menuitem']")].map((item) => textOf(item))).toEqual([
-      "Settings",
-      "What's new",
-      "Sign out",
-    ]);
-  });
-
-  it("links settings and what's new to their pages", async () => {
-    await mountMenu();
-    const menu = await openMenu();
-
-    const links = [...menu.querySelectorAll<HTMLAnchorElement>("a[role='menuitem']")];
-
-    expect(links.map((link) => [textOf(link), link.getAttribute("href")])).toEqual([
-      ["Settings", "/settings"],
-      ["What's new", "/whats-new"],
-    ]);
-  });
-
-  it("goes to settings when it is chosen", async () => {
-    const { router } = await mountMenu();
-    await openMenu();
-
-    [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find((item) => textOf(item) === "Settings")?.click();
-
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe("/settings"));
+    expect([...menu.querySelectorAll("[role='menuitem']")].map((item) => textOf(item))).toEqual(["Sign out"]);
   });
 
   describe("keyboard", () => {

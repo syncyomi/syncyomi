@@ -30,7 +30,6 @@ export interface OverviewTileModel {
   readonly time: string | null;
   readonly value: string;
   readonly detail: string;
-  readonly badge: string;
 }
 
 export type OverviewStage =
@@ -53,7 +52,6 @@ interface LatestSync {
 
 interface DeviceTotals {
   readonly count: number;
-  readonly behind: number;
   readonly summary: string;
 }
 
@@ -149,7 +147,7 @@ export const deviceTotals = (snapshots: readonly KeySnapshot[]): DeviceTotals =>
     upToDate += lags.upToDate;
     behind += lags.behind;
   }
-  return { count, behind, summary: lagSummary({ upToDate, behind }) };
+  return { count, summary: lagSummary({ upToDate, behind }) };
 };
 
 export const libraryTotals = (snapshots: readonly KeySnapshot[]): LibraryTotals | null => {
@@ -240,12 +238,10 @@ export const recentActivity = (snapshots: readonly KeySnapshot[], now: number): 
 const withUncounted = (detail: string, uncounted: number): string =>
   [detail, uncounted ? `${countOf(uncounted, "key", "keys")} not counted` : ""].filter(Boolean).join(" · ");
 
-type TileContent = Omit<OverviewTileModel, "label" | "loading" | "badge"> & { readonly badge?: string };
-
-const tile = (label: string, loading: boolean, uncounted: number, shown: TileContent): OverviewTileModel =>
+const tile = (label: string, loading: boolean, uncounted: number, shown: Omit<OverviewTileModel, "label" | "loading">): OverviewTileModel =>
   loading
-    ? { label, loading, time: null, value: "", detail: "", badge: "" }
-    : { label, loading, ...shown, detail: withUncounted(shown.detail, uncounted), badge: shown.badge ?? "" };
+    ? { label, loading, time: null, value: "", detail: "" }
+    : { label, loading, ...shown, detail: withUncounted(shown.detail, uncounted) };
 
 export const summaryTiles = (snapshots: readonly KeySnapshot[], now: number): OverviewTileModel[] => {
   const statusesLoading = snapshots.some((snapshot) => snapshot.statusPending);
@@ -272,7 +268,6 @@ export const summaryTiles = (snapshots: readonly KeySnapshot[], now: number): Ov
       time: null,
       value: formatCount(devices.count),
       detail: devices.summary,
-      badge: devices.behind ? `${formatCount(devices.behind)} behind` : "",
     }),
     tile(
       "Libraries",

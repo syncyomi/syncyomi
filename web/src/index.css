@@ -99,7 +99,6 @@
     [data-slot="dialog-trigger"],
     [data-slot="alert-dialog-trigger"],
     [data-slot="dropdown-menu-trigger"],
-    [data-slot="sheet-trigger"],
     [data-sidebar="trigger"],
     [data-sidebar="menu-button"],
     a[data-slot="badge"]

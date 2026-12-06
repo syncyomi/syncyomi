@@ -24,12 +24,13 @@ import AppSidebar from "./AppSidebar.vue";
 const NEW_RELEASE = { tag_name: "v1.9.0", html_url: "https://github.com/SyncYomi/SyncYomi/releases/tag/v1.9.0" };
 
 const InProvider = defineComponent({
-  render: () => h(SidebarProvider, null, () => h(AppSidebar)),
+  props: { open: { type: Boolean, default: true } },
+  setup: (props) => () => h(SidebarProvider, { defaultOpen: props.open }, () => h(AppSidebar)),
 });
 
-const mountSidebar = async (path = "/keys") => {
+const mountSidebar = async (path = "/keys", { open = true } = {}) => {
   const router = await createTestRouter(path);
-  const mounted = mountWithProviders(InProvider, {}, new QueryClient(), createPinia(), [router]);
+  const mounted = mountWithProviders(InProvider, { open }, new QueryClient(), createPinia(), [router]);
   await flushPromises();
   return { ...mounted, router };
 };
@@ -44,12 +45,12 @@ const brandLink = (): HTMLAnchorElement => {
 };
 
 const whatsNewLink = (): HTMLAnchorElement => {
-  const link = document.querySelector<HTMLAnchorElement>("nav[aria-label='Secondary'] a");
+  const link = document.querySelector<HTMLAnchorElement>("nav[aria-label='More'] a");
   if (!link) throw new Error("No what's new link");
   return link;
 };
 
-const whatsNewBadge = (): Element | null => document.querySelector("nav[aria-label='Secondary'] [data-sidebar='menu-badge']");
+const whatsNewBadge = (): Element | null => document.querySelector("nav[aria-label='More'] [data-sidebar='menu-badge']");
 
 describe("AppSidebar", () => {
   beforeEach(() => {
@@ -71,12 +72,12 @@ describe("AppSidebar", () => {
       expect(accessibleName(brandLink())).toBe("SyncYomi version v1.8.1");
     });
 
-    it("says in words when an update is available", async () => {
+    it("keeps the version under the name when an update is available", async () => {
       api.latest.mockResolvedValue(NEW_RELEASE);
 
       await mountSidebar();
 
-      expect(accessibleName(brandLink())).toBe("SyncYomi Update available");
+      expect(accessibleName(brandLink())).toBe("SyncYomi version v1.8.1");
     });
 
     it.each(["dev", "develop", "master", "latest"])(
@@ -140,6 +141,21 @@ describe("AppSidebar", () => {
       await mountSidebar();
 
       expect(whatsNewBadge()).toBeNull();
+    });
+
+    it("adds no tooltips to the links while the sidebar is expanded", async () => {
+      await mountSidebar();
+
+      const links = [...document.querySelectorAll<HTMLAnchorElement>("nav a")];
+      expect(links).toHaveLength(6);
+      expect(links.filter((link) => link.dataset.slot === "tooltip-trigger")).toEqual([]);
+    });
+
+    it("gives every link a tooltip once the sidebar is collapsed to icons", async () => {
+      await mountSidebar("/keys", { open: false });
+
+      const links = [...document.querySelectorAll<HTMLAnchorElement>("nav a")];
+      expect(links.map((link) => link.dataset.slot)).toEqual(Array(6).fill("tooltip-trigger"));
     });
   });
 });

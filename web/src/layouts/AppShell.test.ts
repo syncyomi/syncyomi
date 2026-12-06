@@ -49,17 +49,26 @@ const Root = defineComponent({
   render: () => [h(RouterView), h(Toaster)],
 });
 
-type MountRouter = typeof createAppRouter;
+const mounted: { unmount: () => void }[] = [];
+
+const blockStorage = () => {
+  const blocked = () => {
+    throw new DOMException("Storage is blocked", "SecurityError");
+  };
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+};
 
 const mountAt = async (
   path: string,
   stubs: Record<string, Component> = SCREEN_STUBS,
-  createRouter: MountRouter = createAppRouter,
+  { storageBlocked = false } = {},
 ) => {
   const pinia = createPinia();
   setActivePinia(pinia);
   useAuthStore().login("kaiser");
-  const router = createRouter(createMemoryHistory());
+  if (storageBlocked) blockStorage();
+  const router = createAppRouter(createMemoryHistory());
   await router.push(path);
   const wrapper = mount(Root, {
     attachTo: document.body,
@@ -68,6 +77,7 @@ const mountAt = async (
       stubs,
     },
   });
+  mounted.push(wrapper);
   await flushPromises();
   return { wrapper, router };
 };
@@ -144,14 +154,10 @@ const pageHeaderBar = (): HTMLElement => {
 
 const textOf = (element: Element | null | undefined): string => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
 
-const clearSidebarCookie = () => {
-  document.cookie = "sidebar_state=; path=/; max-age=0";
-};
 
 describe("AppShell", () => {
   beforeEach(() => {
     localStorage.clear();
-    clearSidebarCookie();
     document.body.replaceChildren();
     Object.values(mocks).forEach((mock) => mock.mockReset());
     mocks.getConfig.mockResolvedValue({ version: "1.8.1" });
@@ -171,7 +177,7 @@ describe("AppShell", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    clearSidebarCookie();
+    mounted.splice(0).forEach((wrapper) => wrapper.unmount());
   });
 
   it("skips to the main content without leaving the page", async () => {
@@ -257,6 +263,16 @@ describe("AppShell", () => {
     expect(pageHeaderBar().contains(document.activeElement)).toBe(true);
   });
 
+  it("keeps exactly one h1, in the header bar, after a route change", async () => {
+    const { router } = await mountAt("/keys");
+
+    await router.push("/notifications");
+    await flushPromises();
+
+    await vi.waitFor(() => expect(textOf(pageHeaderBar().querySelector("h1"))).toBe("Notifications"));
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+  });
+
   it("moves focus to the new heading when the header's update link is followed", async () => {
     mocks.latest.mockResolvedValue(NEW_RELEASE);
     await mountAt("/keys");
@@ -322,7 +338,29 @@ describe("AppShell", () => {
       expect(desktopSidebar().dataset.state).toBe("collapsed");
       expect(desktopSidebar().dataset.collapsible).toBe("icon");
       expect(sidebarToggle().getAttribute("aria-expanded")).toBe("false");
-      expect(document.cookie).toContain("sidebar_state=false");
+      expect(localStorage.getItem("sidebarOpen")).toBe("false");
+    });
+
+    it("stays collapsed after signing out and back in without a reload", async () => {
+      const { wrapper } = await mountAt("/keys");
+      sidebarToggle().click();
+      await flushPromises();
+      mounted.splice(mounted.indexOf(wrapper), 1);
+      wrapper.unmount();
+
+      await mountAt("/logs");
+
+      expect(desktopSidebar().dataset.state).toBe("collapsed");
+    });
+
+    it("still collapses when storage is blocked, starting expanded", async () => {
+      await mountAt("/keys", SCREEN_STUBS, { storageBlocked: true });
+      expect(desktopSidebar().dataset.state).toBe("expanded");
+
+      sidebarToggle().click();
+      await flushPromises();
+
+      expect(desktopSidebar().dataset.state).toBe("collapsed");
     });
 
     it("toggles with Ctrl+B", async () => {
@@ -334,6 +372,72 @@ describe("AppShell", () => {
 
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "b", metaKey: true, bubbles: true }));
       await flushPromises();
+      expect(desktopSidebar().dataset.state).toBe("expanded");
+    });
+
+    it.each([
+      ["a page link", "nav[aria-label='Main'] a[href='/logs']"],
+      ["the user button", "button[aria-haspopup='menu']"],
+    ])("keeps focus on %s when Ctrl+B collapses and expands the sidebar", async (_name, selector) => {
+      await mountAt("/keys");
+      document.querySelector<HTMLElement>(selector)?.focus();
+
+      document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true }));
+      await flushPromises();
+      expect(desktopSidebar().dataset.state).toBe("collapsed");
+      expect(document.activeElement).toBe(document.querySelector(selector));
+
+      document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true }));
+      await flushPromises();
+      expect(desktopSidebar().dataset.state).toBe("expanded");
+      expect(document.activeElement).toBe(document.querySelector(selector));
+    });
+
+    it("ignores Ctrl+B typed into a field", async () => {
+      await mountAt("/keys");
+      const field = document.createElement("input");
+      document.querySelector("main")?.append(field);
+      field.focus();
+
+      const press = new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true, cancelable: true });
+      field.dispatchEvent(press);
+      await flushPromises();
+
+      expect(desktopSidebar().dataset.state).toBe("expanded");
+      expect(press.defaultPrevented).toBe(false);
+    });
+
+    it.each(["textarea", "select"])("ignores Ctrl+B in a %s", async (tag) => {
+      await mountAt("/keys");
+      const field = document.createElement(tag);
+      document.querySelector("main")?.append(field);
+
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true }));
+      await flushPromises();
+
+      expect(desktopSidebar().dataset.state).toBe("expanded");
+    });
+
+    it("ignores Ctrl+B in editable text", async () => {
+      await mountAt("/keys");
+      const editable = document.createElement("div");
+      editable.contentEditable = "true";
+      document.querySelector("main")?.append(editable);
+
+      editable.dispatchEvent(new KeyboardEvent("keydown", { key: "b", metaKey: true, bubbles: true }));
+      await flushPromises();
+
+      expect(desktopSidebar().dataset.state).toBe("expanded");
+    });
+
+    it("ignores Ctrl+B while a dialog is open", async () => {
+      localStorage.setItem("whatsNewSeenVersion", "1.8.1");
+      await mountAt("/logs");
+      expect(document.querySelector("[role='dialog']")).not.toBeNull();
+
+      document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true }));
+      await flushPromises();
+
       expect(desktopSidebar().dataset.state).toBe("expanded");
     });
 
@@ -353,22 +457,13 @@ describe("AppShell", () => {
       ]);
     });
 
-    describe("after a reload", () => {
-      afterEach(() => {
-        clearSidebarCookie();
-        vi.resetModules();
-      });
+    it("opens collapsed after a reload when it was collapsed", async () => {
+      localStorage.setItem("sidebarOpen", "false");
 
-      it("opens collapsed when it was collapsed", async () => {
-        document.cookie = "sidebar_state=false; path=/";
-        vi.resetModules();
-        const { createAppRouter: reloadedRouter } = await import("@/router");
+      await mountAt("/keys");
 
-        await mountAt("/keys", SCREEN_STUBS, reloadedRouter);
-
-        expect(desktopSidebar().dataset.state).toBe("collapsed");
-        expect(sidebarToggle().getAttribute("aria-expanded")).toBe("false");
-      });
+      expect(desktopSidebar().dataset.state).toBe("collapsed");
+      expect(sidebarToggle().getAttribute("aria-expanded")).toBe("false");
     });
   });
 
@@ -426,18 +521,6 @@ describe("AppShell", () => {
       expect(useAuthStore().isAuthenticated).toBe(true);
       expect(router.currentRoute.value.path).toBe("/keys");
     });
-
-    it("opens settings and moves focus to its heading", async () => {
-      const { router } = await mountAt("/keys");
-      await openUserMenu();
-
-      menuItem("Settings").click();
-
-      await vi.waitFor(() => expect(router.currentRoute.value.path).toBe("/settings"));
-      await vi.waitFor(() => expect(textOf(document.activeElement)).toBe("Settings"));
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(document.activeElement?.tagName).toBe("H1");
-    });
   });
 
   describe("on a phone", () => {
@@ -492,6 +575,31 @@ describe("AppShell", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(document.activeElement?.tagName).toBe("H1");
       expect(desktopSidebar().dataset.state).toBe("expanded");
+    });
+
+    it("closes the sheet when the browser goes back to another page", async () => {
+      stubViewportWidth(true);
+      const { router } = await mountAt("/keys");
+      await openSheet();
+
+      await router.push("/logs");
+      await flushPromises();
+
+      await vi.waitFor(() => expect(sheetIsOpen()).toBe(false));
+      expect(textOf(pageHeaderBar().querySelector("h1"))).toBe("Logs");
+    });
+
+    it("returns focus to the toggle when the sheet is closed with Escape", async () => {
+      stubViewportWidth(true);
+      await mountAt("/keys");
+      sidebarToggle().focus();
+      await openSheet();
+
+      document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+      await vi.waitFor(() => expect(sheetIsOpen()).toBe(false));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(document.activeElement).toBe(sidebarToggle());
     });
 
     it("does not reopen the sheet when the window narrows again", async () => {

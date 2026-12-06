@@ -187,13 +187,12 @@ describe("summary tiles", () => {
       snapshot("family", { devices: [device({ id: 3 })] }),
     ];
 
-    expect(deviceTotals(snapshots)).toEqual({ count: 3, behind: 1, summary: "2 up to date · 1 behind" });
+    expect(deviceTotals(snapshots)).toEqual({ count: 3, summary: "2 up to date · 1 behind" });
   });
 
   it("counts only the keys whose devices loaded", () => {
     expect(deviceTotals([snapshot("phone"), snapshot("family", { devices: undefined, devicesFailed: true })])).toEqual({
       count: 1,
-      behind: 0,
       summary: "1 up to date",
     });
   });
@@ -326,10 +325,10 @@ describe("summaryTiles", () => {
     ];
 
     expect(summaryTiles(snapshots, NOW)).toEqual([
-      { label: "Last sync", loading: false, time: minutesAgo(2), value: "", detail: 'Pixel 9 on "phone"', badge: "" },
-      { label: "Devices", loading: false, time: null, value: "1", detail: "1 up to date", badge: "" },
-      { label: "Libraries", loading: false, time: null, value: "40 manga", detail: "across 1 key in use", badge: "" },
-      { label: "Server backups", loading: false, time: null, value: "2.0 KB", detail: "across 1 key · next in 5 minutes", badge: "" },
+      { label: "Last sync", loading: false, time: minutesAgo(2), value: "", detail: 'Pixel 9 on "phone"' },
+      { label: "Devices", loading: false, time: null, value: "1", detail: "1 up to date" },
+      { label: "Libraries", loading: false, time: null, value: "40 manga", detail: "across 1 key in use" },
+      { label: "Server backups", loading: false, time: null, value: "2.0 KB", detail: "across 1 key · next in 5 minutes" },
     ]);
   });
 
@@ -342,24 +341,6 @@ describe("summaryTiles", () => {
       "Libraries",
       "Server backups",
     ]);
-  });
-
-  it("badges the devices tile with how many devices are behind", () => {
-    const snapshots = [
-      snapshot("phone", { devices: [device(), device({ id: 2, cursor: 3 })] }),
-      snapshot("family", { devices: [device({ id: 3, cursor: 1 })] }),
-    ];
-
-    const tiles = summaryTiles(snapshots, NOW);
-
-    expect(tile(tiles, "Devices")?.badge).toBe("2 behind");
-    expect(tiles.filter((candidate) => candidate.label !== "Devices").map((candidate) => candidate.badge)).toEqual(["", "", ""]);
-  });
-
-  it("gives no badge while the devices are loading", () => {
-    const tiles = summaryTiles([snapshot("phone", { devices: undefined, devicesPending: true })], NOW);
-
-    expect(tile(tiles, "Devices")?.badge).toBe("");
   });
 
   it("waits for every key's devices before counting them", () => {

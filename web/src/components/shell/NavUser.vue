@@ -4,13 +4,17 @@
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
           <SidebarMenuButton
+            :aria-label="username ? undefined : ACCOUNT_LABEL"
             class="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             size="lg"
+            :tooltip="state === 'collapsed' && !isMobile ? username || ACCOUNT_LABEL : undefined"
           >
             <Avatar aria-hidden="true" class="rounded-lg">
-              <AvatarFallback :class="AVATAR_FALLBACK_CLASS">{{ initial }}</AvatarFallback>
+              <AvatarFallback :class="AVATAR_FALLBACK_CLASS">
+                <template v-if="initial">{{ initial }}</template><User v-else class="size-4" />
+              </AvatarFallback>
             </Avatar>
-            <span class="grid flex-1 text-left leading-tight">
+            <span class="grid min-w-0 flex-1 text-left leading-tight">
               <span class="truncate font-medium">{{ username }}</span>
               <span class="truncate text-xs text-muted-foreground"> Signed in</span>
             </span>
@@ -22,12 +26,13 @@
           class="w-56 rounded-lg"
           :side="isMobile ? 'top' : 'right'"
           :side-offset="4"
-          @close-auto-focus="keepFocusAfterNavigation"
         >
           <DropdownMenuLabel class="p-0 font-normal">
             <span class="flex items-center gap-2 px-1 py-1.5 text-left">
               <Avatar aria-hidden="true" class="rounded-lg">
-                <AvatarFallback :class="AVATAR_FALLBACK_CLASS">{{ initial }}</AvatarFallback>
+                <AvatarFallback :class="AVATAR_FALLBACK_CLASS">
+                  <template v-if="initial">{{ initial }}</template><User v-else class="size-4" />
+                </AvatarFallback>
               </Avatar>
               <span class="grid min-w-0 flex-1 leading-tight">
                 <span class="truncate font-medium">{{ username }}</span>
@@ -52,13 +57,6 @@
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem v-for="link in LINKS" :key="link.name" as-child :class="ITEM_CLASS" @select="followLink">
-            <RouterLink :to="{ name: link.name }">
-              <component :is="link.icon" aria-hidden="true" />
-              {{ link.label }}
-            </RouterLink>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
           <DropdownMenuItem :class="ITEM_CLASS" :disabled="signOut.isPending.value" @select="signOut.mutate()">
             <LogOut aria-hidden="true" />
             Sign out
@@ -71,10 +69,10 @@
 
 <script lang="ts" setup>
 import { computed, useId } from "vue";
-import { RouterLink, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 import { useMutation } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
-import { ChevronsUpDown, LogOut, Settings, Sparkles } from "@lucide/vue";
+import { ChevronsUpDown, LogOut, User } from "@lucide/vue";
 import { APIClient } from "@/api/APIClient";
 import { useAuthStore } from "@/store/auth/authStore";
 import { THEME_PREFERENCES, type ThemePreference, useThemeStore } from "@/store/themeStore";
@@ -92,6 +90,7 @@ import {
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 
 const AVATAR_FALLBACK_CLASS = "rounded-lg bg-sidebar-accent text-sm font-semibold text-sidebar-accent-foreground";
+const ACCOUNT_LABEL = "Account, signed in";
 const ITEM_CLASS = "min-h-8 max-md:min-h-11 pointer-coarse:min-h-11";
 
 const THEME_OPTIONS: readonly { value: ThemePreference; label: string }[] = [
@@ -100,38 +99,18 @@ const THEME_OPTIONS: readonly { value: ThemePreference; label: string }[] = [
   { value: "system", label: "System" },
 ];
 
-const LINKS = [
-  { name: "Settings", label: "Settings", icon: Settings },
-  { name: "WhatsNew", label: "What's new", icon: Sparkles },
-] as const;
-
-const emit = defineEmits<{ navigate: [] }>();
-
 const router = useRouter();
 const authStore = useAuthStore();
 const themeStore = useThemeStore();
-const { isMobile } = useSidebar();
+const { isMobile, state } = useSidebar();
 const themeLabelId = useId();
 
 const username = computed(() => authStore.loggedInUser);
 const initial = computed(() => username.value.charAt(0).toLocaleUpperCase());
 
-let followedLink = false;
-
 const chooseTheme = (value: unknown) => {
   const preference = THEME_PREFERENCES.find((candidate) => candidate === value);
   if (preference) themeStore.setPreference(preference);
-};
-
-const followLink = () => {
-  followedLink = true;
-  emit("navigate");
-};
-
-const keepFocusAfterNavigation = (event: Event) => {
-  if (!followedLink) return;
-  followedLink = false;
-  event.preventDefault();
 };
 
 const signOut = useMutation({

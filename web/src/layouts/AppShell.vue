@@ -1,5 +1,9 @@
 <template>
-  <SidebarProvider class="text-sm leading-normal text-foreground">
+  <SidebarProvider
+    class="text-sm leading-normal text-foreground"
+    :open="sidebarStore.open"
+    @update:open="sidebarStore.setOpen"
+  >
     <a
       class="sr-only rounded-md bg-background font-medium text-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-3 focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-ring"
       href="#main-content"
@@ -28,13 +32,19 @@
 <script lang="ts" setup>
 import { computed, nextTick, provide, useTemplateRef, watch } from "vue";
 import { useRoute } from "vue-router";
+import { useEventListener } from "@vueuse/core";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { useSidebarStore } from "@/store/sidebarStore";
 import AppSidebar from "@/components/shell/AppSidebar.vue";
 import SiteHeader from "@/components/shell/SiteHeader.vue";
 import { PAGE_TITLE_TARGET } from "@/components/shell/pageTitle";
 import UpdatedDialog from "@/components/whatsnew/UpdatedDialog.vue";
 
+const SIDEBAR_SHORTCUT_KEY = "b";
+const OPEN_DIALOG = "[role='dialog']:not([data-mobile='true']), [role='alertdialog']";
+
 const route = useRoute();
+const sidebarStore = useSidebarStore();
 const inset = useTemplateRef<InstanceType<typeof SidebarInset>>("inset");
 const pageBody = useTemplateRef<HTMLElement>("pageBody");
 const pageTitleSlot = useTemplateRef<HTMLElement>("pageTitleSlot");
@@ -67,4 +77,17 @@ const focusHeadingUnlessPageTookFocus = async () => {
 };
 
 watch(() => route.fullPath, focusHeadingUnlessPageTookFocus, { flush: "post" });
+
+const isEditable = (target: EventTarget | null): boolean =>
+  target instanceof HTMLInputElement ||
+  target instanceof HTMLTextAreaElement ||
+  target instanceof HTMLSelectElement ||
+  (target instanceof HTMLElement && target.isContentEditable);
+
+const keepShortcutFromSidebar = (event: KeyboardEvent) => {
+  if (event.key !== SIDEBAR_SHORTCUT_KEY || !(event.ctrlKey || event.metaKey)) return;
+  if (isEditable(event.target) || document.querySelector(OPEN_DIALOG)) event.stopPropagation();
+};
+
+useEventListener(window, "keydown", keepShortcutFromSidebar, { capture: true });
 </script>

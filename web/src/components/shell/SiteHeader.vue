@@ -8,7 +8,7 @@
     />
     <Separator class="mx-1 data-[orientation=vertical]:h-4" orientation="vertical" />
     <slot name="title" />
-    <Badge v-if="newVersion" as-child class="min-h-7 px-2.5 text-link" variant="outline">
+    <Badge v-if="newVersion" as-child class="min-h-7 px-2.5 text-link max-md:min-h-11" variant="outline">
       <RouterLink :to="{ name: 'WhatsNew' }">{{ newVersion }} available</RouterLink>
     </Badge>
   </header>
