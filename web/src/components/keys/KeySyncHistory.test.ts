@@ -91,14 +91,26 @@ const mountHistory = async (overrides: Partial<Props> = {}) => {
   return props;
 };
 
-const section = (): HTMLElement => {
-  const heading = [...document.querySelectorAll("h3")].find((h) => h.textContent?.trim() === "Sync history");
-  const container = heading?.closest<HTMLElement>("div.border-t");
-  if (!container) throw new Error("No Sync history section");
-  return container;
+const accessibleName = (element: Element): string => {
+  const labelledBy = element.getAttribute("aria-labelledby");
+  const label = labelledBy ? document.getElementById(labelledBy)?.textContent : element.getAttribute("aria-label");
+  return (label ?? "").trim();
 };
 
-const rows = (): HTMLElement[] => [...section().querySelectorAll<HTMLElement>("li")];
+const byRole = (root: ParentNode, selector: string, name: string): HTMLElement => {
+  const found = [...root.querySelectorAll<HTMLElement>(selector)].find((element) => accessibleName(element) === name);
+  if (!found) throw new Error(`No ${selector} named ${name}`);
+  return found;
+};
+
+const section = (): HTMLElement => byRole(document, "section", "Sync history");
+
+const heading = (): HTMLElement | undefined =>
+  [...section().querySelectorAll<HTMLElement>("h1, h2, h3, h4, [role='heading']")].find(
+    (element) => element.textContent?.trim() === "Sync history",
+  );
+
+const rows = (): HTMLElement[] => [...section().querySelectorAll<HTMLElement>("li, [role='listitem']")];
 
 const rowText = (row: HTMLElement): string => {
   const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
@@ -113,11 +125,7 @@ const rowText = (row: HTMLElement): string => {
 const buttonLabels = (): (string | undefined)[] =>
   [...section().querySelectorAll("button")].map((button) => button.textContent?.trim());
 
-const filterGroup = (): HTMLElement => {
-  const group = section().querySelector<HTMLElement>("[role='group'][aria-label='Syncs to show']");
-  if (!group) throw new Error("No filter group");
-  return group;
-};
+const filterGroup = (): HTMLElement => byRole(section(), "[role='group']", "Syncs to show");
 
 const chooseFilter = async (label: string) => {
   findButton(label, filterGroup()).click();
@@ -144,10 +152,11 @@ describe("KeySyncHistory", () => {
     await mountHistory();
 
     expect(rows().map(rowText)).toEqual([
-      "14:25 today Pixel sent 15 changes 12 chapters read · 2 manga added Took 3.2 s",
-      "Yesterday 22:31 Kitchen tablet was already up to date Took 8 ms",
+      "Today at 14:25 Pixel sent 15 changes 12 chapters read · 2 manga added Took 3.2 s",
+      "Yesterday at 22:31 Kitchen tablet was already up to date Took 8 ms",
       "2 December 2026 at 09:04 Pixel could not sync: the upload was over the size limit Took 8 ms",
     ]);
+    expect(heading()?.tagName).toBe("H3");
     const time = rows()[0]?.querySelector("time");
     expect(time?.getAttribute("datetime")).toBe(new Date(2026, 11, 7, 14, 25).toISOString());
     expect(sync.log).toHaveBeenCalledExactlyOnceWith("key1", { filter: "all" });
@@ -176,7 +185,7 @@ describe("KeySyncHistory", () => {
     await chooseFilter("Failed");
 
     expect(sync.log).toHaveBeenLastCalledWith("key1", { filter: "failed" });
-    expect(rows().map(rowText)).toEqual(["14:25 today Pixel could not sync Took 8 ms"]);
+    expect(rows().map(rowText)).toEqual(["Today at 14:25 Pixel could not sync Took 8 ms"]);
 
     await chooseFilter("With changes");
 
@@ -209,7 +218,72 @@ describe("KeySyncHistory", () => {
     findButton("Show earlier syncs", section()).click();
     await flushPromises();
 
-    expect(document.body.textContent).toContain("Could not load earlier syncs. Try again.");
+    expect(document.body.textContent).toContain("Could not load earlier syncs");
+    expect(document.body.textContent).not.toContain("Try again");
+    expect(rows()).toHaveLength(2);
+    expect(buttonLabels()).toContain("Show earlier syncs");
+  });
+
+  it("disables the button while earlier syncs load", async () => {
+    let deliver: (value: SyncLogPage) => void = () => {};
+    sync.log.mockImplementation((_key: string, { before }: { before?: number }) =>
+      before
+        ? new Promise<SyncLogPage>((resolve) => {
+            deliver = resolve;
+          })
+        : Promise.resolve(page([entry(3), entry(2)], 2)),
+    );
+    await mountHistory();
+
+    findButton("Show earlier syncs", section()).click();
+    await flushPromises();
+
+    expect(findButton("Show earlier syncs", section()).disabled).toBe(true);
+
+    deliver(page([entry(1)]));
+    await flushPromises();
+
+    expect(rows()).toHaveLength(3);
+  });
+
+  it("keeps the rows on screen, marked busy, while another filter loads", async () => {
+    let deliver: (value: SyncLogPage) => void = () => {};
+    sync.log.mockImplementation((_key: string, { filter }: { filter: SyncLogFilter }) =>
+      filter === "all"
+        ? Promise.resolve(page([entry(2), entry(1)]))
+        : new Promise<SyncLogPage>((resolve) => {
+            deliver = resolve;
+          }),
+    );
+    await mountHistory();
+
+    await chooseFilter("Failed");
+
+    expect(rows()).toHaveLength(2);
+    expect(section().querySelector("ul")?.getAttribute("aria-busy")).toBe("true");
+    expect(section().textContent).not.toContain("Loading sync history");
+
+    deliver(page([entry(1, { status: "failed" })]));
+    await flushPromises();
+
+    expect(rows()).toHaveLength(1);
+    expect(section().querySelector("ul")?.getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("reloads only the newest page when the key's status changes", async () => {
+    sync.log.mockImplementation((_key: string, { before }: { before?: number }) =>
+      Promise.resolve(before === 2 ? page([entry(1)]) : page([entry(3), entry(2)], 2)),
+    );
+    const props = await mountHistory();
+    findButton("Show earlier syncs", section()).click();
+    await flushPromises();
+    expect(rows()).toHaveLength(3);
+    sync.log.mockClear();
+
+    props.status = status({ last_event_at: "2026-12-07T14:59:00Z", seq: 5 });
+    await flushPromises();
+
+    expect(sync.log).toHaveBeenCalledExactlyOnceWith("key1", { filter: "all" });
     expect(rows()).toHaveLength(2);
     expect(buttonLabels()).toContain("Show earlier syncs");
   });
@@ -269,7 +343,7 @@ describe("KeySyncHistory", () => {
 
     await mountHistory({ devices: [device("v2"), device("v1")] });
 
-    expect(note()?.textContent?.trim()).toBe("Devices on the older sync method are not listed. Update the app on them.");
+    expect(note()?.textContent?.trim()).toBe("Devices on the older sync method are not listed.");
     expect(note()?.hasAttribute("aria-live")).toBe(false);
     expect(rows()).toHaveLength(1);
   });

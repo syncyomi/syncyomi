@@ -1,8 +1,8 @@
 <template>
-  <div class="flex flex-col border-t border-border">
+  <section :aria-labelledby="headingId" class="flex flex-col border-t border-border">
     <div class="flex flex-col px-4 pt-4 pb-1 sm:px-6">
       <div class="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 class="text-sm leading-snug font-semibold">Sync history</h3>
+        <h3 :id="headingId" class="text-sm leading-snug font-semibold">Sync history</h3>
         <ToggleGroup
           aria-label="Syncs to show"
           :model-value="filter"
@@ -22,9 +22,7 @@
       </div>
 
       <Alert v-if="olderMethod" class="mt-2" role="note">
-        <AlertDescription>
-          Devices on the older sync method are not listed. Update the app on them.
-        </AlertDescription>
+        <AlertDescription>Devices on the older sync method are not listed.</AlertDescription>
       </Alert>
 
       <div v-if="log.isLoading.value" aria-busy="true" class="flex flex-col gap-3 py-3">
@@ -41,7 +39,7 @@
       <p v-else-if="!entries.length && !onlyOlderMethod" class="py-3 text-muted-foreground">
         {{ syncHistoryEmptyText(filter) }}
       </p>
-      <ul v-else-if="entries.length" ref="list" class="flex flex-col">
+      <ul v-else-if="entries.length" ref="list" :aria-busy="log.isPlaceholderData.value" class="flex flex-col">
         <Item
           v-for="row in rows"
           :key="row.id"
@@ -78,22 +76,22 @@
         Show earlier syncs
       </Button>
     </div>
-  </div>
+  </section>
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { focusElement } from "@/lib/focus";
-import { syncKeys, syncLogQuery } from "@/api/syncQueries";
+import { reloadNewestSyncLogPage, syncLogQuery } from "@/api/syncQueries";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import LoadError from "@/components/common/LoadError.vue";
-import { formatBackupTime } from "./syncKeyModel";
+import { backupTimeLabel, formatBackupTime } from "./syncKeyModel";
 import {
   SYNC_LOG_FILTERS,
   formatSyncDuration,
@@ -105,7 +103,6 @@ import {
   syncDeviceLabel,
   syncHistoryEmptyText,
   syncSentence,
-  syncTimeLabel,
 } from "./syncHistoryModel";
 
 const props = defineProps<{
@@ -115,6 +112,7 @@ const props = defineProps<{
   fetchedAt: number;
 }>();
 
+const headingId = useId();
 const queryClient = useQueryClient();
 const list = useTemplateRef<HTMLElement>("list");
 const filter = ref<SyncLogFilter>("all");
@@ -125,7 +123,7 @@ const rows = computed(() =>
   entries.value.map((entry) => ({
     id: entry.id,
     startedAt: entry.started_at,
-    time: syncTimeLabel(entry.started_at, props.fetchedAt),
+    time: backupTimeLabel(entry.started_at, props.fetchedAt),
     fullTime: formatBackupTime(entry.started_at),
     device: syncDeviceLabel(entry),
     sentence: syncSentence(entry),
@@ -145,7 +143,7 @@ const showEarlier = async () => {
   const shown = entries.value.length;
   const result = await log.fetchNextPage();
   if (result.isError) {
-    toast.error("Could not load earlier syncs. Try again.");
+    toast.error("Could not load earlier syncs");
     return;
   }
   await nextTick();
@@ -155,7 +153,7 @@ const showEarlier = async () => {
 watch(
   () => syncActivityStamp(props.status),
   (_stamp, previous) => {
-    if (previous !== undefined) void queryClient.invalidateQueries({ queryKey: syncKeys.log(props.keyValue) });
+    if (previous !== undefined) void reloadNewestSyncLogPage(queryClient, props.keyValue);
   },
 );
 </script>
