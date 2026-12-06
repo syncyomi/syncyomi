@@ -8,13 +8,14 @@ import { ApiError } from "@/api/ApiError";
 import { dialog, findButton, isDialogOpen, mountWithProviders } from "@/test/mountWithProviders";
 import { createTestRouter } from "@/test/testRouter";
 
-const { sync } = vi.hoisted(() => {
+const { sync, config } = vi.hoisted(() => {
   window.APP = { baseUrl: "/" };
-  return { sync: { status: vi.fn(), devices: vi.fn() } };
+  return { sync: { status: vi.fn(), devices: vi.fn() }, config: { get: vi.fn() } };
 });
 
-vi.mock("@/api/APIClient", () => ({ APIClient: { sync } }));
+vi.mock("@/api/APIClient", () => ({ APIClient: { sync, config } }));
 
+import { CONFIG_KEY } from "@/api/configQueries";
 import ConnectDeviceDialog from "./ConnectDeviceDialog.vue";
 
 const KEY = "0123456789abcdef0123456789ab3f9a";
@@ -48,6 +49,21 @@ const status = (extra: Partial<SyncStatus> = {}): SyncStatus => ({
   ...extra,
 });
 
+const serverConfig = (networkAddresses: string[]): Config => ({
+  host: "0.0.0.0",
+  port: 8282,
+  log_level: "INFO",
+  log_path: "",
+  log_max_size: 50,
+  log_max_backups: 3,
+  base_url: "/",
+  check_for_updates: false,
+  version: "dev",
+  commit: "",
+  date: "",
+  network_addresses: networkAddresses,
+});
+
 const mountDialog = async (queryClient = new QueryClient()) => {
   const router = await createTestRouter("/keys");
   const props = reactive({
@@ -71,6 +87,16 @@ const TOO_LARGE = "The upload is larger than the server's limit. Raise syncMaxBo
 
 const text = (): string => (dialog().textContent ?? "").replace(/\s+/g, " ");
 
+const serverAddress = (): HTMLElement => {
+  const term = [...dialog().querySelectorAll("dt")].find((dt) => dt.textContent?.trim() === "Server address");
+  const definition = term?.nextElementSibling;
+  if (!(definition instanceof HTMLElement)) throw new Error("No server address in the dialog");
+  return definition;
+};
+
+const copyableAddresses = (): string[] =>
+  [...serverAddress().querySelectorAll("code")].map((code) => code.textContent?.trim() ?? "");
+
 const visitAt = (url: string) => {
   Reflect.get(window, "happyDOM").setURL(url);
 };
@@ -90,6 +116,8 @@ describe("ConnectDeviceDialog", () => {
     sync.devices.mockReset();
     sync.status.mockResolvedValue(status());
     sync.devices.mockResolvedValue([device()]);
+    config.get.mockReset();
+    config.get.mockResolvedValue(serverConfig([]));
   });
 
   afterEach(() => {
@@ -218,10 +246,73 @@ describe("ConnectDeviceDialog", () => {
 
     await mountDialog();
 
-    expect(text()).toContain(
-      "A phone can't reach this address. In the app, use your network address or domain, such as http://192.168.1.20:8282.",
+    expect(dialog().querySelector("[role='note']")?.textContent?.trim()).toBe(
+      "A phone can't reach localhost. Use this server's network address or domain.",
     );
     expect(() => findButton(/^Copy\sserver address/, dialog())).toThrow();
+    expect(serverAddress().querySelector("code")).toBeNull();
+    expect(text()).not.toContain("192.168.1.20");
+  });
+
+  it("offers the network address the server found when opened on localhost", async () => {
+    visitAt("http://localhost:8282/keys");
+    config.get.mockResolvedValue(serverConfig(["192.168.0.14"]));
+
+    await mountDialog();
+
+    expect(copyableAddresses()).toEqual(["http://192.168.0.14:8282"]);
+    expect(findButton(/^Copy\sserver address$/, dialog())).toBeTruthy();
+    expect(serverAddress().textContent).toContain("This computer's address on your network.");
+    expect(serverAddress().textContent).not.toContain("Or, on another network:");
+    expect(dialog().querySelector("[role='note']")).toBeNull();
+    expect(text()).not.toContain("192.168.1.20");
+  });
+
+  it("lists the other addresses the server found under the first", async () => {
+    visitAt("http://127.0.0.1:8282/keys");
+    config.get.mockResolvedValue(serverConfig(["192.168.0.14", "10.0.0.5", "100.101.102.103"]));
+
+    await mountDialog();
+
+    expect(copyableAddresses()).toEqual([
+      "http://192.168.0.14:8282",
+      "http://10.0.0.5:8282",
+      "http://100.101.102.103:8282",
+    ]);
+    expect(serverAddress().textContent).toContain("Or, on another network:");
+    const copyButtons = [...serverAddress().querySelectorAll("button")].map((button) => button.textContent?.trim());
+    expect(copyButtons).toHaveLength(3);
+    expect(new Set(copyButtons).size).toBe(3);
+  });
+
+  it("shows the address from the config it already has without waiting for a fresh one", async () => {
+    visitAt("http://localhost:8282/keys");
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(CONFIG_KEY, serverConfig(["192.168.0.14"]));
+    config.get.mockReturnValue(new Promise(() => {}));
+
+    await mountDialog(queryClient);
+
+    expect(copyableAddresses()).toEqual(["http://192.168.0.14:8282"]);
+    expect(dialog().querySelector("[role='note']")).toBeNull();
+  });
+
+  it("explains that a phone can't reach localhost while the server's addresses are unknown", async () => {
+    visitAt("http://localhost:8282/keys");
+    config.get.mockRejectedValue(new ApiError("", 500));
+
+    await mountDialog();
+
+    expect(dialog().querySelector("[role='note']")?.textContent).toContain("A phone can't reach localhost.");
+    expect(() => findButton(/^Copy\sserver address/, dialog())).toThrow();
+  });
+
+  it("offers the address the page was opened on even when the server found others", async () => {
+    config.get.mockResolvedValue(serverConfig(["10.0.0.5"]));
+
+    await mountDialog();
+
+    expect(copyableAddresses()).toEqual(["http://192.168.1.20:8282"]);
   });
 
   it("keeps lists announced as lists once their markers are gone", async () => {

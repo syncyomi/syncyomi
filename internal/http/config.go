@@ -10,17 +10,18 @@ import (
 )
 
 type configJson struct {
-	Host            string `json:"host"`
-	Port            int    `json:"port"`
-	LogLevel        string `json:"log_level"`
-	LogPath         string `json:"log_path"`
-	LogMaxSize      int    `json:"log_max_size"`
-	LogMaxBackups   int    `json:"log_max_backups"`
-	BaseURL         string `json:"base_url"`
-	CheckForUpdates bool   `json:"check_for_updates"`
-	Version         string `json:"version"`
-	Commit          string `json:"commit"`
-	Date            string `json:"date"`
+	Host             string   `json:"host"`
+	Port             int      `json:"port"`
+	LogLevel         string   `json:"log_level"`
+	LogPath          string   `json:"log_path"`
+	LogMaxSize       int      `json:"log_max_size"`
+	LogMaxBackups    int      `json:"log_max_backups"`
+	BaseURL          string   `json:"base_url"`
+	CheckForUpdates  bool     `json:"check_for_updates"`
+	Version          string   `json:"version"`
+	Commit           string   `json:"commit"`
+	Date             string   `json:"date"`
+	NetworkAddresses []string `json:"network_addresses"`
 }
 
 type configHandler struct {
@@ -45,20 +46,32 @@ func (h configHandler) Routes(r chi.Router) {
 
 func (h configHandler) getConfig(w http.ResponseWriter, r *http.Request) {
 	conf := configJson{
-		Host:            h.cfg.Config.Host,
-		Port:            h.cfg.Config.Port,
-		LogLevel:        h.cfg.Config.LogLevel,
-		LogPath:         h.cfg.Config.LogPath,
-		LogMaxSize:      h.cfg.Config.LogMaxSize,
-		LogMaxBackups:   h.cfg.Config.LogMaxBackups,
-		BaseURL:         h.cfg.Config.BaseURL,
-		CheckForUpdates: h.cfg.Config.CheckForUpdates,
-		Version:         h.server.version,
-		Commit:          h.server.commit,
-		Date:            h.server.date,
+		Host:             h.cfg.Config.Host,
+		Port:             h.cfg.Config.Port,
+		LogLevel:         h.cfg.Config.LogLevel,
+		LogPath:          h.cfg.Config.LogPath,
+		LogMaxSize:       h.cfg.Config.LogMaxSize,
+		LogMaxBackups:    h.cfg.Config.LogMaxBackups,
+		BaseURL:          h.cfg.Config.BaseURL,
+		CheckForUpdates:  h.cfg.Config.CheckForUpdates,
+		Version:          h.server.version,
+		Commit:           h.server.commit,
+		Date:             h.server.date,
+		NetworkAddresses: h.networkAddresses(),
 	}
 
 	render.JSON(w, r, conf)
+}
+
+func (h configHandler) networkAddresses() []string {
+	addresses, err := h.server.networkAddresses()
+	if err != nil {
+		h.server.log.Debug().Err(err).Msg("could not list the network addresses of this computer")
+	}
+	if addresses == nil {
+		return []string{}
+	}
+	return addresses
 }
 
 func (h configHandler) updateConfig(w http.ResponseWriter, r *http.Request) {

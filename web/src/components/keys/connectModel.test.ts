@@ -143,18 +143,43 @@ describe("detectConnection", () => {
 });
 
 describe("connectAddress", () => {
+  const LOOPBACK_ORIGINS = [
+    "http://localhost:8282",
+    "http://app.localhost:8282",
+    "http://127.0.0.1:8282",
+    "http://127.4.5.6:8282",
+    "http://[::1]:8282",
+    "http://[::ffff:127.0.0.1]:8282",
+    "http://0.0.0.0:8282",
+    "http://localhost.:8282",
+    "http://foo.localhost.:8282",
+  ];
+
+  it.each(LOOPBACK_ORIGINS)("offers the detected network address in place of %s", (origin) => {
+    expect(connectAddress(origin, "/", ["192.168.0.14"])).toEqual({
+      kind: "network",
+      addresses: ["http://192.168.0.14:8282"],
+    });
+  });
+
   it.each([
-    ["http://localhost:8282", "/", "http://192.168.1.20:8282"],
-    ["http://app.localhost:8282", "/", "http://192.168.1.20:8282"],
-    ["http://127.0.0.1:8282", "/syncyomi/", "http://192.168.1.20:8282/syncyomi"],
-    ["http://127.4.5.6", "/", "http://192.168.1.20"],
-    ["http://[::1]:8282", "/", "http://192.168.1.20:8282"],
-    ["http://[::ffff:127.0.0.1]:8282", "/", "http://192.168.1.20:8282"],
-    ["http://0.0.0.0:8282", "/sync/", "http://192.168.1.20:8282/sync"],
-    ["http://localhost.:8282", "/", "http://192.168.1.20:8282"],
-    ["http://foo.localhost.:8282", "/", "http://192.168.1.20:8282"],
-  ])("does not offer %s with base %s, and gives an example with its port and path", (origin, base, example) => {
-    expect(connectAddress(origin, base)).toEqual({ kind: "this-computer", example });
+    ["http://localhost:8282", "/syncyomi/", "http://10.0.0.5:8282/syncyomi"],
+    ["https://localhost:8443", "/", "https://10.0.0.5:8443"],
+    ["https://127.0.0.1", "/sync/", "https://10.0.0.5/sync"],
+    ["http://localhost", "/", "http://10.0.0.5"],
+  ])("keeps the scheme, port and base path of %s with base %s", (origin, base, address) => {
+    expect(connectAddress(origin, base, ["10.0.0.5"])).toEqual({ kind: "network", addresses: [address] });
+  });
+
+  it("offers every detected address in the order the server gave them", () => {
+    expect(connectAddress("http://localhost:8282", "/", ["192.168.0.14", "10.0.0.5", "100.101.102.103"])).toEqual({
+      kind: "network",
+      addresses: ["http://192.168.0.14:8282", "http://10.0.0.5:8282", "http://100.101.102.103:8282"],
+    });
+  });
+
+  it.each(LOOPBACK_ORIGINS)("does not offer %s and has no address to suggest when none was detected", (origin) => {
+    expect(connectAddress(origin, "/", [])).toEqual({ kind: "this-computer" });
   });
 
   it.each([
@@ -162,8 +187,8 @@ describe("connectAddress", () => {
     ["http://[fd00::20]:8282", "/", "http://[fd00::20]:8282"],
     ["https://sync.example.com", "/", "https://sync.example.com"],
     ["https://example.com", "/syncyomi/", "https://example.com/syncyomi"],
-  ])("offers %s with base %s as %s", (origin, base, address) => {
-    expect(connectAddress(origin, base)).toEqual({ kind: "reachable", address });
+  ])("offers %s with base %s as %s, whatever the server detected", (origin, base, address) => {
+    expect(connectAddress(origin, base, ["10.0.0.5"])).toEqual({ kind: "reachable", address });
   });
   it("takes a device created after the dialog opened as new even when it is in the starting list", () => {
     const openedAt = Date.parse("2026-12-06T12:00:00Z");

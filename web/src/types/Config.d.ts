@@ -12,6 +12,7 @@ interface Config {
   version: string;
   commit: string;
   date: string;
+  network_addresses: string[];
 }
 
 interface ConfigUpdate {

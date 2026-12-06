@@ -36,7 +36,7 @@
                 <div class="flex flex-wrap items-stretch gap-4">
                   <div
                     aria-label="QR code with the API key"
-                    class="shrink-0 overflow-hidden rounded-lg bg-white"
+                    class="shrink-0 self-start overflow-hidden rounded-lg bg-white"
                     role="img"
                   >
                     <Qrcode
@@ -55,9 +55,21 @@
                       <dd v-if="address.kind === 'reachable'">
                         <CopyField subject="server address" :value="address.address" />
                       </dd>
+                      <dd v-else-if="address.kind === 'network'" class="flex flex-col gap-1">
+                        <CopyField subject="server address" :value="address.addresses[0]" />
+                        <p class="text-[13px] text-muted-foreground">This computer's address on your network.</p>
+                        <template v-if="otherAddresses.length > 0">
+                          <p class="mt-2 text-[13px] text-muted-foreground">Or, on another network:</p>
+                          <CopyField
+                            v-for="other in otherAddresses"
+                            :key="other"
+                            :subject="`server address ${other}`"
+                            :value="other"
+                          />
+                        </template>
+                      </dd>
                       <dd v-else class="text-sm text-muted-foreground" role="note">
-                        A phone can't reach this address. In the app, use your network address or domain, such as
-                        <code class="font-mono text-[13px] break-all text-foreground">{{ address.example }}</code>.
+                        A phone can't reach localhost. Use this server's network address or domain.
                       </dd>
                     </div>
                     <div class="flex flex-col gap-1">
@@ -144,6 +156,8 @@ import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { RouterLink } from "vue-router";
 import { ChevronDownIcon } from "@lucide/vue";
 import Qrcode from "qrcode.vue";
+import { useQuery } from "@tanstack/vue-query";
+import { configQuery } from "@/api/configQueries";
 import { cn } from "@/lib/utils";
 import { baseUrl } from "@/utils";
 import { Button } from "@/components/ui/button";
@@ -185,7 +199,11 @@ watch(helpOpen, async (isOpen) => {
   showHelp();
 });
 
-const address = computed(() => connectAddress(window.location.origin, baseUrl()));
+const { data: config } = useQuery(configQuery);
+const address = computed(() =>
+  connectAddress(window.location.origin, baseUrl(), config.value?.network_addresses ?? []),
+);
+const otherAddresses = computed(() => (address.value.kind === "network" ? address.value.addresses.slice(1) : []));
 
 watch(open, (isOpen) => {
   if (isOpen) return;

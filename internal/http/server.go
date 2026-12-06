@@ -8,6 +8,7 @@ import (
 	"github.com/SyncYomi/SyncYomi/internal/database"
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/SyncYomi/SyncYomi/internal/logger"
+	"github.com/SyncYomi/SyncYomi/internal/netaddr"
 	"github.com/SyncYomi/SyncYomi/web"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -46,6 +47,8 @@ type Server struct {
 	passkeyService      passkeyService
 
 	syncService syncService
+
+	networkAddresses func() ([]string, error)
 
 	streamRecheckInterval time.Duration
 }
@@ -92,6 +95,8 @@ func NewServer(
 		updateService:       updateSvc,
 		syncService:         syncService,
 		passkeyService:      passkeySvc,
+
+		networkAddresses: netaddr.Lookup,
 	}
 }
 
