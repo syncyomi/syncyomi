@@ -33,10 +33,13 @@ func (j *CheckUpdatesJob) Run() {
 			j.Log.Info().Msgf("a new release has been found: %v Consider updating.", newRelease.TagName)
 
 			j.NotifSvc.Send(domain.NotificationEventAppUpdateAvailable, domain.NotificationPayload{
-				Subject:   "New update available!",
-				Message:   newRelease.TagName,
 				Event:     domain.NotificationEventAppUpdateAvailable,
 				Timestamp: time.Now(),
+				Update: &domain.NotificationUpdate{
+					CurrentVersion: j.Version,
+					NewVersion:     newRelease.TagName,
+					ReleaseURL:     newRelease.HtmlURL,
+				},
 			})
 		}
 

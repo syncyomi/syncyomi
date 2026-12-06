@@ -56,13 +56,13 @@ func webhookSettings(url, token string) domain.Notification {
 	}
 }
 
-func TestWebhookSender_SendPostsJSON(t *testing.T) {
+func TestWebhookSender_KeepsTheLegacyFields(t *testing.T) {
 	srv, rec := newRecordingServer(t, http.StatusOK, "")
 	sender := NewWebhookSender(zerolog.Nop(), webhookSettings(srv.URL, ""))
 	timestamp := time.Date(2026, 10, 10, 12, 30, 0, 0, time.FixedZone("plus2", 2*60*60))
 	payload := domain.NotificationPayload{
-		Subject:   "Sync Completed Successfully!",
-		Message:   "Sync Completed BETWEEN **DEVICE** AND SERVER",
+		Title:     "Sync completed",
+		Summary:   "Pixel 9 finished syncing to phone.",
 		Event:     domain.NotificationEventSyncSuccess,
 		Timestamp: timestamp,
 	}
@@ -81,18 +81,26 @@ func TestWebhookSender_SendPostsJSON(t *testing.T) {
 	if rec.userAgent != "SyncYomi" {
 		t.Errorf("User-Agent: got %q, want SyncYomi", rec.userAgent)
 	}
-	var got webhookPayload
+	var got map[string]any
 	if err := json.Unmarshal(rec.body, &got); err != nil {
 		t.Fatalf("decode body %q: %v", rec.body, err)
 	}
-	want := webhookPayload{
-		Event:     "SYNC_SUCCESS",
-		Subject:   payload.Subject,
-		Message:   payload.Message,
-		Timestamp: timestamp.UTC().Format(time.RFC3339),
+	legacy := map[string]any{
+		"event":     "SYNC_SUCCESS",
+		"subject":   "Sync completed",
+		"message":   "Pixel 9 finished syncing to phone.",
+		"timestamp": "2026-10-10T10:30:00Z",
 	}
-	if got != want {
-		t.Errorf("body: got %+v, want %+v", got, want)
+	for field, want := range legacy {
+		if got[field] != want {
+			t.Errorf("%s: got %v, want %v", field, got[field], want)
+		}
+	}
+	if got["version"] != float64(2) {
+		t.Errorf("version: got %v, want 2", got["version"])
+	}
+	if len(got) != len(legacy)+1 {
+		t.Errorf("body %s: want unknown parts left out", rec.body)
 	}
 }
 

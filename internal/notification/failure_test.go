@@ -58,7 +58,7 @@ func senderFixtures() []senderFixture {
 					Enabled: true,
 					Events:  events,
 					Webhook: serverURL + "/api/webhooks/1122334455667788/discordSecretToken_xyz-123",
-				})
+				}, "1.8.1")
 			},
 		},
 		{
@@ -146,8 +146,8 @@ func closedServerURL(t *testing.T) string {
 
 func testPayload() domain.NotificationPayload {
 	return domain.NotificationPayload{
-		Subject: "Sync Completed Successfully!",
-		Message: "Sync Completed",
+		Title:   "Sync completed",
+		Summary: "Pixel 9 finished syncing to phone.",
 		Event:   domain.NotificationEventSyncSuccess,
 	}
 }

@@ -1,13 +1,12 @@
 package notification
 
 import (
-	"bytes"
-	"crypto/tls"
 	"encoding/json"
+	"slices"
+	"time"
+
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/rs/zerolog"
-	"net/http"
-	"time"
 )
 
 type notifiarrMessage struct {
@@ -20,9 +19,11 @@ type notifiarrMessageData struct {
 	Message   string                   `json:"message"`
 	Event     domain.NotificationEvent `json:"event"`
 	Timestamp time.Time                `json:"timestamp"`
+	structuredParts
 }
 
 type notifiarrSender struct {
+	poster
 	log      zerolog.Logger
 	Settings domain.Notification
 	baseURL  string
@@ -30,6 +31,7 @@ type notifiarrSender struct {
 
 func NewNotifiarrSender(log zerolog.Logger, settings domain.Notification) domain.NotificationSender {
 	return &notifiarrSender{
+		poster:   newPoster(),
 		log:      log.With().Str("sender", "notifiarr").Str("name", settings.Name).Logger(),
 		Settings: settings,
 		baseURL:  "https://notifiarr.com/api/v1/notification/syncyomi",
@@ -39,88 +41,37 @@ func NewNotifiarrSender(log zerolog.Logger, settings domain.Notification) domain
 func (s *notifiarrSender) Send(event domain.NotificationEvent, payload domain.NotificationPayload) error {
 	d := newDelivery(s.log, event, s.Settings.APIKey)
 
-	m := notifiarrMessage{
+	body, err := json.Marshal(notifiarrMessage{
 		Event: string(event),
-		Data:  s.buildMessage(payload),
-	}
-
-	jsonData, err := json.Marshal(m)
+		Data: notifiarrMessageData{
+			Subject:         payload.Title,
+			Message:         summaryWithCause(payload),
+			Event:           event,
+			Timestamp:       payload.Timestamp.UTC(),
+			structuredParts: structured(payload),
+		},
+	})
 	if err != nil {
 		return d.fail("could not marshal data", err, "")
 	}
 
-	req, err := http.NewRequest(http.MethodPost, s.baseURL, bytes.NewBuffer(jsonData))
-	if err != nil {
-		return d.invalidAddress()
+	headers := map[string]string{
+		"Content-Type": "application/json",
+		"User-Agent":   "SyncYomi",
+		"X-API-Key":    s.Settings.APIKey,
 	}
 
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "SyncYomi")
-	req.Header.Set("X-API-Key", s.Settings.APIKey)
-
-	t := &http.Transport{
-		TLSClientConfig: &tls.Config{
-			InsecureSkipVerify: true,
-		},
-	}
-
-	client := http.Client{Transport: t, Timeout: 30 * time.Second}
-	res, err := client.Do(req)
-	if err != nil {
-		return d.fail("could not make request", err, req.URL.Host)
-	}
-	defer res.Body.Close()
-
-	summary := d.response(res)
-
-	if res.StatusCode != http.StatusOK {
-		return d.badStatus(res, summary)
-	}
-
-	s.log.Debug().Msg("notification successfully sent to notifiarr")
-
-	return nil
+	return s.post(d, outgoing{url: s.baseURL, headers: headers, body: body, delivered: onlyOK})
 }
 
 func (s *notifiarrSender) CanSend(event domain.NotificationEvent) bool {
-	if s.isEnabled() && s.isEnabledEvent(event) {
-		return true
+	if !s.Settings.Enabled || !slices.Contains(s.Settings.Events, string(event)) {
+		return false
 	}
-	return false
-}
-
-func (s *notifiarrSender) isEnabled() bool {
-	if s.Settings.Enabled {
-		if s.Settings.APIKey == "" {
-			s.log.Warn().Msg("notifiarr missing api key")
-			return false
-		}
-
-		return true
-	}
-	return false
-}
-
-func (s *notifiarrSender) isEnabledEvent(event domain.NotificationEvent) bool {
-	for _, e := range s.Settings.Events {
-		if e == string(event) {
-			return true
-		}
+	if s.Settings.APIKey == "" {
+		s.log.Warn().Msg("notifiarr missing api key")
+		return false
 	}
 
-	return false
-}
-
-func (s *notifiarrSender) buildMessage(payload domain.NotificationPayload) notifiarrMessageData {
-	m := notifiarrMessageData{
-		Event:     payload.Event,
-		Timestamp: payload.Timestamp,
-	}
-
-	if payload.Subject != "" && payload.Message != "" {
-		m.Subject = payload.Subject
-		m.Message = payload.Message
-	}
-
-	return m
+	return true
 }

@@ -236,10 +236,9 @@ func (s *Service) FinishRegistration(ctx context.Context, ceremonyID string, r *
 	passkey.CreatedAt = s.now()
 
 	s.notifier.Send(domain.NotificationEventPasskeyAdded, domain.NotificationPayload{
-		Subject:   "Passkey added",
-		Message:   fmt.Sprintf("A passkey named %s was added for the web UI", started.name),
 		Event:     domain.NotificationEventPasskeyAdded,
 		Timestamp: s.now(),
+		Passkey:   &domain.NotificationPasskey{Name: started.name},
 	})
 
 	return &passkey, nil

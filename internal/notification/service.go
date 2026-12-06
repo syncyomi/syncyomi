@@ -26,14 +26,16 @@ type service struct {
 	repo      domain.NotificationRepo
 	senders   []domain.NotificationSender
 	testPause time.Duration
+	opts      Options
 }
 
-func NewService(log logger.Logger, repo domain.NotificationRepo) Service {
+func NewService(log logger.Logger, repo domain.NotificationRepo, opts Options) Service {
 	s := &service{
 		log:       log.With().Str("module", "notification").Logger(),
 		repo:      repo,
 		senders:   []domain.NotificationSender{},
 		testPause: time.Second,
+		opts:      opts,
 	}
 
 	s.registerSenders()
@@ -128,7 +130,7 @@ func (s *service) registerSenders() {
 		if n.Enabled {
 			switch n.Type {
 			case domain.NotificationTypeDiscord:
-				s.senders = append(s.senders, NewDiscordSender(s.log, n))
+				s.senders = append(s.senders, NewDiscordSender(s.log, n, s.opts.Version))
 			case domain.NotificationTypeNotifiarr:
 				s.senders = append(s.senders, NewNotifiarrSender(s.log, n))
 			case domain.NotificationTypeTelegram:
@@ -150,20 +152,20 @@ func validate(n domain.Notification) error {
 	return nil
 }
 
-// Send notifications
 func (s *service) Send(event domain.NotificationEvent, payload domain.NotificationPayload) {
-	if len(s.senders) > 0 {
-		s.log.Debug().Msgf("sending notification for %v", string(event))
+	senders := s.senders
+	if len(senders) == 0 {
+		return
 	}
 
-	go func() {
-		for _, sender := range s.senders {
-			// check if sender is active and have notification types
-			if sender.CanSend(event) {
-				sender.Send(event, payload)
-			}
+	s.log.Debug().Msgf("sending notification for %v", string(event))
+	prepared := s.opts.prepare(event, payload)
+
+	for _, sender := range senders {
+		if sender.CanSend(event) {
+			go func() { _ = sender.Send(event, prepared) }()
 		}
-	}()
+	}
 }
 
 func (s *service) Test(ctx context.Context, notification domain.Notification) error {
@@ -173,24 +175,11 @@ func (s *service) Test(ctx context.Context, notification domain.Notification) er
 
 	var agent domain.NotificationSender
 
-	events := []domain.NotificationPayload{
-		{
-			Subject:   "Test: Sync completed",
-			Message:   "Your library finished syncing from device **Pixel 9**. All set with **phone**.",
-			Event:     domain.NotificationEventSyncSuccess,
-			Timestamp: time.Now(),
-		},
-		{
-			Subject:   "Test: Sync failed",
-			Message:   "Sync didn’t complete for **phone** from device **Pixel 9**. The connection dropped during the upload.",
-			Event:     domain.NotificationEventSyncFailed,
-			Timestamp: time.Now(),
-		},
-	}
+	events := s.opts.samples(time.Now())
 
 	switch notification.Type {
 	case domain.NotificationTypeDiscord:
-		agent = NewDiscordSender(s.log, notification)
+		agent = NewDiscordSender(s.log, notification, s.opts.Version)
 	case domain.NotificationTypeNotifiarr:
 		agent = NewNotifiarrSender(s.log, notification)
 	case domain.NotificationTypeTelegram:

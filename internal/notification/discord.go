@@ -1,159 +1,178 @@
 package notification
 
 import (
-	"bytes"
-	"crypto/tls"
 	"encoding/json"
-	"net/http"
+	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/rs/zerolog"
 )
 
-type DiscordMessage struct {
-	Content interface{}     `json:"content"`
-	Embeds  []DiscordEmbeds `json:"embeds,omitempty"`
+const (
+	discordUsername         = "SyncYomi"
+	discordTitleLimit       = 256
+	discordDescriptionLimit = 4096
+	discordFieldLimit       = 1024
+	discordEmbedLimit       = 6000
+	discordCodeOpen         = "```\n"
+	discordCodeClose        = "\n```"
+
+	discordBlue   = 0x58b9ff
+	discordRed    = 0xed4245
+	discordGreen  = 0x57f287
+	discordGray   = 0x99aab5
+	discordYellow = 0xffff00
+)
+
+type discordMessage struct {
+	Username        string                 `json:"username"`
+	Embeds          []discordEmbed         `json:"embeds"`
+	AllowedMentions discordAllowedMentions `json:"allowed_mentions"`
 }
 
-type DiscordEmbeds struct {
-	Title       string                `json:"title"`
-	Description string                `json:"description"`
-	Color       int                   `json:"color"`
-	Fields      []DiscordEmbedsFields `json:"fields,omitempty"`
-	Timestamp   time.Time             `json:"timestamp"`
+type discordAllowedMentions struct {
+	Parse []string `json:"parse"`
 }
-type DiscordEmbedsFields struct {
+
+type discordEmbed struct {
+	Title       string         `json:"title"`
+	URL         string         `json:"url,omitempty"`
+	Description string         `json:"description"`
+	Color       int            `json:"color"`
+	Fields      []discordField `json:"fields,omitempty"`
+	Timestamp   string         `json:"timestamp"`
+	Footer      discordFooter  `json:"footer"`
+}
+
+type discordField struct {
 	Name   string `json:"name"`
 	Value  string `json:"value"`
 	Inline bool   `json:"inline,omitempty"`
 }
 
-type EmbedColors int
-
-const (
-	LIGHT_BLUE  EmbedColors = 5814783  // 58b9ff
-	RED         EmbedColors = 15548997 // ed4245
-	GREEN       EmbedColors = 5763719  // 57f287
-	GRAY        EmbedColors = 10070709 // 99aab5
-	LightYellow EmbedColors = 16776960 // ffff00
-)
-
-type discordSender struct {
-	log      zerolog.Logger
-	Settings domain.Notification
+type discordFooter struct {
+	Text string `json:"text"`
 }
 
-func NewDiscordSender(log zerolog.Logger, settings domain.Notification) domain.NotificationSender {
+type discordSender struct {
+	poster
+	log      zerolog.Logger
+	Settings domain.Notification
+	version  string
+}
+
+func NewDiscordSender(log zerolog.Logger, settings domain.Notification, version string) domain.NotificationSender {
 	return &discordSender{
+		poster:   newPoster(),
 		log:      log.With().Str("sender", "discord").Str("name", settings.Name).Logger(),
 		Settings: settings,
+		version:  version,
 	}
 }
 
 func (a *discordSender) Send(event domain.NotificationEvent, payload domain.NotificationPayload) error {
 	d := newDelivery(a.log, event, urlSecrets(a.Settings.Webhook)...)
 
-	m := DiscordMessage{
-		Content: nil,
-		Embeds:  []DiscordEmbeds{a.buildEmbed(event, payload)},
-	}
-
-	jsonData, err := json.Marshal(m)
+	body, err := json.Marshal(discordMessage{
+		Username:        discordUsername,
+		Embeds:          []discordEmbed{a.buildEmbed(event, payload)},
+		AllowedMentions: discordAllowedMentions{Parse: []string{}},
+	})
 	if err != nil {
 		return d.fail("could not marshal data", err, "")
 	}
 
-	req, err := http.NewRequest(http.MethodPost, a.Settings.Webhook, bytes.NewBuffer(jsonData))
-	if err != nil {
-		return d.invalidAddress()
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-
-	t := &http.Transport{
-		TLSClientConfig: &tls.Config{
-			InsecureSkipVerify: true,
-		},
-	}
-
-	client := http.Client{Transport: t, Timeout: 30 * time.Second}
-	res, err := client.Do(req)
-	if err != nil {
-		return d.fail("could not make request", err, req.URL.Host)
-	}
-	defer res.Body.Close()
-
-	summary := d.response(res)
-
-	// discord responds with 204, Notifiarr with 204 so lets take all 200 as ok
-	if res.StatusCode >= 300 {
-		return d.badStatus(res, summary)
-	}
-
-	a.log.Debug().Msg("notification successfully sent to discord")
-
-	return nil
+	return a.post(d, outgoing{
+		url:       a.Settings.Webhook,
+		headers:   map[string]string{"Content-Type": "application/json"},
+		body:      body,
+		delivered: anySuccess,
+	})
 }
 
 func (a *discordSender) CanSend(event domain.NotificationEvent) bool {
-	if a.isEnabled() && a.isEnabledEvent(event) {
-		return true
-	}
-	return false
+	return a.Settings.Enabled && a.Settings.Webhook != "" && slices.Contains(a.Settings.Events, string(event))
 }
 
-func (a *discordSender) isEnabled() bool {
-	if a.Settings.Enabled && a.Settings.Webhook != "" {
-		return true
+func (a *discordSender) buildEmbed(event domain.NotificationEvent, payload domain.NotificationPayload) discordEmbed {
+	embed := discordEmbed{
+		Title:     discordText(payload.Title, discordTitleLimit),
+		URL:       payload.Link,
+		Color:     discordColor(event),
+		Fields:    discordFields(payload),
+		Timestamp: payload.Timestamp.UTC().Format(time.RFC3339),
+		Footer:    discordFooter{Text: strings.TrimSpace(discordUsername + " " + a.version)},
 	}
-	return false
+
+	used := utf8.RuneCountInString(embed.Title) + utf8.RuneCountInString(embed.Footer.Text)
+	for _, field := range embed.Fields {
+		used += utf8.RuneCountInString(field.Name) + utf8.RuneCountInString(field.Value)
+	}
+	embed.Description = discordText(joinLines(payload.Summary, cause(payload)), min(discordDescriptionLimit, discordEmbedLimit-used))
+
+	return embed
 }
 
-func (a *discordSender) isEnabledEvent(event domain.NotificationEvent) bool {
-	for _, e := range a.Settings.Events {
-		if e == string(event) {
-			return true
+func discordFields(payload domain.NotificationPayload) []discordField {
+	var fields []discordField
+	inline := func(name, value string) {
+		if value != "" {
+			fields = append(fields, discordField{Name: name, Value: discordText(value, discordFieldLimit), Inline: true})
 		}
 	}
 
-	return false
+	if payload.Device != nil {
+		inline("Device", payload.Device.Name)
+	}
+	if payload.Key != nil {
+		inline("Key", payload.Key.Name)
+	}
+	inline("App", appLabel(payload.Device))
+
+	if raw := detail(payload); raw != "" {
+		room := discordFieldLimit - utf8.RuneCountInString(discordCodeOpen+discordCodeClose)
+		code := escapeWithin(raw, room, discordCodeRune, utf8.RuneCountInString)
+		fields = append(fields, discordField{Name: "Details", Value: discordCodeOpen + code + discordCodeClose})
+	}
+
+	return fields
 }
 
-func (a *discordSender) buildEmbed(event domain.NotificationEvent, payload domain.NotificationPayload) DiscordEmbeds {
-
-	color := LIGHT_BLUE
+func discordColor(event domain.NotificationEvent) int {
 	switch event {
 	case domain.NotificationEventSyncStarted:
-		color = LightYellow
+		return discordYellow
 	case domain.NotificationEventSyncSuccess:
-		color = GREEN
-	case domain.NotificationEventSyncFailed:
-		color = RED
-	case domain.NotificationEventSyncError:
-		color = RED
+		return discordGreen
+	case domain.NotificationEventSyncFailed, domain.NotificationEventSyncError, domain.NotificationEventLoginBlocked:
+		return discordRed
 	case domain.NotificationEventSyncCancelled:
-		color = GRAY
-	case domain.NotificationEventLoginBlocked:
-		color = RED
-	case domain.NotificationEventTest:
-		color = LIGHT_BLUE
+		return discordGray
 	}
 
-	var fields []DiscordEmbedsFields
+	return discordBlue
+}
 
-	embed := DiscordEmbeds{
-		Title:       payload.Subject,
-		Description: "New Event!",
-		Color:       int(color),
-		Fields:      fields,
-		Timestamp:   time.Now(),
+func discordText(text string, limit int) string {
+	return escapeWithin(text, limit, discordMarkdownRune, utf8.RuneCountInString)
+}
+
+func discordMarkdownRune(r rune) string {
+	if strings.ContainsRune("\\*_~`|[]>#", r) {
+		return `\` + string(r)
 	}
 
-	if payload.Subject != "" && payload.Message != "" {
-		embed.Title = payload.Subject
-		embed.Description = payload.Message
+	return string(r)
+}
+
+// discordCodeRune follows a backtick with a zero-width space, since Discord has no escape for a fence inside a code block.
+func discordCodeRune(r rune) string {
+	if r == '`' {
+		return "`​"
 	}
 
-	return embed
+	return string(r)
 }

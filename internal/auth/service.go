@@ -53,7 +53,7 @@ type Service interface {
 	VerifyCurrentPassword(ctx context.Context, password string) error
 	ResetPassword(ctx context.Context, next string) error
 	CurrentPasswordStamp(ctx context.Context) (string, error)
-	NotifyLoginBlocked(client string)
+	NotifyLoginBlocked(client string, blockedFor time.Duration)
 }
 
 type notifier interface {
@@ -167,8 +167,6 @@ func (s *service) ChangePassword(ctx context.Context, change PasswordChange) err
 	}
 
 	s.notifier.Send(domain.NotificationEventPasswordChanged, domain.NotificationPayload{
-		Subject:   "Password changed",
-		Message:   "The web UI password was changed and all other sessions were signed out",
 		Event:     domain.NotificationEventPasswordChanged,
 		Timestamp: time.Now(),
 	})
@@ -219,13 +217,12 @@ func (s *service) CurrentPasswordStamp(ctx context.Context) (string, error) {
 	return u.PasswordStamp(), nil
 }
 
-func (s *service) NotifyLoginBlocked(client string) {
+func (s *service) NotifyLoginBlocked(client string, blockedFor time.Duration) {
 	s.log.Warn().Str("client", client).Msg("too many failed logins; client blocked")
 	s.notifier.Send(domain.NotificationEventLoginBlocked, domain.NotificationPayload{
-		Subject:   "Login blocked",
-		Message:   fmt.Sprintf("Too many failed logins from %s; further attempts from it are blocked for a while", client),
-		Event:     domain.NotificationEventLoginBlocked,
-		Timestamp: time.Now(),
+		Event:      domain.NotificationEventLoginBlocked,
+		Timestamp:  time.Now(),
+		LoginBlock: &domain.NotificationLoginBlock{Address: client, Duration: blockedFor},
 	})
 }
 

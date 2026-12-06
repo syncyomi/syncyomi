@@ -43,7 +43,7 @@ func (h authHandler) reserveAttempt(w http.ResponseWriter, client string) bool {
 	}
 
 	if reservation.justBlocked {
-		h.service.NotifyLoginBlocked(client)
+		h.service.NotifyLoginBlocked(client, reservation.retryAfter)
 	}
 
 	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(reservation.retryAfter.Seconds()))))
