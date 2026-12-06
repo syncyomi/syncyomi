@@ -75,14 +75,27 @@ func (d DeviceInfo) Key() string {
 	return d.Name
 }
 
+func isUnsafeLabelRune(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || unicode.In(r, unicode.Zl, unicode.Zp)
+}
+
+func hasVisibleRune(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool {
+		return !unicode.IsSpace(r) && !unicode.Is(unicode.Cf, r)
+	})
+}
+
 func CleanDeviceLabel(s string) string {
 	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		if isUnsafeLabelRune(r) {
 			return -1
 		}
 		return r
 	}, strings.ToValidUTF8(s, ""))
 	s = strings.TrimSpace(s)
+	if !hasVisibleRune(s) {
+		return ""
+	}
 	if utf8.RuneCountInString(s) > MaxDeviceLabelRunes {
 		s = strings.TrimSpace(string([]rune(s)[:MaxDeviceLabelRunes]))
 	}
@@ -91,7 +104,10 @@ func CleanDeviceLabel(s string) string {
 
 func NormalizeDisplayName(name string) (string, error) {
 	name = strings.TrimSpace(name)
-	if utf8.RuneCountInString(name) > MaxDeviceLabelRunes || strings.ContainsFunc(name, unicode.IsControl) {
+	if utf8.RuneCountInString(name) > MaxDeviceLabelRunes || strings.ContainsFunc(name, isUnsafeLabelRune) {
+		return "", ErrInvalidDeviceName
+	}
+	if name != "" && !hasVisibleRune(name) {
 		return "", ErrInvalidDeviceName
 	}
 	return name, nil
