@@ -11,7 +11,7 @@
     />
     <Button
       :aria-label="`${revealed ? 'Hide' : 'Show'} ${noun}`"
-      class="min-h-11 shrink-0 px-3"
+      class="min-h-11 min-w-16 shrink-0 px-3"
       type="button"
       variant="outline"
       @click="revealed = !revealed"
@@ -40,6 +40,11 @@ const revealed = ref(false);
 
 defineExpose({
   focus: () => focusElement(input.value?.$el),
+  select: () => {
+    const element = input.value?.$el;
+    if (!(element instanceof HTMLInputElement) || !focusElement(element)) return;
+    element.select();
+  },
   hide: () => {
     revealed.value = false;
   },
