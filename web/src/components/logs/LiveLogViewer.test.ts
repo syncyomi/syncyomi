@@ -57,13 +57,28 @@ const typeFilter = async (value: string) => {
   await flushPromises();
 };
 
+const levelGroup = (): HTMLElement => {
+  const group = document.querySelector<HTMLElement>("[role='group'][aria-label='Level']");
+  if (!group) throw new Error("No level group");
+  return group;
+};
+
+const levelButton = (label: string): HTMLButtonElement => findButton(label, levelGroup());
+
 const chooseLevel = async (label: string) => {
-  const radio = [...document.querySelectorAll<HTMLInputElement>("input[type='radio']")].find(
-    (input) => input.closest("label")?.textContent?.trim() === label,
-  );
-  if (!radio) throw new Error(`No level ${label}`);
-  radio.click();
+  levelButton(label).click();
   await flushPromises();
+};
+
+const followToggle = (): HTMLButtonElement => findButton("Follow live");
+
+const labelledControl = (label: string): HTMLElement => {
+  const element = [...document.querySelectorAll("label")].find(
+    (candidate) => candidate.textContent?.trim() === label,
+  );
+  const control = document.getElementById(element?.htmlFor ?? "");
+  if (!control) throw new Error(`No control labelled ${label}`);
+  return control;
 };
 
 const mountViewer = async (pinia = createPinia()) => {
@@ -157,6 +172,27 @@ describe("LiveLogViewer", () => {
     expect(renderedMessages()).toEqual(["c"]);
   });
 
+  it("names the level group and marks only the chosen level as pressed", async () => {
+    await mountViewer();
+
+    await chooseLevel("Warnings");
+
+    expect(levelButton("All").getAttribute("aria-pressed")).toBe("false");
+    expect(levelButton("Warnings").getAttribute("aria-pressed")).toBe("true");
+    expect(levelButton("Errors").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("keeps a level chosen when the pressed one is pressed again", async () => {
+    await mountViewer();
+    await send(line("INF", "a"), line("ERR", "c"));
+    await chooseLevel("Errors");
+
+    await chooseLevel("Errors");
+
+    expect(levelButton("Errors").getAttribute("aria-pressed")).toBe("true");
+    expect(renderedMessages()).toEqual(["c"]);
+  });
+
   it("renders only a window of rows when there are thousands of lines", async () => {
     await mountViewer();
 
@@ -170,7 +206,8 @@ describe("LiveLogViewer", () => {
   it("stops following when scrolled up and resumes at the end from the button", async () => {
     await mountViewer();
     await send(line("INF", "a"));
-    const follow = findButton("Following live");
+    const follow = followToggle();
+    expect(follow.getAttribute("aria-pressed")).toBe("true");
     const region = logRegion();
     Object.defineProperty(region, "scrollHeight", { configurable: true, value: 10_000 });
     Object.defineProperty(region, "clientHeight", { configurable: true, value: 400 });
@@ -178,12 +215,12 @@ describe("LiveLogViewer", () => {
 
     region.dispatchEvent(new Event("scroll"));
     await flushPromises();
-    expect(follow.textContent?.trim()).toBe("Paused, follow live");
+    expect(follow.getAttribute("aria-pressed")).toBe("false");
 
     const scrollTo = vi.spyOn(region, "scrollTo");
     follow.click();
     await flushPromises();
-    expect(follow.textContent?.trim()).toBe("Following live");
+    expect(follow.getAttribute("aria-pressed")).toBe("true");
     expect(scrollTo).toHaveBeenCalled();
   });
 
@@ -249,7 +286,7 @@ describe("LiveLogViewer", () => {
     region.scrollTop = 120_000;
     region.dispatchEvent(new Event("scroll"));
     await flushPromises();
-    expect(findButton(/follow live$/i).textContent?.trim()).toBe("Paused, follow live");
+    expect(followToggle().getAttribute("aria-pressed")).toBe("false");
     const firstRowBefore = renderedMessages()[0];
 
     await send(...Array.from({ length: 10 }, (_, i) => line("INF", `new ${i}`)));
@@ -270,7 +307,7 @@ describe("LiveLogViewer", () => {
 
     await send(line("INF", "newest"));
 
-    expect(findButton(/follow/i).textContent?.trim()).toBe("Following live");
+    expect(followToggle().getAttribute("aria-pressed")).toBe("true");
     expect(scrollTo.mock.lastCall?.[0]).toEqual(
       expect.objectContaining({ top: region.scrollHeight - VIEWPORT_HEIGHT }),
     );
@@ -286,26 +323,39 @@ describe("LiveLogViewer", () => {
     region.scrollTop = 1_000;
     region.dispatchEvent(new Event("scroll"));
     await flushPromises();
-    expect(findButton(/follow live$/i).textContent?.trim()).toBe("Paused, follow live");
+    expect(followToggle().getAttribute("aria-pressed")).toBe("false");
     first.wrapper.unmount();
 
     await mountViewer(pinia);
 
-    expect(findButton(/follow/i).textContent?.trim()).toBe("Following live");
+    expect(followToggle().getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps the follow toggle's name the same whether it is on or off", async () => {
+    await mountViewer();
+    const follow = followToggle();
+    expect(follow.hasAttribute("aria-label")).toBe(false);
+    expect(follow.textContent?.trim()).toBe("Follow live");
+
+    follow.click();
+    await flushPromises();
+
+    expect(follow.getAttribute("aria-pressed")).toBe("false");
+    expect(follow.textContent?.trim()).toBe("Follow live");
   });
 
   it("wraps long lines on request and lets rows grow", async () => {
     await mountViewer();
     await send(line("INF", "x".repeat(400)));
-    const wrap = [...document.querySelectorAll<HTMLInputElement>("input[type='checkbox']")].find(
-      (input) => input.closest("label")?.textContent?.trim() === "Wrap long lines",
-    );
-    expect(wrap?.checked).toBe(false);
+    const wrap = labelledControl("Wrap long lines");
+    expect(wrap.getAttribute("role")).toBe("checkbox");
+    expect(wrap.getAttribute("aria-checked")).toBe("false");
     expect(logRegion().querySelector<HTMLElement>("[data-log-line]")?.style.height).toBe("24px");
 
-    wrap?.click();
+    wrap.click();
     await flushPromises();
 
+    expect(wrap.getAttribute("aria-checked")).toBe("true");
     const row = logRegion().querySelector<HTMLElement>("[data-log-line]");
     expect(row?.className).toContain("whitespace-pre-wrap");
     expect(row?.style.height).toBe("");

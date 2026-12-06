@@ -126,6 +126,23 @@ describe("NotificationList", () => {
     );
   });
 
+  it("turns a destination off from the On text next to its switch", async () => {
+    notifications.getAll.mockResolvedValue([destination()]);
+    notifications.update.mockResolvedValue(undefined);
+    await mountList();
+    const label = [...cardFor("Sync alerts").querySelectorAll("label")].find(
+      (candidate) => candidate.textContent?.trim() === "On",
+    );
+    expect(toggleFor("Sync alerts").id).not.toBe("");
+    expect(label?.htmlFor).toBe(toggleFor("Sync alerts").id);
+    expect(toggleFor("Sync alerts").getAttribute("aria-label")).toBe("Send to Sync alerts");
+
+    label?.click();
+    await flushPromises();
+
+    expect(notifications.update).toHaveBeenCalledWith(expect.objectContaining({ id: 1, enabled: false }));
+  });
+
   it("never sends two changes for one notification at the same time", async () => {
     notifications.getAll.mockResolvedValue([destination()]);
     const pending: Array<() => void> = [];

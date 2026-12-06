@@ -1,11 +1,18 @@
 <template>
   <Dialog v-model:open="open">
-    <DialogContent class="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
-      <DialogHeader>
+    <DialogContent
+      class="flex max-h-[calc(100svh-2rem)] flex-col gap-0 overflow-y-auto p-0 sm:max-w-lg"
+    >
+      <DialogHeader class="shrink-0 px-4 pt-6 pb-4 sm:px-6">
         <DialogTitle class="pr-8 break-words">{{ title }}</DialogTitle>
         <DialogDescription>{{ description }}</DialogDescription>
       </DialogHeader>
-      <TypePicker v-if="!activeType" autofocus @pick="chosenType = $event" />
+      <div
+        v-if="!activeType"
+        class="min-h-32 flex-1 overflow-y-auto px-4 pt-1 pb-6 sm:px-6"
+      >
+        <TypePicker autofocus @pick="chosenType = $event" />
+      </div>
       <NotificationForm
         v-else
         :key="`${notification?.id ?? 'new'}-${activeType}`"
@@ -33,7 +40,10 @@ import NotificationForm from "./NotificationForm.vue";
 import TypePicker from "./TypePicker.vue";
 import { draftFrom, emptyDraft, typeLabel } from "./notificationModel";
 
-const props = defineProps<{ notification?: Notification; type?: NotificationType }>();
+const props = defineProps<{
+  notification?: Notification;
+  type?: NotificationType;
+}>();
 const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ deleted: [] }>();
 
@@ -48,12 +58,16 @@ const activeType = computed<NotificationType | null>(
 );
 
 const initialDraft = computed(() =>
-  props.notification ? draftFrom(props.notification) : emptyDraft(activeType.value ?? "WEBHOOK"),
+  props.notification
+    ? draftFrom(props.notification)
+    : emptyDraft(activeType.value ?? "WEBHOOK"),
 );
 
 const title = computed(() => {
   if (props.notification) return `Edit ${props.notification.name}`;
-  return activeType.value ? `New ${typeLabel(activeType.value)} notification` : "Add a notification";
+  return activeType.value
+    ? `New ${typeLabel(activeType.value)} notification`
+    : "Add a notification";
 });
 
 const description = computed(() =>

@@ -1,8 +1,8 @@
 <template>
   <div class="flex flex-col gap-3">
     <div class="flex flex-wrap items-end gap-3">
-      <div class="flex min-w-0 flex-[1_1_260px] flex-col gap-1.5">
-        <Label for="log-filter">Filter</Label>
+      <Field class="min-w-0 flex-[1_1_260px] gap-1.5">
+        <FieldLabel for="log-filter">Filter</FieldLabel>
         <Input
           id="log-filter"
           v-model="store.searchFilter"
@@ -13,9 +13,29 @@
           placeholder="Text or /regex/"
           spellcheck="false"
         />
-      </div>
-      <SegmentedControl v-model="store.levelFilter" legend="Level" :options="LEVEL_OPTIONS" />
-      <Button class="min-h-11 px-3.5" type="button" variant="outline" @click="toggleFollowing">
+      </Field>
+      <ToggleGroup
+        aria-label="Level"
+        :model-value="store.levelFilter"
+        type="single"
+        variant="outline"
+        @update:model-value="chooseLevel"
+      >
+        <ToggleGroupItem
+          v-for="option in LEVEL_OPTIONS"
+          :key="option.value"
+          class="px-3.5 text-muted-foreground data-[state=on]:font-semibold"
+          :value="option.value"
+        >
+          {{ option.label }}
+        </ToggleGroupItem>
+      </ToggleGroup>
+      <Toggle
+        class="px-3.5"
+        :model-value="store.scrollOnNewLog"
+        variant="outline"
+        @update:model-value="setFollowing"
+      >
         <span
           aria-hidden="true"
           :class="
@@ -25,8 +45,8 @@
           "
           class="size-2 rounded-full"
         />
-        {{ store.scrollOnNewLog ? "Following live" : "Paused, follow live" }}
-      </Button>
+        Follow live
+      </Toggle>
       <CopyButton
         label="Copy visible"
         plural
@@ -34,10 +54,10 @@
         success-message="Copied. Lines are copied as shown, nothing is hidden."
         :value="visibleText"
       />
-      <label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-        <input v-model="wrapLines" class="size-4 accent-primary" type="checkbox" />
-        Wrap long lines
-      </label>
+      <Field class="w-auto" orientation="horizontal">
+        <Checkbox :id="wrapId" v-model="wrapLines" />
+        <FieldLabel class="font-normal" :for="wrapId">Wrap long lines</FieldLabel>
+      </Field>
       <Button class="min-h-11 px-3.5" type="button" variant="ghost" @click="store.clearLogs()">
         Clear
       </Button>
@@ -116,10 +136,12 @@ import { APIClient } from "@/api/APIClient";
 import { MAX_LOG_LINES, useLogsStore } from "@/store/logStore";
 import type { LevelFilter, LogEvent } from "@/types/Logs";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Toggle } from "@/components/ui/toggle";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import CopyButton from "@/components/common/CopyButton.vue";
-import SegmentedControl from "@/components/common/SegmentedControl.vue";
 import {
   filterLogs,
   formatLogLines,
@@ -133,11 +155,14 @@ const ROW_HEIGHT = 24;
 const BOTTOM_SLACK = ROW_HEIGHT * 2;
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 
-const LEVEL_OPTIONS: readonly { value: LevelFilter; label: string }[] = [
+const LEVEL_OPTIONS = [
   { value: "all", label: "All" },
   { value: "warnings", label: "Warnings" },
   { value: "errors", label: "Errors" },
-];
+] as const satisfies readonly { value: LevelFilter; label: string }[];
+
+const isLevelFilter = (value: unknown): value is LevelFilter =>
+  LEVEL_OPTIONS.some((option) => option.value === value);
 
 const ROW_TONES = {
   error: "bg-log-error text-log-error-foreground",
@@ -155,6 +180,7 @@ const store = useLogsStore();
 const viewport = useTemplateRef<HTMLElement>("viewport");
 const filterErrorId = useId();
 const countId = useId();
+const wrapId = useId();
 const wrapLines = ref(false);
 
 const textFilter = computed(() => parseTextFilter(store.searchFilter));
@@ -214,9 +240,13 @@ const scrollToNewest = async () => {
   if (visibleLines.value.length > 0) virtualizer.value.scrollToEnd();
 };
 
-const toggleFollowing = () => {
-  store.scrollOnNewLog = !store.scrollOnNewLog;
-  if (store.scrollOnNewLog) void scrollToNewest();
+const chooseLevel = (value: unknown) => {
+  if (isLevelFilter(value)) store.levelFilter = value;
+};
+
+const setFollowing = (following: boolean) => {
+  store.scrollOnNewLog = following;
+  if (following) void scrollToNewest();
 };
 
 const onScroll = () => {
