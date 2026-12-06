@@ -49,8 +49,7 @@ jobs:
               - "pkg/**"
               - "proto/**"
             shared_fixtures:
-              - "web/src/components/keys/syncFailure.cases.json"
-              - "web/src/components/keys/syncHistory.cases.json"
+              - "web/src/**/*.cases.json"
             packaging:
               - ".goreleaser.yml"
               - "ci.Dockerfile"
