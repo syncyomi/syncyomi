@@ -1,0 +1,147 @@
+[
+  {
+    "version": "1.8.1",
+    "date": "2026-12-03",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "A passkey address that cannot work, such as a plain http address or an IP, no longer stops the server at start-up: it starts with passkeys off, and the log and the Security tab say why.",
+        "author": "kaiserbh",
+        "pr": 376,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
+    "version": "1.8.0",
+    "date": "2026-12-02",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "Change the web UI password from the new Security tab in Settings or with the `syncyomi reset-password` command; every other session is signed out when you do, and repeated failed logins are rate limited per address.",
+        "author": "kaiserbh",
+        "pr": 342,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Passwords are now hashed with the stronger RFC 9106 Argon2id profile, and existing passwords are upgraded silently the next time you sign in; logins cost more CPU.",
+        "author": "kaiserbh",
+        "pr": 346,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Sign in with a passkey as an alternative to the password once `webauthnOrigin` is set in `config.toml`.",
+        "author": "kaiserbh",
+        "pr": 348,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "The sync API accepts the time a client made a deletion, so a deletion synced late no longer beats a newer change made on another device.",
+        "author": "Lolle2000la",
+        "pr": 340,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Clients can send a full sync as several small requests and get back only what they lack.",
+        "author": "kaiserbh",
+        "pr": 368,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Deltas now carry deletions explicitly, so clients can learn about deletions without a full sync.",
+        "author": "Lolle2000la",
+        "pr": 338,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Every sync now writes one log line with the item counts and how long each phase took, and SQLite runs with tuned settings.",
+        "author": "kaiserbh",
+        "pr": 366,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "One deletions endpoint now covers every kind of synced item, and deletions are passed on to other devices in deltas.",
+        "author": "Lolle2000la",
+        "pr": 335,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "The web UI lets you sign in with a passkey and add or remove your passkeys in Settings.",
+        "author": "kaiserbh",
+        "pr": 349,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Signing in with an unknown username now takes as long as with a known one, and failed logins no longer write the submitted username to the log.",
+        "author": "kaiserbh",
+        "pr": 344,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "An oversized or heavily compressed upload can no longer exhaust the server's memory; a merge upload over the limits is answered with 413.",
+        "author": "kaiserbh",
+        "pr": 364,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "The Suwayomi end-to-end tests now fail as soon as the server crashes on start-up instead of waiting out the timeout.",
+        "author": "kaiserbh",
+        "pr": 365,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "The end-to-end tests keep their servers and device syncs on the local machine only.",
+        "author": "kaiserbh",
+        "pr": 372,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "The end-to-end tests retry an adb command that dropped mid-way instead of failing the run.",
+        "author": "kaiserbh",
+        "pr": 367,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "The session cookie is now sent cross-origin only to the origins listed in the new `corsAllowedOrigins` setting, which is empty by default.",
+        "author": "kaiserbh",
+        "pr": 345,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "A sync the client gave up on is no longer rolled back, and one large sync no longer holds the database write lock long enough to make other syncs fail.",
+        "author": "kaiserbh",
+        "pr": 362,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Sync times are now stored in whole seconds, converting reading history from milliseconds, so deletions and later changes compare consistently.",
+        "author": "Lolle2000la",
+        "pr": 336,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Two first-run onboarding requests arriving together can no longer both create a user, and onboarding now answers 400 for empty credentials and 500 when storing fails instead of 403.",
+        "author": "kaiserbh",
+        "pr": 361,
+        "first_contribution": false
+      }
+    ]
+  }
+]
