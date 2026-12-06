@@ -135,9 +135,11 @@ func TestReportSyncEvent_AnEndingWhileAPartStillMergesShowsTheCountsSoFar(t *tes
 		return part, library(nil, body...)
 	}
 	first, firstBody := partOf(0)
+	firstEnded := svc.ObserveSyncRequest("key1", device("A"))
 	if _, err := svc.Merge(context.Background(), MergeRequest{APIKey: "key1", Device: device("A"), Full: true, Part: &first, Backup: firstBody}); err != nil {
 		t.Fatal(err)
 	}
+	firstEnded()
 
 	var wg gosync.WaitGroup
 	for index := 1; index < count; index++ {

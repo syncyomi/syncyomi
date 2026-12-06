@@ -77,8 +77,10 @@ func chapterOf(url string, version int64, read bool) *pb.BackupChapter {
 
 func sync2(t *testing.T, svc *service, device string, cursor int64, full bool, b *pb.Backup, deleted ...int64) *MergeResponse {
 	t.Helper()
+	dev := domain.DeviceInfo{ID: device, Name: device}
+	defer svc.ObserveSyncRequest("key1", dev)()
 	resp, err := svc.Merge(context.Background(), MergeRequest{
-		APIKey: "key1", Device: domain.DeviceInfo{ID: device, Name: device}, Cursor: cursor, Full: full, Backup: b, DeletedCategories: deleted,
+		APIKey: "key1", Device: dev, Cursor: cursor, Full: full, Backup: b, DeletedCategories: deleted,
 	})
 	if err != nil {
 		t.Fatalf("%s merge: %v", device, err)

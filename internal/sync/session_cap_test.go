@@ -23,7 +23,7 @@ func openDeviceIDs(tracker *sessionTracker) []string {
 
 func TestSessionTracker_AtTheCapDropsTheSessionLeastWorthKeeping(t *testing.T) {
 	merge := func(tracker *sessionTracker, i int) {
-		tracker.merged("key1", capDevice(i), mergeObservation{uploadedItems: 1})
+		mergedRequest(tracker, "key1", capDevice(i), mergeObservation{uploadedItems: 1})
 	}
 	tests := []struct {
 		name     string

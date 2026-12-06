@@ -235,6 +235,10 @@ func (t *sessionTracker) forgetKey(apiKey string) {
 	delete(t.open, apiKey)
 }
 
+func (s *service) ForgetKey(apiKey string) {
+	s.sessions.forgetKey(apiKey)
+}
+
 func (s *service) TrackSyncRequest(apiKey string, dev domain.DeviceInfo) *RequestProgress {
 	return s.sessions.beginRequest(s.log, apiKey, dev)
 }

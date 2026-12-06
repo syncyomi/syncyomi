@@ -14,7 +14,7 @@ func TestService_CloseWaitsForASweepInProgress(t *testing.T) {
 			close(sweeping)
 			<-release
 		})
-		svc.sessions.merged("key1", device("A"), mergeObservation{uploadedItems: 1})
+		mergedRequest(svc.sessions, "key1", device("A"), mergeObservation{uploadedItems: 1})
 		go svc.sweepSessions()
 		<-sweeping
 		closed := make(chan struct{})

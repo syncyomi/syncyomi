@@ -18,15 +18,21 @@ type apikeyService interface {
 	ValidateAPIKey(ctx context.Context, token string) bool
 }
 
+type liveSyncs interface {
+	ForgetKey(apiKey string)
+}
+
 type apikeyHandler struct {
 	encoder encoder
 	service apikeyService
+	syncs   liveSyncs
 }
 
-func newAPIKeyHandler(encoder encoder, service apikeyService) *apikeyHandler {
+func newAPIKeyHandler(encoder encoder, service apikeyService, syncs liveSyncs) *apikeyHandler {
 	return &apikeyHandler{
 		encoder: encoder,
 		service: service,
+		syncs:   syncs,
 	}
 }
 
@@ -73,5 +79,6 @@ func (h apikeyHandler) delete(w http.ResponseWriter, r *http.Request) {
 		h.encoder.StatusInternalError(w)
 		return
 	}
+	h.syncs.ForgetKey(chi.URLParam(r, "apikey"))
 	h.encoder.NoContent(w)
 }

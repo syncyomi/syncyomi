@@ -71,6 +71,7 @@ func TestSyncLog_AFailedDeletionLookupLeavesThemOutWithoutFailingTheDelete(t *te
 	mangaKey := backup.MangaKey(1, "/a")
 	svc.store = storeWhoseLookupFailsAfterApply{SyncStore: svc.store}
 
+	defer svc.ObserveSyncRequest("key1", device("B"))()
 	applied, err := svc.DeleteItems(context.Background(), "key1", device("B"), []merge.Tombstone{
 		{Kind: merge.KindChapter, Key: backup.ChapterKey(mangaKey, "/c1"), At: time.Now().Add(2 * time.Hour).Unix()},
 		{Kind: merge.KindChapter, Key: backup.ChapterKey(mangaKey, "/c2")},

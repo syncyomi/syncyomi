@@ -220,15 +220,20 @@ func (t *sessionTracker) openRequest(apiKey string, dev domain.DeviceInfo) (sess
 }
 
 func (t *sessionTracker) merged(apiKey string, dev domain.DeviceInfo, o mergeObservation) {
-	t.observe(apiKey, dev, func(s *syncSession) {
-		s.sawRequest = true
-		s.hasMerged = true
-		s.full = s.full || o.full
-		s.uploadedItems += o.uploadedItems
-		s.sentItems += o.sentItems
-		s.bytesReceived += o.bytesReceived
-		s.changes = s.changes.Plus(o.changes)
-	})
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s := t.open[apiKey][sessionDeviceKey(dev)]
+	if s == nil {
+		return
+	}
+	s.lastActiveAt = t.now()
+	s.sawRequest = true
+	s.hasMerged = true
+	s.full = s.full || o.full
+	s.uploadedItems += o.uploadedItems
+	s.sentItems += o.sentItems
+	s.bytesReceived += o.bytesReceived
+	s.changes = s.changes.Plus(o.changes)
 }
 
 // started treats a second start report as a new sync, because a client that crashed never reports the end of the first.

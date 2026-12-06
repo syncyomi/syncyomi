@@ -241,6 +241,7 @@ func TestSyncLog_DeletionsCountAsRemoved(t *testing.T) {
 	report(t, svc, "A", "SYNC_SUCCESS", "")
 	mangaKey := backup.MangaKey(1, "/a")
 
+	defer svc.ObserveSyncRequest("key1", device("B"))()
 	_, err := svc.DeleteItems(ctx, "key1", device("B"), []merge.Tombstone{
 		{Kind: merge.KindManga, Key: mangaKey},
 		{Kind: merge.KindChapter, Key: backup.ChapterKey(mangaKey, "/c1")},
@@ -265,6 +266,7 @@ func TestSyncLog_DeletionOlderThanTheStoredItemIsNotCounted(t *testing.T) {
 	report(t, svc, "A", "SYNC_SUCCESS", "")
 	mangaKey := backup.MangaKey(1, "/a")
 
+	defer svc.ObserveSyncRequest("key1", device("B"))()
 	_, err := svc.DeleteItems(context.Background(), "key1", device("B"), []merge.Tombstone{
 		{Kind: merge.KindChapter, Key: backup.ChapterKey(mangaKey, "/c1"), At: 1_000},
 		{Kind: merge.KindChapter, Key: backup.ChapterKey(mangaKey, "/c2"), At: 3_000},
@@ -451,6 +453,7 @@ func TestSyncLog_ADeletionTheStoreRejectsIsNotCounted(t *testing.T) {
 	report(t, svc, "A", "SYNC_SUCCESS", "")
 	mangaKey := backup.MangaKey(1, "/a")
 
+	defer svc.ObserveSyncRequest("key1", device("B"))()
 	applied, err := svc.DeleteItems(context.Background(), "key1", device("B"), []merge.Tombstone{
 		{Kind: merge.KindChapter, Key: backup.ChapterKey(mangaKey, "/c1"), At: time.Now().Add(2 * time.Hour).Unix()},
 		{Kind: merge.KindChapter, Key: backup.ChapterKey(mangaKey, "/c2")},
@@ -556,7 +559,7 @@ func TestSyncLog_AFullQueueStillRecordsTheSync(t *testing.T) {
 		svc.bookkeep(context.Background(), func(context.Context) {})
 	}
 
-	svc.sessions.merged("key1", device("A"), mergeObservation{uploadedItems: 1})
+	mergedRequest(svc.sessions, "key1", device("A"), mergeObservation{uploadedItems: 1})
 	svc.sessions.finish("key1", device("A"), domain.SyncLogStatusSuccess, "")
 	close(release)
 

@@ -37,6 +37,7 @@ type Service interface {
 	ListSyncLog(ctx context.Context, apiKey string, query domain.SyncLogQuery) (*domain.SyncLogPage, error)
 	TrackSyncRequest(apiKey string, dev domain.DeviceInfo) *RequestProgress
 	SyncProgress(ctx context.Context, apiKey string) ([]domain.SyncProgress, error)
+	ForgetKey(apiKey string)
 	Flush()
 	Close()
 }
