@@ -431,3 +431,33 @@ func TestIsReadChapterPayload(t *testing.T) {
 		})
 	}
 }
+
+func FuzzIsReadChapterPayload(f *testing.F) {
+	for _, ch := range []*pb.BackupChapter{
+		{},
+		{Url: "/c", Read: true},
+		{Url: "/c", Name: "One", Scanlator: new("s"), Bookmark: true, LastPageRead: 3, ChapterNumber: 1.5, Memo: []byte{1}},
+	} {
+		payload, err := proto.Marshal(ch)
+		if err != nil {
+			f.Fatal(err)
+		}
+		f.Add(payload)
+	}
+	f.Add([]byte{0xff, 0xff, 0xff})
+	f.Add(protowire.AppendVarint(protowire.AppendTag(nil, 4, protowire.VarintType), 2))
+	f.Add(protowire.AppendString(protowire.AppendTag(nil, 4, protowire.BytesType), "not a bool"))
+
+	f.Fuzz(func(t *testing.T, payload []byte) {
+		var want pb.BackupChapter
+		if err := proto.Unmarshal(payload, &want); err != nil {
+			return
+		}
+
+		got, err := IsReadChapterPayload(payload)
+
+		if err != nil || got != want.Read {
+			t.Errorf("IsReadChapterPayload(%x) = %v, %v, want %v as proto.Unmarshal reads it", payload, got, err, want.Read)
+		}
+	})
+}
