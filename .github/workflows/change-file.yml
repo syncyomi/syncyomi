@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: change-file-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.event.pull_request.head.ref, 'release-please--') }}
 
 jobs:
   change-file:
@@ -48,16 +48,26 @@ jobs:
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          COMPILE_WAIT_TRIES: "60"
         run: |
           if [[ $HEAD_REPO == "$BASE_REPO" && $HEAD_REF == release-please--* ]]; then
             pending=$(git ls-tree --name-only "$HEAD_SHA" -- .changes/ | grep -E '\.md$' | grep -v '^\.changes/README\.md$' || true)
-            if [[ -n $pending ]]; then
-              echo "::error::The change notes for this release are still being compiled. Wait for the change-notes workflow to push its commit."
-              echo "$pending"
-              exit 1
+            if [[ -z $pending ]]; then
+              echo "All change files are compiled."
+              exit 0
             fi
-            echo "All change files are compiled."
-            exit 0
+            echo "Waiting for the change-notes workflow to compile:"
+            echo "$pending"
+            for _ in $(seq 1 "$COMPILE_WAIT_TRIES"); do
+              sleep 10
+              current=$(git ls-remote "https://github.com/$BASE_REPO.git" "refs/heads/$HEAD_REF" | cut -f1)
+              if [[ -n $current && $current != "$HEAD_SHA" ]]; then
+                echo "The branch moved to $current. The run for that commit decides."
+                exit 0
+              fi
+            done
+            echo "::error::The change notes for this release were not compiled within the wait. Check the change-notes workflow."
+            exit 1
           fi
 
           if jq -e --arg label no-changelog 'index($label) != null' <<<"$LABELS" >/dev/null; then
