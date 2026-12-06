@@ -55,7 +55,6 @@
           <Switch
             :id="switchId"
             :aria-describedby="switchHintId"
-            class="h-6 w-11 [&_[data-slot=switch-thumb]]:size-5"
             :model-value="config.check_for_updates"
             @update:model-value="setChecks.mutate(Boolean($event))"
           />

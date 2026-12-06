@@ -101,7 +101,8 @@
     [data-slot="dropdown-menu-trigger"],
     [data-sidebar="trigger"],
     [data-sidebar="menu-button"],
-    a[data-slot="badge"]
+    a[data-slot="badge"],
+    [data-slot="select-trigger"]
   ):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -130,17 +131,39 @@
   }
 }
 
+[data-slot="switch"] {
+  width: 3.125rem;
+  height: 1.75rem;
+}
+
+[data-slot="switch-thumb"] {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-inline-start: 1px;
+}
+
 [data-variant="outline"] {
   border-color: var(--input);
 }
 
+[data-slot="select-trigger"] {
+  height: auto;
+  min-height: 2.75rem;
+}
+
 [data-variant="outline"]:not(:hover),
-.dark [data-slot="input"] {
+.dark [data-slot="input"],
+.dark [data-slot="select-trigger"] {
   background-color: transparent;
 }
 
-.dark [data-variant="outline"]:hover {
+.dark [data-variant="outline"]:hover,
+.dark [data-slot="select-trigger"]:not([aria-disabled="true"]):hover {
   background-color: var(--accent);
+}
+
+[data-slot="select-trigger"][aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 [data-slot="sheet-close"] {
@@ -164,6 +187,10 @@
 }
 
 @media (pointer: coarse) {
+  [data-slot="select-item"] {
+    min-height: 2.75rem;
+  }
+
   [data-slot="dialog-content"] > [data-slot="dialog-close"] {
     min-width: 44px;
     min-height: 44px;

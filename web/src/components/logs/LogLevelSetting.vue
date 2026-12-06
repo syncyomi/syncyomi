@@ -10,19 +10,27 @@
       <p class="grow text-sm">Could not load the current level.</p>
       <Button class="min-h-11 px-4" variant="outline" @click="configResult.refetch()">Try again</Button>
     </div>
-    <select
+    <Select
       v-else
-      :id="selectId"
-      :aria-describedby="hintId"
-      :aria-disabled="setLevel.isPending.value ? 'true' : undefined"
-      class="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:opacity-60"
-      :value="selected"
-      @change="onChange"
+      :model-value="selected"
+      :open="menuOpen"
+      @update:model-value="onChange"
+      @update:open="onOpenChange"
     >
-      <option v-for="option in LEVELS" :key="option.value" :value="option.value">
-        {{ option.label }}
-      </option>
-    </select>
+      <SelectTrigger
+        :id="selectId"
+        :aria-describedby="hintId"
+        :aria-disabled="setLevel.isPending.value ? 'true' : undefined"
+        class="w-full aria-disabled:opacity-60"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent class="motion-reduce:animate-none">
+        <SelectItem v-for="option in LEVELS" :key="option.value" :value="option.value">
+          {{ option.label }}
+        </SelectItem>
+      </SelectContent>
+    </Select>
     <span :id="hintId" class="text-[13px] text-muted-foreground">
       Use Debug while chasing a problem, Info otherwise. The choice is saved to config.toml.
     </span>
@@ -36,6 +44,7 @@ import { toast } from "vue-sonner";
 import { APIClient } from "@/api/APIClient";
 import { CONFIG_KEY, configQuery } from "@/api/configQueries";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const LEVELS = [
@@ -76,14 +85,15 @@ const setLevel = useMutation({
   },
 });
 
-const onChange = (event: Event) => {
-  const select = event.target instanceof HTMLSelectElement ? event.target : null;
-  if (setLevel.isPending.value) {
-    if (select) select.value = selected.value;
-    return;
-  }
-  const value = select?.value ?? "";
-  if (!isLevel(value)) return;
+const menuOpen = ref(false);
+
+const onOpenChange = (open: boolean) => {
+  menuOpen.value = open && !setLevel.isPending.value;
+};
+
+const onChange = (value: unknown) => {
+  if (setLevel.isPending.value || value === selected.value) return;
+  if (typeof value !== "string" || !isLevel(value)) return;
   selected.value = value;
   setLevel.mutate(value);
 };
