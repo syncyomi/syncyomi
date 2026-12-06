@@ -83,7 +83,7 @@ import { APIClient } from "@/api/APIClient";
 import { syncKeys } from "@/api/syncQueries";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import ConfirmDialog from "./ConfirmDialog.vue";
+import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import RelativeTime from "@/components/common/RelativeTime.vue";
 import { deviceDetail, deviceName, deviceStates, type StateTone } from "./syncKeyModel";
 

@@ -38,6 +38,10 @@
   --sidebar-accent-foreground: #09090b;
   --sidebar-border: #e4e4e7;
   --sidebar-ring: #2563eb;
+  --log-error: #fef2f2;
+  --log-error-foreground: #7f1d1d;
+  --log-warning: #fffbeb;
+  --log-warning-foreground: #78350f;
   --v-font-body: var(--font-sans);
 }
 
@@ -69,6 +73,10 @@
   --sidebar-accent-foreground: #fafafa;
   --sidebar-border: #27272a;
   --sidebar-ring: #60a5fa;
+  --log-error: #2a1212;
+  --log-error-foreground: #fecaca;
+  --log-warning: #1c1708;
+  --log-warning-foreground: #fef3c7;
 }
 
 /* Tailwind and Vuetify both colour .text-primary with the fill colour, and #2563EB text is too dark to read on dark surfaces. */
@@ -82,9 +90,11 @@
     [data-slot="input"],
     [data-slot="switch"],
     [data-slot="dialog-close"],
+    [data-slot="sheet-close"],
     [data-slot="dialog-trigger"],
     [data-slot="alert-dialog-trigger"],
-    [data-slot="dropdown-menu-trigger"]
+    [data-slot="dropdown-menu-trigger"],
+    [data-slot="sheet-trigger"]
   ):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -102,6 +112,16 @@
 
 .dark [data-variant="outline"]:hover {
   background-color: var(--accent);
+}
+
+[data-slot="sheet-close"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  top: 0.25rem;
+  right: 0.25rem;
 }
 
 [data-slot="dialog-close"] {
@@ -155,6 +175,10 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-log-error: var(--log-error);
+  --color-log-error-foreground: var(--log-error-foreground);
+  --color-log-warning: var(--log-warning);
+  --color-log-warning-foreground: var(--log-warning-foreground);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

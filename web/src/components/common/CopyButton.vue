@@ -15,8 +15,14 @@ import { Button } from "@/components/ui/button";
 const COPIED_FOR_MS = 2_000;
 
 const props = withDefaults(
-  defineProps<{ value: string | (() => string); subject?: string; label?: string }>(),
-  { subject: "", label: "Copy" },
+  defineProps<{
+    value: string | (() => string);
+    subject?: string;
+    label?: string;
+    plural?: boolean;
+    successMessage?: string;
+  }>(),
+  { subject: "", label: "Copy", plural: false, successMessage: "" },
 );
 
 const copied = ref(false);
@@ -27,9 +33,12 @@ const copy = async () => {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
-    toast.error(`Could not copy. Select the ${props.subject || "text"} and copy it by hand.`);
+    toast.error(
+      `Could not copy. Select the ${props.subject || "text"} and copy ${props.plural ? "them" : "it"} by hand.`,
+    );
     return;
   }
+  if (props.successMessage) toast.success(props.successMessage);
   copied.value = true;
   clearTimeout(resetTimer);
   resetTimer = setTimeout(() => {

@@ -102,7 +102,7 @@ import { historyQuery, syncKeys } from "@/api/syncQueries";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import ConfirmDialog from "./ConfirmDialog.vue";
+import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import RelativeTime from "@/components/common/RelativeTime.vue";
 import {
   backupAnnouncement,

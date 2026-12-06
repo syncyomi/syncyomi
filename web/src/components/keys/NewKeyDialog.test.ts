@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { QueryClient } from "@tanstack/vue-query";
-import { bodyText, dialog, findButton, isDialogOpen, mountWithToaster } from "@/components/common/testHarness";
+import { bodyText, dialog, findButton, isDialogOpen, mountWithProviders } from "@/test/mountWithProviders";
 
 const { apikeys } = vi.hoisted(() => ({ apikeys: { create: vi.fn() } }));
 
@@ -41,7 +41,7 @@ describe("NewKeyDialog", () => {
   });
 
   it("asks for a name before creating a key", async () => {
-    mountWithToaster(NewKeyDialog);
+    mountWithProviders(NewKeyDialog);
     await openDialog();
 
     await submit("   ");
@@ -57,7 +57,7 @@ describe("NewKeyDialog", () => {
     apikeys.create.mockResolvedValue(undefined);
     const queryClient = new QueryClient();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-    mountWithToaster(NewKeyDialog, {}, queryClient);
+    mountWithProviders(NewKeyDialog, {}, queryClient);
     await openDialog();
 
     await submit(" tablet ");
@@ -70,7 +70,7 @@ describe("NewKeyDialog", () => {
 
   it("stays open and explains when the key cannot be created", async () => {
     apikeys.create.mockRejectedValue(new Error("boom"));
-    mountWithToaster(NewKeyDialog);
+    mountWithProviders(NewKeyDialog);
     await openDialog();
 
     await submit("tablet");

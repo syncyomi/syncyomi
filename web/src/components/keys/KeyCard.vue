@@ -130,7 +130,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import ConfirmDialog from "./ConfirmDialog.vue";
+import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import CopyButton from "@/components/common/CopyButton.vue";
 import KeyDetails from "./KeyDetails.vue";
 import KeyHealthBadge from "./KeyHealthBadge.vue";

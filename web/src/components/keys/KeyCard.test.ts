@@ -3,7 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { reactive } from "vue";
 import Qrcode from "qrcode.vue";
 import { ApiError } from "@/api/ApiError";
-import { bodyText, dialog, findButton, isDialogOpen, mountWithToaster } from "@/components/common/testHarness";
+import { bodyText, dialog, findButton, isDialogOpen, mountWithProviders } from "@/test/mountWithProviders";
 
 const { apikeys, sync } = vi.hoisted(() => {
   window.APP = { baseUrl: "/" };
@@ -53,7 +53,7 @@ const mountCard = async (expanded = false) => {
     }),
     onDeleted: vi.fn(),
   });
-  const mounted = mountWithToaster(KeyCard, props);
+  const mounted = mountWithProviders(KeyCard, props);
   await flushPromises();
   return { ...mounted, props };
 };

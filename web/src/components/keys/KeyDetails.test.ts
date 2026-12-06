@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { QueryClient } from "@tanstack/vue-query";
 import { ApiError } from "@/api/ApiError";
-import { bodyText, dialog, findButton, isDialogOpen, mountWithToaster } from "@/components/common/testHarness";
+import { bodyText, dialog, findButton, isDialogOpen, mountWithProviders } from "@/test/mountWithProviders";
 
 const { sync } = vi.hoisted(() => ({
   sync: {
@@ -22,7 +22,7 @@ vi.mock("@/api/APIClient", () => ({ APIClient: { sync } }));
 import KeyDetails from "./KeyDetails.vue";
 
 const mountDetails = async (queryClient = new QueryClient()) => {
-  const mounted = mountWithToaster(KeyDetails, { keyValue: "key1" }, queryClient);
+  const mounted = mountWithProviders(KeyDetails, { keyValue: "key1" }, queryClient);
   await flushPromises();
   return mounted;
 };

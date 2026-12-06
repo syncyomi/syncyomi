@@ -170,6 +170,7 @@
 <script lang="ts" setup>
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { APIClient } from "@/api/APIClient";
+import { CONFIG_KEY, configQuery } from "@/api/configQueries";
 import { computed, Ref, ref, watch } from "vue";
 import { simplifyDate } from "@/utils";
 
@@ -184,12 +185,7 @@ const updateDataUrl = computed(() => {
   return updateData?.value?.url || "#";
 });
 
-const { isLoading, data, isError } = useQuery({
-  queryKey: ["config"],
-  queryFn: () => APIClient.config.get(),
-  retry: false,
-  refetchOnWindowFocus: false,
-});
+const { isLoading, data, isError } = useQuery(configQuery);
 
 watch(
   () => isError,
@@ -209,7 +205,7 @@ const toggleCheckUpdateMutation = useMutation({
       check_for_updates: val,
     }),
   onSuccess: () => {
-    queryClient.invalidateQueries({ queryKey: ["config"] });
+    queryClient.invalidateQueries({ queryKey: CONFIG_KEY });
     checkUpdateMutation.mutate();
     snackbarVisible.value = true;
   },
