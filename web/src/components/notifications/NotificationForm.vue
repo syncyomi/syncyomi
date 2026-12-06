@@ -49,13 +49,28 @@
         :data-invalid="errors.events ? 'true' : undefined"
       >
         <FieldLegend class="mb-1" variant="label">Sends when</FieldLegend>
-        <Field v-for="event in EVENTS" :key="event.value" orientation="horizontal">
+        <Field class="border-b" orientation="horizontal">
+          <Checkbox
+            :id="allEventsId"
+            class="data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground"
+            :model-value="allEvents"
+            @update:model-value="setAllEvents($event === true)"
+          >
+            <MinusIcon v-if="allEvents === 'indeterminate'" class="size-3.5" />
+            <CheckIcon v-else class="size-3.5" />
+          </Checkbox>
+          <FieldLabel :for="allEventsId">All events</FieldLabel>
+        </Field>
+        <Field v-for="(event, index) in EVENTS" :key="event.value" orientation="horizontal">
           <Checkbox
             :id="eventId(event.value)"
             :model-value="draft.events.includes(event.value)"
-            @update:model-value="setEvent(event.value, $event === true)"
+            @click.capture="noteShift"
+            @update:model-value="setEvent(index, $event === true)"
           />
-          <FieldLabel class="font-normal" :for="eventId(event.value)">{{ sentenceCase(event.phrase) }}</FieldLabel>
+          <FieldLabel class="font-normal" :for="eventId(event.value)" @click="noteShift">
+            {{ sentenceCase(event.phrase) }}
+          </FieldLabel>
         </Field>
         <FieldError v-if="errors.events" :id="errorId('events')" role="none">{{ errors.events }}</FieldError>
       </FieldSet>
@@ -119,6 +134,7 @@
 
 <script lang="ts" setup>
 import { computed, nextTick, onMounted, reactive, ref, useId, useTemplateRef } from "vue";
+import { CheckIcon, MinusIcon } from "@lucide/vue";
 import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import type { Notification, NotificationEvent } from "@/types/Notification";
@@ -172,9 +188,32 @@ const errorId = (key: ErrorKey) => `${idPrefix}-${key}-error`;
 const helpId = (key: InputKey) => `${idPrefix}-${key}-help`;
 const eventId = (event: NotificationEvent) => `${idPrefix}-event-${event}`;
 
-const setEvent = (event: NotificationEvent, checked: boolean) => {
-  const others = draft.events.filter((chosen) => chosen !== event);
-  draft.events = checked ? [...others, event] : others;
+const allEventsId = `${idPrefix}-event-all`;
+
+const allEvents = computed(() => {
+  if (draft.events.length === 0) return false;
+  return EVENTS.every((event) => draft.events.includes(event.value)) ? true : "indeterminate";
+});
+
+const setAllEvents = (checked: boolean) => {
+  draft.events = checked ? EVENTS.map((event) => event.value) : [];
+  lastEventIndex = null;
+};
+
+let shiftHeld = false;
+let lastEventIndex: number | null = null;
+
+const noteShift = (click: MouseEvent) => {
+  shiftHeld = shiftHeld || click.shiftKey;
+};
+
+const setEvent = (index: number, checked: boolean) => {
+  const from = shiftHeld && lastEventIndex !== null ? lastEventIndex : index;
+  const range = EVENTS.slice(Math.min(from, index), Math.max(from, index) + 1).map((event) => event.value);
+  const others = draft.events.filter((chosen) => !range.includes(chosen));
+  draft.events = checked ? [...others, ...range] : others;
+  shiftHeld = false;
+  lastEventIndex = index;
 };
 
 const firstEventBox = (): Element | null => {

@@ -132,6 +132,46 @@ describe("NotificationDialog", () => {
     expect(document.activeElement).toBe(events?.querySelector("[role='checkbox']"));
   });
 
+  it("checks and clears every event from All events", async () => {
+    await mountDialog({ type: "DISCORD" });
+    expect(checkbox("All events").getAttribute("aria-checked")).toBe("false");
+
+    await check("A sync fails");
+    expect(checkbox("All events").getAttribute("aria-checked")).toBe("mixed");
+
+    await check("All events");
+    expect(checkbox("All events").getAttribute("aria-checked")).toBe("true");
+    expect(checkbox("A sync starts").getAttribute("aria-checked")).toBe("true");
+    expect(checkbox("A login is blocked").getAttribute("aria-checked")).toBe("true");
+
+    await check("All events");
+    expect(checkbox("A sync fails").getAttribute("aria-checked")).toBe("false");
+    expect(checkbox("All events").getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("checks the range between two events on a shift click", async () => {
+    await mountDialog({ type: "DISCORD" });
+    await check("A sync succeeds");
+
+    checkbox("A sync is cancelled").dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    await flushPromises();
+
+    expect(checkbox("A sync starts").getAttribute("aria-checked")).toBe("false");
+    expect(checkbox("A sync succeeds").getAttribute("aria-checked")).toBe("true");
+    expect(checkbox("A sync fails").getAttribute("aria-checked")).toBe("true");
+    expect(checkbox("A sync has an error").getAttribute("aria-checked")).toBe("true");
+    expect(checkbox("A sync is cancelled").getAttribute("aria-checked")).toBe("true");
+    expect(checkbox("A server update is out").getAttribute("aria-checked")).toBe("false");
+
+    checkbox("A sync fails").dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    await flushPromises();
+
+    expect(checkbox("A sync succeeds").getAttribute("aria-checked")).toBe("true");
+    expect(checkbox("A sync fails").getAttribute("aria-checked")).toBe("false");
+    expect(checkbox("A sync has an error").getAttribute("aria-checked")).toBe("false");
+    expect(checkbox("A sync is cancelled").getAttribute("aria-checked")).toBe("false");
+  });
+
   it("goes back to the first type when the type is changed", async () => {
     await mountDialog({ type: "DISCORD" });
 
