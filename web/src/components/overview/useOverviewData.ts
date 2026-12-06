@@ -5,10 +5,9 @@ import type { KeySnapshot } from "./overviewModel";
 
 const DEVICES_REFRESH_MS = 60_000;
 
-export interface OverviewData {
+interface OverviewData {
   readonly keysQuery: UseQueryReturnType<APIKey[], Error>;
   readonly snapshots: ComputedRef<KeySnapshot[]>;
-  readonly devicesPending: ComputedRef<boolean>;
 }
 
 export const useOverviewData = (): OverviewData => {
@@ -37,14 +36,12 @@ export const useOverviewData = (): OverviewData => {
         status: !status || status.isError ? undefined : status.data,
         statusPending: !status || status.isPending,
         devices: deviceList?.data,
+        devicesPending: !deviceList || deviceList.isPending,
+        devicesFailed: deviceList?.isError ?? false,
         fetchedAt: status?.dataUpdatedAt || Date.now(),
       };
     }),
   );
 
-  const devicesPending = computed(() =>
-    keys.value.some((_apiKey, index) => devices.value[index]?.isPending ?? true),
-  );
-
-  return { keysQuery, snapshots, devicesPending };
+  return { keysQuery, snapshots };
 };

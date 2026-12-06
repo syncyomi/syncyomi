@@ -250,7 +250,9 @@ test.describe.serial("auth", () => {
     const connect = page.getByRole("dialog", { name: 'Connect a device to "phone"' });
     await expect(connect.getByText("Waiting for the device…")).toBeVisible();
     await connect.getByRole("button", { name: "Show API key" }).click();
-    const apiKey = (await connect.locator("code").nth(1).textContent())?.trim() ?? "";
+    await expect(connect.getByText("You opened SyncYomi on this computer's own address")).toBeVisible();
+    const keyValue = connect.locator("dt", { hasText: "API key" }).locator("xpath=following-sibling::dd[1]//code");
+    const apiKey = (await keyValue.textContent())?.trim() ?? "";
     expect(apiKey).toMatch(/^[0-9a-f]{32}$/);
 
     for (const event of ["SYNC_STARTED", "SYNC_SUCCESS"]) {
@@ -261,10 +263,10 @@ test.describe.serial("auth", () => {
       expect(reported.status()).toBe(204);
     }
 
-    await expect(connect.locator("[data-connection='connected']")).toContainText("Pixel 9 is connected", {
+    await expect(connect.getByRole("status").filter({ hasText: "Pixel 9 is connected" })).toHaveCount(1, {
       timeout: 15_000,
     });
-    await expect(connect.getByRole("status").filter({ hasText: "Pixel 9 is connected" })).toHaveCount(1);
+    await expect(connect.getByText("Waiting for the device…")).toHaveCount(0);
     await connect.getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
     await expect(page.getByText("Pixel 9 synced to phone")).toBeVisible();

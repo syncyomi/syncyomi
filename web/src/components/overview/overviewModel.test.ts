@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  SETUP_STEPS,
+  activityNote,
   attentionItems,
+  attentionTitle,
   backupTotals,
   deviceTotals,
   firstBackupNote,
@@ -9,6 +12,8 @@ import {
   libraryTotals,
   overviewStage,
   recentActivity,
+  setupProgress,
+  summaryTiles,
   type KeySnapshot,
 } from "./overviewModel";
 
@@ -58,9 +63,13 @@ const snapshot = (name: string, extra: Partial<KeySnapshot> = {}): KeySnapshot =
   status: status(),
   statusPending: false,
   devices: [device()],
+  devicesPending: false,
+  devicesFailed: false,
   fetchedAt: NOW,
   ...extra,
 });
+
+const TOO_LARGE = "The upload is larger than the server's limit. Raise syncMaxBodySizeMB on the server.";
 
 describe("overviewStage", () => {
   it("asks for a key when there is none", () => {
@@ -94,7 +103,7 @@ describe("overviewStage", () => {
 describe("attentionItems", () => {
   it("lists a key whose last sync failed with a plain explanation", () => {
     const failed = snapshot("family", {
-      status: status({ last_status: "error", last_device: "Kindle", last_event_at: minutesAgo(300), last_message: "request body too large" }),
+      status: status({ last_status: "error", last_device: "Kindle", last_event_at: minutesAgo(300), last_message: TOO_LARGE }),
     });
 
     const items = attentionItems([snapshot("phone"), failed], NOW);
@@ -103,8 +112,11 @@ describe("attentionItems", () => {
       {
         kind: "failed",
         apiKey: failed.apiKey,
-        at: minutesAgo(300),
-        summary: "the upload was bigger than this server accepts",
+        sentence: {
+          before: 'The key "family" failed its last sync ',
+          time: minutesAgo(300),
+          after: ": the upload was bigger than the upload size limit.",
+        },
       },
     ]);
   });
@@ -112,7 +124,18 @@ describe("attentionItems", () => {
   it("lists a key whose status could not be loaded", () => {
     const missing = snapshot("tablet", { status: undefined });
 
-    expect(attentionItems([missing], NOW)).toEqual([{ kind: "unavailable", apiKey: missing.apiKey }]);
+    expect(attentionItems([missing], NOW)).toEqual([
+      {
+        kind: "unavailable",
+        apiKey: missing.apiKey,
+        sentence: { before: 'Could not load the status of the key "tablet". It will retry.', time: null, after: "" },
+      },
+    ]);
+  });
+
+  it("counts the keys in its heading", () => {
+    expect(attentionTitle(1)).toBe("1 key needs attention");
+    expect(attentionTitle(3)).toBe("3 keys need attention");
   });
 
   it("is empty when every key is fine or still loading", () => {
@@ -167,8 +190,11 @@ describe("summary tiles", () => {
     expect(deviceTotals(snapshots)).toEqual({ count: 3, summary: "2 up to date · 1 behind" });
   });
 
-  it("waits for every key's devices before counting", () => {
-    expect(deviceTotals([snapshot("phone", { devices: undefined })])).toBeNull();
+  it("counts only the keys whose devices loaded", () => {
+    expect(deviceTotals([snapshot("phone"), snapshot("family", { devices: undefined, devicesFailed: true })])).toEqual({
+      count: 1,
+      summary: "1 up to date",
+    });
   });
 
   it("adds up the manga of the keys that report a count", () => {
@@ -238,7 +264,7 @@ describe("recentActivity", () => {
       }),
       snapshot("family", {
         devices: [
-          device({ id: 3, device_id: "kindle", device_name: "Kindle", last_seen: minutesAgo(300), last_status: "error", last_message: "request body too large" }),
+          device({ id: 3, device_id: "kindle", device_name: "Kindle", last_seen: minutesAgo(300), last_status: "error", last_message: TOO_LARGE }),
         ],
       }),
     ];
@@ -250,7 +276,7 @@ describe("recentActivity", () => {
         id: 3,
         text: "Kindle failed to sync to family",
         at: minutesAgo(300),
-        detail: "the upload was bigger than this server accepts",
+        detail: "the upload was bigger than the upload size limit",
         failed: true,
       },
     ]);
@@ -287,5 +313,91 @@ describe("recentActivity", () => {
 
     expect(lines).toHaveLength(8);
     expect(lines[0]?.text).toBe("Device 0 synced to phone");
+  });
+});
+
+describe("summaryTiles", () => {
+  const tile = (tiles: ReturnType<typeof summaryTiles>, label: string) => tiles.find((candidate) => candidate.label === label);
+
+  it("builds the four tiles in order", () => {
+    const snapshots = [
+      snapshot("phone", { status: status({ manga_count: 40, data_size: 2048, payload_due_at: minutesAhead(5) }) }),
+    ];
+
+    expect(summaryTiles(snapshots, NOW)).toEqual([
+      { label: "Last sync", loading: false, time: minutesAgo(2), value: "", detail: 'Pixel 9 on "phone"' },
+      { label: "Devices", loading: false, time: null, value: "1", detail: "1 up to date" },
+      { label: "Libraries", loading: false, time: null, value: "40 manga", detail: "across 1 key in use" },
+      { label: "Server backups", loading: false, time: null, value: "2.0 KB", detail: "across 1 key · next in 5 minutes" },
+    ]);
+  });
+
+  it("shows no partial sums while any status is still loading", () => {
+    const tiles = summaryTiles([snapshot("phone"), snapshot("family", { status: undefined, statusPending: true })], NOW);
+
+    expect(tiles.filter((candidate) => candidate.loading).map((candidate) => candidate.label)).toEqual([
+      "Last sync",
+      "Devices",
+      "Libraries",
+      "Server backups",
+    ]);
+  });
+
+  it("waits for every key's devices before counting them", () => {
+    expect(tile(summaryTiles([snapshot("phone", { devices: undefined, devicesPending: true })], NOW), "Devices")?.loading).toBe(true);
+  });
+
+  it("says how many keys it could not count", () => {
+    const tiles = summaryTiles(
+      [
+        snapshot("phone", { status: status({ manga_count: 40 }) }),
+        snapshot("family", { status: undefined, devices: undefined, devicesFailed: true }),
+      ],
+      NOW,
+    );
+
+    expect(tile(tiles, "Libraries")?.detail).toBe("across 1 key in use · 1 key not counted");
+    expect(tile(tiles, "Last sync")?.detail).toBe('Pixel 9 on "phone" · 1 key not counted');
+    expect(tile(tiles, "Devices")?.detail).toBe("1 up to date · 1 key not counted");
+  });
+
+  it("says what is missing before anything is counted", () => {
+    const tiles = summaryTiles([snapshot("phone", { status: null, devices: [] })], NOW);
+
+    expect(tile(tiles, "Last sync")).toMatchObject({ value: "Not yet", detail: "No device has uploaded a library." });
+    expect(tile(tiles, "Libraries")).toMatchObject({ value: "Not counted yet" });
+    expect(tile(tiles, "Server backups")).toMatchObject({ value: "None yet" });
+  });
+});
+
+describe("activityNote", () => {
+  it("says the activity could not be loaded rather than that nothing synced", () => {
+    expect(activityNote([snapshot("phone", { devices: undefined, devicesFailed: true })], 0)).toBe(
+      "Could not load device activity.",
+    );
+    expect(activityNote([snapshot("phone"), snapshot("family", { devices: undefined, devicesFailed: true })], 1)).toBe(
+      "Could not load device activity for 1 key.",
+    );
+  });
+
+  it("says when no device has synced yet", () => {
+    expect(activityNote([snapshot("phone", { devices: [] })], 0)).toBe("No device has synced yet.");
+    expect(activityNote([snapshot("phone")], 1)).toBe("");
+  });
+});
+
+describe("setupProgress", () => {
+  it("counts the steps done and says how many are left", () => {
+    expect(SETUP_STEPS).toBe(3);
+    expect(setupProgress({ kind: "create-key" })).toEqual({
+      done: 1,
+      text: "1 of 3 done",
+      description: "Two more steps and your library is the same on every device.",
+    });
+    expect(setupProgress({ kind: "connect-device", apiKey: apiKey("phone") })).toEqual({
+      done: 2,
+      text: "2 of 3 done",
+      description: "One more step and your library is the same on every device.",
+    });
   });
 });

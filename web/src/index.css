@@ -37,6 +37,14 @@
   --log-error-foreground: #7f1d1d;
   --log-warning: #fffbeb;
   --log-warning-foreground: #78350f;
+  --callout-attention: #fffbeb;
+  --callout-attention-border: #fcd34d;
+  --callout-attention-foreground: #78350f;
+  --callout-attention-heading: #451a03;
+  --callout-good: #f0fdf4;
+  --callout-good-border: #86efac;
+  --callout-good-foreground: #166534;
+  --callout-good-heading: #14532d;
 }
 
 .dark {
@@ -72,6 +80,14 @@
   --log-error-foreground: #fecaca;
   --log-warning: #1c1708;
   --log-warning-foreground: #fef3c7;
+  --callout-attention: #1c1708;
+  --callout-attention-border: #5b4a1a;
+  --callout-attention-foreground: #fde68a;
+  --callout-attention-heading: #fef3c7;
+  --callout-good: #0f2a1a;
+  --callout-good-border: #14532d;
+  --callout-good-foreground: #86efac;
+  --callout-good-heading: #dcfce7;
 }
 
 :is(
@@ -169,6 +185,14 @@
   --color-log-error-foreground: var(--log-error-foreground);
   --color-log-warning: var(--log-warning);
   --color-log-warning-foreground: var(--log-warning-foreground);
+  --color-callout-attention: var(--callout-attention);
+  --color-callout-attention-border: var(--callout-attention-border);
+  --color-callout-attention-foreground: var(--callout-attention-foreground);
+  --color-callout-attention-heading: var(--callout-attention-heading);
+  --color-callout-good: var(--callout-good);
+  --color-callout-good-border: var(--callout-good-border);
+  --color-callout-good-foreground: var(--callout-good-foreground);
+  --color-callout-good-heading: var(--callout-good-heading);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

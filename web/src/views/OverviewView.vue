@@ -18,13 +18,9 @@
     <Skeleton class="h-48 rounded-lg" />
   </div>
 
-  <FirstRun
-    v-else-if="stage.kind === 'create-key' || stage.kind === 'connect-device'"
-    :connect-key="stage.kind === 'connect-device' ? stage.apiKey : null"
-    @connect="openConnect"
-  />
+  <FirstRun v-else-if="firstRunStage" :stage="firstRunStage" @connect="openConnect" />
 
-  <OverviewDashboard v-else :devices-pending="devicesPending" :snapshots="snapshots" />
+  <OverviewDashboard v-else :snapshots="snapshots" />
 
   <ConnectDeviceDialog
     v-if="connectKey"
@@ -42,7 +38,12 @@ import PageHeader from "@/components/shell/PageHeader.vue";
 import ConnectDeviceDialog from "@/components/keys/ConnectDeviceDialog.vue";
 import FirstRun from "@/components/overview/FirstRun.vue";
 import OverviewDashboard from "@/components/overview/OverviewDashboard.vue";
-import { overviewStage, type OverviewStage } from "@/components/overview/overviewModel";
+import {
+  overviewStage,
+  setupProgress,
+  type FirstRunStage,
+  type OverviewStage,
+} from "@/components/overview/overviewModel";
 import { useOverviewData } from "@/components/overview/useOverviewData";
 
 const LOADING: OverviewStage = { kind: "loading" };
@@ -50,13 +51,9 @@ const OVERVIEW_HEADING = {
   title: "Overview",
   description: "How your libraries and devices are doing right now.",
 };
-const WELCOME_HEADING = {
-  title: "Welcome to SyncYomi",
-  description: "Two steps and your library is the same on every device.",
-};
 
 const header = useTemplateRef<InstanceType<typeof PageHeader>>("header");
-const { keysQuery, snapshots, devicesPending } = useOverviewData();
+const { keysQuery, snapshots } = useOverviewData();
 
 const latestStage = computed<OverviewStage>(() =>
   keysQuery.isPending.value ? LOADING : overviewStage(snapshots.value),
@@ -71,10 +68,14 @@ watch(
 );
 
 const isLoading = computed(() => stage.value.kind === "loading");
-const isFirstRun = computed(
-  () => stage.value.kind === "create-key" || stage.value.kind === "connect-device",
+const firstRunStage = computed<FirstRunStage | null>(() =>
+  stage.value.kind === "create-key" || stage.value.kind === "connect-device" ? stage.value : null,
 );
-const heading = computed(() => (isFirstRun.value ? WELCOME_HEADING : OVERVIEW_HEADING));
+const heading = computed(() =>
+  firstRunStage.value
+    ? { title: "Welcome to SyncYomi", description: setupProgress(firstRunStage.value).description }
+    : OVERVIEW_HEADING,
+);
 
 const connectKey = ref<APIKey | null>(null);
 const connectOpen = ref(false);

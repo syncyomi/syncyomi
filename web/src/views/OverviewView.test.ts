@@ -80,6 +80,8 @@ const device = (extra: Partial<SyncDevice> = {}): SyncDevice => ({
   ...extra,
 });
 
+const TOO_LARGE = "The upload is larger than the server's limit. Raise syncMaxBodySizeMB on the server.";
+
 const notFound = () => Promise.reject(new ApiError("", 404));
 
 const mountPage = async () => {
@@ -153,6 +155,13 @@ describe("OverviewView", () => {
       const setup = section("Get set up");
       expect(setup.textContent).toContain("1 of 3 done");
       expect(setup.querySelector("progress")?.getAttribute("value")).toBe("1");
+      expect(setup.querySelector("progress")?.getAttribute("aria-valuetext")).toBe("1 of 3 done");
+      expect(bodyText()).toContain("Two more steps and your library is the same on every device.");
+      expect([...setup.querySelectorAll("li")].map((step) => step.querySelector(".sr-only")?.textContent)).toEqual([
+        ", done",
+        ", next",
+        ", not yet",
+      ]);
       expect(setup.textContent).toContain("Signed in as kaiser.");
       expect(findButton("Create a key", setup)).toBeTruthy();
       expect(() => findButton("Connect a device", setup)).toThrow();
@@ -214,6 +223,16 @@ describe("OverviewView", () => {
       expect(guide.getAttribute("target")).toBe("_blank");
     });
 
+    it("leaves out the reverse proxy guide when the page is already on https", async () => {
+      api.keys.mockResolvedValue([]);
+      Reflect.get(window, "happyDOM").setURL("https://sync.example.com/overview");
+
+      await mountPage();
+      Reflect.get(window, "happyDOM").setURL("http://localhost:3000/");
+
+      expect(bodyText()).not.toContain("Reach it from outside home");
+    });
+
     it("leaves out suggestions that are done or not possible", async () => {
       api.keys.mockResolvedValue([]);
       api.capabilities.mockResolvedValue({ passkeys: false });
@@ -248,6 +267,7 @@ describe("OverviewView", () => {
       const setup = section("Get set up");
       expect(setup.textContent).toContain("2 of 3 done");
       expect(setup.textContent).toContain('You have the key "tablet".');
+      expect(bodyText()).toContain("One more step and your library is the same on every device.");
       expect(() => findButton("Create a key", setup)).toThrow();
 
       findButton("Connect a device", setup).click();
@@ -272,7 +292,7 @@ describe("OverviewView", () => {
               last_status: "error",
               last_event: "SYNC_FAILED",
               last_device: "Kindle",
-              last_message: '{"message":"request body too large"}',
+              last_message: TOO_LARGE,
               manga_count: 313,
               data_size: 30 * 1024 ** 2,
             }),
@@ -295,7 +315,7 @@ describe("OverviewView", () => {
               device_name: "Kindle",
               last_seen: minutesAgo(300),
               last_status: "error",
-              last_message: '{"message":"request body too large"}',
+              last_message: TOO_LARGE,
             }),
           ]);
         }
@@ -314,9 +334,9 @@ describe("OverviewView", () => {
     it("explains the failed key in plain words and links to it", async () => {
       await mountPage();
 
-      const banner = section("1 thing needs a look.");
+      const banner = section("1 key needs attention");
       expect(banner.textContent?.replace(/\s+/g, " ")).toContain(
-        'The key "family" failed its last sync about 5 hours ago: the upload was bigger than this server accepts.',
+        'The key "family" failed its last sync about 5 hours ago: the upload was bigger than the upload size limit.',
       );
       expect(link("Open family", banner).getAttribute("href")).toBe("/keys?key=family");
     });
@@ -354,7 +374,7 @@ describe("OverviewView", () => {
       expect(lines).toEqual([
         "Pixel 9 synced to phone 2 minutes ago",
         "Galaxy Tab S9 synced to phone about 3 hours ago",
-        "Kindle failed to sync to family about 5 hours ago · the upload was bigger than this server accepts",
+        "Kindle failed to sync to family about 5 hours ago · the upload was bigger than the upload size limit",
       ]);
       expect(link("Open logs").getAttribute("href")).toBe("/logs");
     });
@@ -363,6 +383,7 @@ describe("OverviewView", () => {
       await mountPage();
 
       const server = section("SyncYomi v1.8.1");
+      expect(server.querySelector("h2")?.textContent?.replace(/\s+/g, " ").trim()).toBe("SyncYomi v1.8.1");
       expect(link("Server settings", server).getAttribute("href")).toBe("/settings");
       expect(server.textContent).not.toMatch(/latest|up to date/i);
     });
@@ -375,13 +396,13 @@ describe("OverviewView", () => {
       expect(link("v1.9.0 available").getAttribute("href")).toBe("/whats-new");
     });
 
-    it("has no banner when nothing needs a look", async () => {
+    it("has no banner when nothing needs attention", async () => {
       api.status.mockImplementation((key: string) => (key === "key-3" ? notFound() : Promise.resolve(status())));
 
       await mountPage();
 
-      expect(bodyText()).not.toContain("need a look");
-      expect(bodyText()).not.toContain("needs a look");
+      expect(bodyText()).not.toContain("need attention");
+      expect(bodyText()).not.toContain("needs attention");
     });
 
     it("says when a key's status could not be loaded", async () => {
@@ -391,9 +412,49 @@ describe("OverviewView", () => {
 
       await mountPage();
 
-      const banner = section("1 thing needs a look.");
+      const banner = section("1 key needs attention");
       expect(banner.textContent).toContain('Could not load the status of the key "e-reader". It will retry.');
       expect(link("Open e-reader", banner).getAttribute("href")).toBe("/keys?key=e-reader");
+    });
+  });
+
+  describe("while statuses or devices load or fail", () => {
+    beforeEach(() => {
+      api.keys.mockResolvedValue([apiKey("phone", "key-1"), apiKey("family", "key-2")]);
+      api.devices.mockResolvedValue([device()]);
+    });
+
+    it("shows no partial sums while a status is still loading, and says the tiles are loading", async () => {
+      api.status.mockImplementation((key: string) =>
+        key === "key-1" ? Promise.resolve(status()) : new Promise(() => {}),
+      );
+
+      await mountPage();
+
+      expect(tile("Libraries")).toBe("Libraries Loading");
+      expect(tile("Last sync")).toBe("Last sync Loading");
+      expect(tile("Devices")).toBe("Devices Loading");
+    });
+
+    it("says how many keys it could not count", async () => {
+      api.status.mockImplementation((key: string) =>
+        key === "key-1" ? Promise.resolve(status()) : Promise.reject(new ApiError("", 500)),
+      );
+
+      await mountPage();
+
+      expect(tile("Libraries")).toBe("Libraries 8,827 manga across 1 key in use · 1 key not counted");
+    });
+
+    it("says device activity could not be loaded instead of claiming nothing synced", async () => {
+      api.status.mockResolvedValue(status());
+      api.devices.mockRejectedValue(new Error("offline"));
+
+      await mountPage();
+
+      expect(section("Recent activity").textContent).toContain("Could not load device activity.");
+      expect(section("Recent activity").textContent).not.toContain("No device has synced yet.");
+      expect(tile("Devices")).toBe("Devices 0 2 keys not counted");
     });
   });
 
