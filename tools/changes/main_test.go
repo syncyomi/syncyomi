@@ -116,9 +116,15 @@ type result struct {
 
 func (r *repo) run(logins accountLookup, args ...string) result {
 	r.t.Helper()
+	return r.runWith(logins, nil, args...)
+}
+
+func (r *repo) runWith(logins accountLookup, old archive, args ...string) result {
+	r.t.Helper()
 	var stdout, stderr bytes.Buffer
 	d := deps{
 		history:  func(dir string) history { return gitHistory{dir: dir} },
+		archive:  func(string) archive { return old },
 		accounts: logins,
 		now:      func() time.Time { return time.Date(2026, 12, 9, 23, 30, 0, 0, time.UTC) },
 	}
