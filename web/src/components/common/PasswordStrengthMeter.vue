@@ -8,7 +8,7 @@
         class="h-1 flex-1 rounded-full"
       />
     </div>
-    <span :id="id" class="text-[13px] text-muted-foreground">{{ advice }}</span>
+    <FieldDescription :id="id">{{ advice }}</FieldDescription>
     <span class="sr-only" role="status">{{ announced }}</span>
   </div>
 </template>
@@ -17,6 +17,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { MAX_STRENGTH_SCORE, passwordStrength } from "@/utils/passwordStrength";
 import { strengthAdvice } from "@/domain/passwordRules";
+import { FieldDescription } from "@/components/ui/field";
 
 const FILLED = [
   "bg-red-700 dark:bg-red-400",

@@ -1,32 +1,33 @@
 <template>
-  <div class="flex gap-2">
-    <Input
+  <InputGroup>
+    <InputGroupInput
       v-bind="$attrs"
       ref="input"
       v-model="model"
       :autocomplete="autocomplete"
-      :class="cn('h-11 min-w-0 flex-1', monospace && 'font-mono')"
+      :class="cn('h-11', monospace && 'font-mono')"
       spellcheck="false"
       :type="revealed ? 'text' : 'password'"
     />
-    <Button
-      :aria-label="`${revealed ? 'Hide' : 'Show'} ${noun}`"
-      class="min-h-11 min-w-16 shrink-0 px-3"
-      type="button"
-      variant="outline"
-      @click="revealed = !revealed"
-    >
-      {{ revealed ? "Hide" : "Show" }}
-    </Button>
-  </div>
+    <InputGroupAddon align="inline-end">
+      <InputGroupButton
+        :aria-label="`${revealed ? 'Hide' : 'Show'} ${noun}`"
+        class="min-w-16"
+        size="sm"
+        type="button"
+        @click="revealed = !revealed"
+      >
+        {{ revealed ? "Hide" : "Show" }}
+      </InputGroupButton>
+    </InputGroupAddon>
+  </InputGroup>
 </template>
 
 <script lang="ts" setup>
 import { ref, useTemplateRef } from "vue";
 import { cn } from "@/lib/utils";
 import { focusElement } from "@/lib/focus";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 
 defineOptions({ inheritAttrs: false });
 withDefaults(
@@ -35,7 +36,7 @@ withDefaults(
 );
 const model = defineModel<string>({ required: true });
 
-const input = useTemplateRef<InstanceType<typeof Input>>("input");
+const input = useTemplateRef<InstanceType<typeof InputGroupInput>>("input");
 const revealed = ref(false);
 
 defineExpose({
