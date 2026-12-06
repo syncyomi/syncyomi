@@ -297,6 +297,8 @@ describe("LiveLogViewer", () => {
 
   it("scrolls to the newest line when following and the log is full", async () => {
     await mountViewer();
+    labelledControl("Wrap long lines").click();
+    await flushPromises();
     await send(...Array.from({ length: 10_000 }, (_, i) => line("INF", `line ${i}`)));
     const region = logRegion();
     fitScrollHeightToRows(region);
@@ -344,22 +346,22 @@ describe("LiveLogViewer", () => {
     expect(follow.textContent?.trim()).toBe("Follow live");
   });
 
-  it("wraps long lines on request and lets rows grow", async () => {
+  it("wraps long lines unless asked not to, and lets rows grow", async () => {
     await mountViewer();
     await send(line("INF", "x".repeat(400)));
     const wrap = labelledControl("Wrap long lines");
     expect(wrap.getAttribute("role")).toBe("checkbox");
-    expect(wrap.getAttribute("aria-checked")).toBe("false");
-    expect(logRegion().querySelector<HTMLElement>("[data-log-line]")?.style.height).toBe("24px");
-
-    wrap.click();
-    await flushPromises();
-
     expect(wrap.getAttribute("aria-checked")).toBe("true");
     const row = logRegion().querySelector<HTMLElement>("[data-log-line]");
     expect(row?.className).toContain("whitespace-pre-wrap");
     expect(row?.style.height).toBe("");
     expect(row?.hasAttribute("data-index")).toBe(true);
+
+    wrap.click();
+    await flushPromises();
+
+    expect(wrap.getAttribute("aria-checked")).toBe("false");
+    expect(logRegion().querySelector<HTMLElement>("[data-log-line]")?.style.height).toBe("24px");
   });
 
   it("closes the stream when it leaves the page", async () => {

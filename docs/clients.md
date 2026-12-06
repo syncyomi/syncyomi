@@ -20,7 +20,11 @@ server-rendered backup — that is the one case where the zero-default warning b
 1. **Probe once**: `GET /api/sync/v2/capabilities` with `X-API-Token`. 200 → use v2; 404 →
    keep using v1. Re-probe when the host changes.
 2. **Identify the device**: generate a UUID once and send it as `X-Device-ID` on every
-   request; send a human-readable `X-Device-Name` too.
+   request; send a human-readable `X-Device-Name` too. Also send `X-App-Name` and
+   `X-App-Version` (optional) so the web UI can show which app the device runs, for example
+   `X-App-Name: TachiyomiSY` and `X-App-Version: 1.12.0`. The server trims them, drops control
+   characters and keeps at most 64 characters; leave them out when unknown. The device's
+   display name in the web UI is set by the user and is never overwritten by these headers.
 3. **Build the upload**: the same backup you already produce for v1, restricted to
    - manga modified since your last successful upload (their own `last_modified_at` or
      `version` — your own clock is reliable for your own writes), each with only the chapters
@@ -81,7 +85,7 @@ them fails to decode a library that originated elsewhere.
 - `SyncManager.syncData`: on v2 skip the "first sync, don't restore" branch and the "no data
   found on remote server" check; skip the restore when `X-Sync-Changed` is `false`; keep
   `filterFavoritesAndNonFavorites`, `updateNonFavorites` and the category delete-by-absence.
-- Send `X-Device-ID`/`X-Device-Name` on v1 requests as well; the web UI then shows the device.
+- Send `X-Device-ID`/`X-Device-Name` (and optionally `X-App-Name`/`X-App-Version`) on v1 requests as well; the web UI then shows the device.
 
 ### Suwayomi-Server specifics
 

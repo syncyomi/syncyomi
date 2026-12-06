@@ -521,11 +521,12 @@ func (s *service) storeRaw(ctx context.Context, apiKey string, dev domain.Device
 		if err := tx.SetRawBlob(ctx, data, etag, tx.Seq(), true); err != nil {
 			return err
 		}
-		device := dev.Key()
-		if device == "" {
-			device = deviceLegacy
+		device := dev
+		device.ID = dev.Key()
+		if device.ID == "" {
+			device.ID = deviceLegacy
 		}
-		return tx.SetDeviceCursor(ctx, domain.DeviceCursor{Device: domain.DeviceInfo{ID: device, Name: dev.Name}, Cursor: tx.Seq(), Protocol: ProtocolV1})
+		return tx.SetDeviceCursor(ctx, domain.DeviceCursor{Device: device, Cursor: tx.Seq(), Protocol: ProtocolV1})
 	})
 	return etag, err
 }

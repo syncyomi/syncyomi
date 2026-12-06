@@ -98,6 +98,9 @@ CREATE TABLE sync_device
     last_message TEXT NOT NULL DEFAULT '',
     last_cursor  INTEGER NOT NULL DEFAULT 0,
     protocol     TEXT NOT NULL DEFAULT '',
+    display_name TEXT NOT NULL DEFAULT '',
+    app_name     TEXT NOT NULL DEFAULT '',
+    app_version  TEXT NOT NULL DEFAULT '',
     created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (user_api_key, device_id),
     FOREIGN KEY (user_api_key) REFERENCES api_key (key) ON DELETE CASCADE
@@ -358,5 +361,10 @@ CREATE TABLE passkeys
     last_used_at    TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
+`,
+	`
+ALTER TABLE sync_device ADD COLUMN display_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE sync_device ADD COLUMN app_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE sync_device ADD COLUMN app_version TEXT NOT NULL DEFAULT '';
 `,
 }

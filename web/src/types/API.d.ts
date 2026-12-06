@@ -29,6 +29,9 @@ interface SyncDevice {
   id: number;
   device_id: string;
   device_name: string;
+  display_name: string;
+  app_name: string;
+  app_version: string;
   last_seen: string;
   last_event: string;
   last_status: string;

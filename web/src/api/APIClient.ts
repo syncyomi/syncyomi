@@ -70,8 +70,8 @@ const appClient = {
     HttpClient<T>(endpoint, "POST", { body: data }),
   Put: (endpoint: string, data: PostBody) =>
     HttpClient<void>(endpoint, "PUT", { body: data }),
-  Patch: (endpoint: string, data: PostBody = undefined) =>
-    HttpClient<void>(endpoint, "PATCH", { body: data }),
+  Patch: <T = void>(endpoint: string, data: PostBody = undefined) =>
+    HttpClient<T>(endpoint, "PATCH", { body: data }),
   Delete: (endpoint: string) => HttpClient<void>(endpoint, "DELETE"),
 };
 
@@ -139,6 +139,8 @@ export const APIClient = {
       ),
     deleteDevice: (key: string, id: number) =>
       appClient.Delete(`api/sync/admin/${key}/devices/${id}`),
+    renameDevice: (key: string, id: number, name: string) =>
+      appClient.Patch<SyncDevice>(`api/sync/admin/${key}/devices/${id}`, { name }),
     downloadHistoryUrl: (key: string, id: number) =>
       `${baseUrl()}api/sync/admin/${key}/history/${id}/download`,
   },

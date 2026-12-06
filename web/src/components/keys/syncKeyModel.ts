@@ -1,6 +1,7 @@
 import { format, formatDistanceStrict } from "date-fns";
 import { countOf, formatCount } from "@/utils/count";
 import type { BadgeVariants } from "@/components/ui/badge";
+import { updateHint } from "./deviceUpdateHint";
 
 export type KeyHealth =
   | "not-used"
@@ -19,6 +20,10 @@ export interface DeviceState {
   readonly tone: StateTone;
   readonly title?: string;
 }
+
+export type DeviceDetail =
+  | { readonly kind: "id"; readonly id: string }
+  | { readonly kind: "note"; readonly text: string };
 
 export interface SummaryParts {
   readonly before: string;
@@ -102,12 +107,12 @@ export const statusRefetchInterval = (
   return untilDue > 0 ? Math.min(untilDue, MINUTE_MS) : FAST_POLL_MS;
 };
 
-const fromDevice = (status: SyncStatus): string =>
-  status.last_device ? ` from ${status.last_device}` : "";
+const fromDevice = (name: string): string => (name ? ` from ${name}` : "");
 
 export const statusSummary = (
   status: SyncStatus | null | undefined,
   health: KeyHealth,
+  devices: readonly SyncDevice[],
 ): SummaryParts => {
   const sentence = (before: string): SummaryParts => ({ before, time: null, after: "" });
   if (health === "unavailable" || !status) {
@@ -115,27 +120,28 @@ export const statusSummary = (
       ? sentence("Could not load this key's status. It will retry.")
       : sentence("Add this key in the app's sync settings, or scan its QR code, to start.");
   }
+  const device = shownDeviceName(status.last_device, devices);
   switch (health) {
     case "not-used":
       return sentence("Add this key in the app's sync settings, or scan its QR code, to start.");
     case "syncing":
       return status.last_event_at
-        ? { before: "Sync started ", time: status.last_event_at, after: fromDevice(status) }
-        : sentence(`Syncing now${fromDevice(status)}`);
+        ? { before: "Sync started ", time: status.last_event_at, after: fromDevice(device) }
+        : sentence(`Syncing now${fromDevice(device)}`);
     case "stalled":
       return {
         before: "A sync started ",
         time: status.last_event_at,
-        after: `${fromDevice(status)} and did not finish`,
+        after: `${fromDevice(device)} and did not finish`,
       };
     case "failed":
       return status.last_event_at
-        ? { before: `${status.last_device || "A device"} tried to sync `, time: status.last_event_at, after: "" }
+        ? { before: `${device || "A device"} tried to sync `, time: status.last_event_at, after: "" }
         : sentence("The last sync failed");
     case "cancelled":
     case "in-sync":
       return status.last_synced_at
-        ? { before: "Last synced ", time: status.last_synced_at, after: fromDevice(status) }
+        ? { before: "Last synced ", time: status.last_synced_at, after: fromDevice(device) }
         : sentence("Nothing uploaded yet");
   }
 };
@@ -154,19 +160,26 @@ export const libraryCounts = (
 };
 
 export const deviceName = (device: SyncDevice): string => {
+  if (device.display_name) return device.display_name;
   if (device.device_name) return device.device_name;
   if (device.device_id === LEGACY_DEVICE_ID) return "Legacy device";
   return device.device_id;
 };
 
-export const deviceDetail = (device: SyncDevice): string | undefined => {
+export const shownDeviceName = (reported: string, devices: readonly SyncDevice[]): string => {
+  const shown = new Set(devices.filter((device) => device.device_name === reported).map(deviceName));
+  const [only] = shown;
+  return reported && shown.size === 1 && only ? only : reported;
+};
+
+export const appLine = (device: SyncDevice): string =>
+  device.app_name ? `${device.app_name} ${device.app_version}`.trim() : "";
+
+export const deviceDetail = (device: SyncDevice): DeviceDetail | null => {
   if (device.device_id === LEGACY_DEVICE_ID) {
-    return "One or more older apps that do not name themselves share this row.";
+    return { kind: "note", text: "One or more older apps that do not name themselves share this row." };
   }
-  if (device.device_name && device.device_id !== device.device_name) {
-    return `ID: ${device.device_id}`;
-  }
-  return undefined;
+  return device.device_id === deviceName(device) ? null : { kind: "id", id: device.device_id };
 };
 
 const isEventOnlyV1Row = (device: SyncDevice): boolean =>
@@ -185,15 +198,14 @@ export const visibleDevices = (devices: readonly SyncDevice[]): SyncDevice[] =>
     ? devices.filter((device) => device.device_id !== LEGACY_DEVICE_ID)
     : [...devices];
 
-export const deviceStates = (device: SyncDevice, seq: number | undefined): DeviceState[] => {
+export const deviceStates = (
+  device: SyncDevice,
+  devices: readonly SyncDevice[],
+  seq: number | undefined,
+): DeviceState[] => {
   const states: DeviceState[] = [];
-  if (device.protocol === "v1") {
-    states.push({
-      label: "Older sync method",
-      tone: "attention",
-      title: "Updating the app on this device makes syncing faster.",
-    });
-  }
+  const hint = updateHint(device, devices);
+  if (hint) states.push({ label: "Update the app", tone: "attention", title: hint });
   const lag = deviceLag(device, seq);
   if (lag === 0) {
     states.push({ label: "Up to date", tone: "good" });

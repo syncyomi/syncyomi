@@ -55,6 +55,10 @@ type mockSyncService struct {
 	historyData []byte
 	devices     []domain.SyncDevice
 	deletedID   int
+	renameKey   string
+	renameID    int
+	renameName  string
+	renameCalls int
 	status      *domain.SyncStatus
 	restoreEtag *string
 }
@@ -135,6 +139,15 @@ func (m *mockSyncService) DeleteDevice(ctx context.Context, apiKey string, id in
 	}
 	m.deletedID = id
 	return nil
+}
+
+func (m *mockSyncService) RenameDevice(ctx context.Context, apiKey string, id int, name string) (*domain.SyncDevice, error) {
+	m.renameCalls++
+	m.renameKey, m.renameID, m.renameName = apiKey, id, name
+	if m.adminErr != nil {
+		return nil, m.adminErr
+	}
+	return &domain.SyncDevice{ID: id, DeviceID: "d1", DeviceName: "Phone", DisplayName: name, AppName: "TachiyomiSY", AppVersion: "1.12.0"}, nil
 }
 
 func (m *mockSyncService) GetHistoryData(ctx context.Context, apiKey string, id int) ([]byte, error) {

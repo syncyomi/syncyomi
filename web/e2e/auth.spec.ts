@@ -315,4 +315,39 @@ test.describe.serial("auth", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
     await expect(page.getByText("Pixel 9 synced to phone")).toBeVisible();
   });
+
+  test("a renamed device keeps its name after a reload until the name is reset", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("Username").fill(USER);
+    await page.getByLabel("Password", { exact: true }).fill(NEW_PASS);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/overview$/);
+    const showDevices = async () => {
+      const details = page.getByRole("button", { name: /^(Show|Hide) details for phone$/ });
+      await expect(details).toBeVisible();
+      if ((await details.getAttribute("aria-expanded")) !== "true") await details.click();
+    };
+
+    await page.goto("/keys");
+    await showDevices();
+    await page.getByRole("button", { name: "Rename Pixel 9" }).click();
+    const rename = page.getByRole("dialog", { name: "Rename device" });
+    await expect(rename.getByLabel("Name")).toHaveValue("Pixel 9");
+    await rename.getByLabel("Name").fill("Kitchen tablet");
+    await rename.getByLabel("Name").press("Enter");
+    await expect(rename).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Rename Kitchen tablet" })).toBeFocused();
+
+    await page.reload();
+    await showDevices();
+    await expect(page.getByRole("button", { name: "Rename Kitchen tablet" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Rename Kitchen tablet" }).click();
+    await expect(rename.getByText('Reported as "Pixel 9".')).toBeVisible();
+    await rename.getByRole("button", { name: "Reset name" }).click();
+    await expect(rename).toHaveCount(0);
+    await page.reload();
+    await showDevices();
+    await expect(page.getByRole("button", { name: "Rename Pixel 9" })).toBeVisible();
+  });
 });
