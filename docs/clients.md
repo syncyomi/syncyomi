@@ -74,6 +74,10 @@ server-rendered backup — that is the one case where the zero-default warning b
 
 Keep the v1 code path for old servers; it is unchanged.
 
+A source you have no name for (no extension installed, or an entry the server sent without a
+name) can be uploaded as it is or left out: the server ignores a source with an empty name and
+keeps the name another device stored.
+
 Give every scalar field of our backup models a default (`0`, `""`, `false`): protobuf
 omits zero values, and other clients (Suwayomi) never send them, so a model that requires
 them fails to decode a library that originated elsewhere.
