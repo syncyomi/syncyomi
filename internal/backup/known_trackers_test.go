@@ -155,10 +155,28 @@ func TestCompletePayload_MergesTrackingOneTrackerAtATime(t *testing.T) {
 			want:   slices.Concat(head, track(9, "from the upload"), track(8, "phone only")),
 		},
 		{
-			name:   "nothing to keep leaves the upload untouched, in its own order",
+			name:   "an upload listing the stored trackers in another order takes the stored order",
 			upload: slices.Concat(head, track(2, "b"), tail, track(1, "a")),
 			stored: slices.Concat(head, track(1, "old"), track(2, "old"), track(3, "old")),
-			want:   slices.Concat(head, track(2, "b"), tail, track(1, "a")),
+			want:   slices.Concat(head, tail, track(1, "a"), track(2, "b")),
+		},
+		{
+			name:   "an upload in the stored order with nothing to keep is left untouched",
+			upload: slices.Concat(head, track(1, "a"), tail, track(2, "b")),
+			stored: slices.Concat(head, track(1, "old"), track(3, "old"), track(2, "old")),
+			want:   slices.Concat(head, track(1, "a"), tail, track(2, "b")),
+		},
+		{
+			name:   "an upload repeating a new tracker id apart has its entries placed together",
+			upload: slices.Concat(head, track(1, "a1"), track(2, "b"), track(1, "a2")),
+			stored: slices.Concat(head, track(9, "phone only")),
+			want:   slices.Concat(head, track(9, "phone only"), track(1, "a1"), track(1, "a2"), track(2, "b")),
+		},
+		{
+			name:   "an upload repeating a tracker id apart is grouped even when nothing is stored for it",
+			upload: slices.Concat(head, track(1, "a1"), track(2, "b"), track(1, "a2")),
+			stored: head,
+			want:   slices.Concat(head, track(1, "a1"), track(1, "a2"), track(2, "b")),
 		},
 		{
 			name:   "a stored payload without tracking leaves the upload untouched",
@@ -253,10 +271,17 @@ func TestCompletePayload_MergesTrackingOneTrackerAtATime(t *testing.T) {
 			want:   slices.Concat(head, tail, track(1, "new"), track(9, "phone only"), bytesField(110, "notes")),
 		},
 		{
-			name:   "known fields that leave tracking out do not bring an unlinked tracker back",
+			name:   "known fields that leave tracking out and an upload without tracking keep the stored list whole",
+			upload: slices.Concat(head, tail),
+			stored: slices.Concat(head, track(1, "not unlinked"), track(9, "phone only"), bytesField(110, "notes")),
+			fields: "1,2,109",
+			want:   slices.Concat(head, tail, track(1, "not unlinked"), track(9, "phone only"), bytesField(110, "notes")),
+		},
+		{
+			name:   "known fields that list tracking and an upload without tracking unlink the known trackers",
 			upload: slices.Concat(head, tail),
 			stored: slices.Concat(head, track(1, "unlinked"), track(9, "phone only"), bytesField(110, "notes")),
-			fields: "1,2,109",
+			fields: "1,2,18,109",
 			want:   slices.Concat(head, tail, track(9, "phone only"), bytesField(110, "notes")),
 		},
 		{
@@ -284,8 +309,8 @@ func TestCompletePayload_MergesTrackingOneTrackerAtATime(t *testing.T) {
 			if !bytes.Equal(tc.upload, uploadBefore) || !bytes.Equal(tc.stored, storedBefore) {
 				t.Error("an input slice was modified")
 			}
-			if again := completePayload(got, got, fields, trackers(t, "1-5")); !bytes.Equal(again, got) {
-				t.Errorf("merging the result with itself = %x, want it unchanged %x", again, got)
+			if again := completePayload(tc.upload, got, fields, trackers(t, "1-5")); !bytes.Equal(again, got) {
+				t.Errorf("the same upload against the result = %x, want it unchanged %x", again, got)
 			}
 		})
 	}
@@ -322,15 +347,15 @@ func TestCompletePayload_APayloadPastTheSizeCapKeepsNothing(t *testing.T) {
 	}
 }
 
-func TestCompletePayload_AllocatesNothingWhenNoTrackerIsKept(t *testing.T) {
+func TestCompletePayload_AllocatesNothingForAMangaWithoutTracking(t *testing.T) {
 	known := trackers(t, "1-5")
-	upload := slices.Concat(varintField(1, 7), bytesField(2, "/m"), track(1, "a"))
-	stored := slices.Concat(varintField(1, 7), bytesField(2, "/m"), track(1, "old"), track(2, "old"))
+	upload := slices.Concat(varintField(1, 7), bytesField(2, "/m"), varintField(109, 2))
+	stored := slices.Concat(varintField(1, 7), bytesField(2, "/m"), bytesField(110, "notes"))
 
 	allocs := testing.AllocsPerRun(100, func() { completePayload(upload, stored, nil, known) })
 
 	if allocs != 0 {
-		t.Errorf("allocations = %v, want 0 when every stored tracker is one the client knows", allocs)
+		t.Errorf("allocations = %v, want 0 when neither copy has tracking", allocs)
 	}
 }
 
@@ -340,6 +365,7 @@ func FuzzCompletePayload(f *testing.F) {
 	f.Add(head, slices.Concat(track(9, "a"), track(9, "b"), track(0, "zero"), trackWithoutID("none")), false)
 	f.Add(slices.Concat(head, track(1, "a"), track(1, "b")), slices.Concat(head, track(-4, "negative"), bytesField(110, "notes")), true)
 	f.Add([]byte{0x0a, 0x05, 'x'}, []byte{0x92, 0x01, 0x01, 0x08}, true)
+	f.Add(slices.Concat(head, track(1, "a1"), track(2, "b"), track(1, "a2")), slices.Concat(track(2, "old"), track(9, "x"), track(1, "old")), false)
 	f.Add(slices.Concat(head, varintField(18, 3)), slices.Concat(groupField(18, varintField(1, 9)), track(9, "x")), false)
 	known, err := ParseKnownTrackers("1-5")
 	if err != nil {
@@ -364,8 +390,8 @@ func FuzzCompletePayload(f *testing.F) {
 		if _, ok := fieldNumbers(got); !ok {
 			t.Fatalf("merged %x is not valid protobuf", got)
 		}
-		if again := completePayload(got, got, declared, known); !bytes.Equal(again, got) {
-			t.Fatalf("merging the result with itself changed it: %x to %x", got, again)
+		if again := completePayload(upload, got, declared, known); !bytes.Equal(again, got) {
+			t.Fatalf("the same upload against the result changed it: %x to %x", got, again)
 		}
 	})
 }

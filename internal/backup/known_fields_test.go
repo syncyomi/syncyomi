@@ -168,6 +168,23 @@ func hasRealOneof(oneofs protoreflect.OneofDescriptors) bool {
 	return false
 }
 
+func preserveFields(upload, stored []byte, known FieldSet) []byte {
+	return completePayload(upload, stored, &known, nil)
+}
+
+func fieldNumbers(payload []byte) (map[protowire.Number]struct{}, bool) {
+	numbers := map[protowire.Number]struct{}{}
+	for rest := payload; len(rest) > 0; {
+		num, _, n := protowire.ConsumeField(rest)
+		if n < 0 {
+			return nil, false
+		}
+		numbers[num] = struct{}{}
+		rest = rest[n:]
+	}
+	return numbers, true
+}
+
 func fieldSet(t *testing.T, list string) FieldSet {
 	t.Helper()
 	set, err := parseFieldSet(list)
@@ -393,14 +410,14 @@ func TestKnownFieldsPreserve(t *testing.T) {
 
 	t.Run("a stored live item gives its unmodelled fields", func(t *testing.T) {
 		up := uploaded()
-		known.Preserve(up, stored())
+		Known{Fields: known}.Preserve(up, stored())
 		if !bytes.Equal(up.Payload, merged) {
 			t.Errorf("payload = %x, want %x", up.Payload, merged)
 		}
 	})
 	t.Run("no stored item leaves the upload alone", func(t *testing.T) {
 		up := uploaded()
-		known.Preserve(up, nil)
+		Known{Fields: known}.Preserve(up, nil)
 		if !bytes.Equal(up.Payload, varintField(1, 1)) || up.Refs != nil {
 			t.Errorf("item = %+v, want it unchanged", up)
 		}
@@ -408,28 +425,28 @@ func TestKnownFieldsPreserve(t *testing.T) {
 	t.Run("a tombstone gives nothing", func(t *testing.T) {
 		up, tomb := uploaded(), stored()
 		tomb.Deleted = true
-		known.Preserve(up, tomb)
+		Known{Fields: known}.Preserve(up, tomb)
 		if !bytes.Equal(up.Payload, varintField(1, 1)) || up.Refs != nil {
 			t.Errorf("item = %+v, want it unchanged", up)
 		}
 	})
 	t.Run("a kind the header does not list is left alone", func(t *testing.T) {
 		up := &merge.Item{Kind: merge.KindChapter, Key: "c", Payload: bytesField(1, "/c")}
-		known.Preserve(up, &merge.Item{Kind: merge.KindChapter, Key: "c", Payload: slices.Concat(bytesField(1, "/c"), bytesField(50, "x"))})
+		Known{Fields: known}.Preserve(up, &merge.Item{Kind: merge.KindChapter, Key: "c", Payload: slices.Concat(bytesField(1, "/c"), bytesField(50, "x"))})
 		if !bytes.Equal(up.Payload, bytesField(1, "/c")) {
 			t.Errorf("payload = %x, want it unchanged", up.Payload)
 		}
 	})
 	t.Run("no header leaves everything alone", func(t *testing.T) {
 		up := uploaded()
-		KnownFields(nil).Preserve(up, stored())
+		Known{}.Preserve(up, stored())
 		if !bytes.Equal(up.Payload, varintField(1, 1)) || up.Refs != nil {
 			t.Errorf("item = %+v, want it unchanged", up)
 		}
 	})
 	t.Run("a client that does not model categories keeps the stored ones", func(t *testing.T) {
 		up := uploaded()
-		known.Preserve(up, stored())
+		Known{Fields: known}.Preserve(up, stored())
 		if !slices.Equal(up.Refs, []string{"uid:5"}) {
 			t.Errorf("refs = %v, want the stored [uid:5]", up.Refs)
 		}
@@ -437,7 +454,7 @@ func TestKnownFieldsPreserve(t *testing.T) {
 	t.Run("categories the upload carries win even when not declared", func(t *testing.T) {
 		up := uploaded()
 		up.Refs = []string{"uid:9"}
-		known.Preserve(up, stored())
+		Known{Fields: known}.Preserve(up, stored())
 		if !slices.Equal(up.Refs, []string{"uid:9"}) {
 			t.Errorf("refs = %v, want the uploaded [uid:9]", up.Refs)
 		}
@@ -448,14 +465,14 @@ func TestKnownFieldsPreserve(t *testing.T) {
 			t.Fatal(err)
 		}
 		up := uploaded()
-		withCategories.Preserve(up, stored())
+		Known{Fields: withCategories}.Preserve(up, stored())
 		if len(up.Refs) != 0 {
 			t.Errorf("refs = %v, want none", up.Refs)
 		}
 	})
 	t.Run("kept category refs are a copy of the stored ones", func(t *testing.T) {
 		up, cur := uploaded(), stored()
-		known.Preserve(up, cur)
+		Known{Fields: known}.Preserve(up, cur)
 		up.Refs[0] = "uid:1"
 		if cur.Refs[0] != "uid:5" {
 			t.Error("changing the upload's refs changed the stored item")

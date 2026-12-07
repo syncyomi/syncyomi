@@ -154,24 +154,3 @@ func quoted(s string) string {
 	}
 	return strconv.Quote(s)
 }
-
-func (k KnownFields) Preserve(upload, stored *merge.Item) {
-	Known{Fields: k}.Preserve(upload, stored)
-}
-
-func preserveFields(upload, stored []byte, known FieldSet) []byte {
-	return completePayload(upload, stored, &known, nil)
-}
-
-func fieldNumbers(payload []byte) (map[protowire.Number]struct{}, bool) {
-	numbers := map[protowire.Number]struct{}{}
-	for rest := payload; len(rest) > 0; {
-		num, _, n := protowire.ConsumeField(rest)
-		if n < 0 {
-			return nil, false
-		}
-		numbers[num] = struct{}{}
-		rest = rest[n:]
-	}
-	return numbers, true
-}

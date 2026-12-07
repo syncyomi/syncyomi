@@ -348,3 +348,73 @@ func TestKnownTrackers_TheSyncHistoryCountsTheSameChanges(t *testing.T) {
 		})
 	}
 }
+
+func TestKnownTrackers_AnUploadWithoutTrackingUnlinksOnlyWhenTheClientClaimsTheTrackingField(t *testing.T) {
+	tests := []struct {
+		name   string
+		client trackerClient
+		want   map[int32]string
+	}{
+		{
+			name:   "known fields leave tracking out: the stored tracking is kept whole",
+			client: trackerClient{trackers: limitedTrackers, fields: fieldsWithNoTracking},
+			want:   map[int32]string{1: "mal by phone", 9: "kavita by phone"},
+		},
+		{
+			name:   "known fields list tracking: the known trackers are unlinked",
+			client: trackerClient{trackers: limitedTrackers, fields: fieldsWithTracking},
+			want:   map[int32]string{9: "kavita by phone"},
+		},
+		{
+			name:   "no known fields: the known trackers are unlinked",
+			client: trackerClient{trackers: limitedTrackers},
+			want:   map[int32]string{9: "kavita by phone"},
+		},
+		{
+			name:   "known fields for another kind only: the known trackers are unlinked",
+			client: trackerClient{trackers: limitedTrackers, fields: "history=1,2"},
+			want:   map[int32]string{9: "kavita by phone"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _ := newTestService(t)
+			seed := sync2(t, svc, "phone", 0, true, library(nil, trackedManga(1, trackOf(1, "mal by phone"), trackOf(9, "kavita by phone"))))
+
+			tc.client.delta(t, svc, seed.Cursor, trackedManga(2))
+
+			assertTracking(t, "stored", storedTracking(t, svc), tc.want)
+		})
+	}
+}
+
+func TestKnownTrackers_ResendingAnUploadThatRepeatsATrackerWritesNothing(t *testing.T) {
+	limited := trackerClient{trackers: limitedTrackers}
+	svc, _ := newTestService(t)
+	seed := sync2(t, svc, "phone", 0, true, library(nil, trackedManga(1, trackOf(9, "kavita by phone"))))
+	upload := func(modified int64) *pb.BackupManga {
+		manga := trackedManga(2, trackOf(1, "first"), trackOf(2, "anilist"), trackOf(1, "second"))
+		manga.LastModifiedAt = modified
+		return manga
+	}
+	first := limited.delta(t, svc, seed.Cursor, upload(2000))
+
+	second := limited.delta(t, svc, first.Cursor, upload(3000))
+
+	if second.Cursor != first.Cursor {
+		t.Errorf("the same upload moved the store from %d to %d, want no write", first.Cursor, second.Cursor)
+	}
+}
+
+func TestKnownTrackers_ReuploadingTheStoredTrackersInAnotherOrderWritesNothing(t *testing.T) {
+	svc, _ := newTestService(t)
+	seed := sync2(t, svc, "phone", 0, true, library(nil, trackedManga(1, trackOf(1, "mal"), trackOf(2, "anilist"))))
+	reordered := trackedManga(1, trackOf(2, "anilist"), trackOf(1, "mal"))
+	reordered.LastModifiedAt = 3000
+
+	resp := trackerClient{trackers: limitedTrackers}.delta(t, svc, seed.Cursor, reordered)
+
+	if resp.Cursor != seed.Cursor {
+		t.Errorf("the reordered list moved the store from %d to %d, want no write", seed.Cursor, resp.Cursor)
+	}
+}
