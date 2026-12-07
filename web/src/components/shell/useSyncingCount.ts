@@ -9,7 +9,7 @@ const RECHECK_MS = 15_000;
 export const useSyncingCount = (): ComputedRef<number> => {
   const queryClient = useQueryClient();
   const visibility = useDocumentVisibility();
-  const now = useTimestamp({ interval: RECHECK_MS });
+  const now = useTimestamp({ scheduler: (update) => useIntervalFn(update, RECHECK_MS) });
   const keys = useQuery({ ...apiKeysQuery, enabled: false });
   const statuses = useQueries({
     queries: computed(() =>
