@@ -13,7 +13,7 @@ export type KeyHealth =
   | "unavailable";
 
 export type BadgeTone = NonNullable<BadgeVariants["variant"]>;
-export type StateTone = Extract<BadgeTone, "good" | "attention">;
+export type StateTone = Extract<BadgeTone, "good" | "attention" | "info">;
 
 export interface DeviceState {
   readonly label: string;
@@ -109,6 +109,7 @@ export const statusRefetchInterval = (
   if (loadFailed) return RETRY_POLL_MS;
   if (!status) return MINUTE_MS;
   if (status.last_status === "running" && !isStaleRun(status, now)) return FAST_POLL_MS;
+  if ((status.syncing ?? 0) > 0) return FAST_POLL_MS;
   if (!status.payload_due_at) return MINUTE_MS;
   const untilDue = Date.parse(status.payload_due_at) - now;
   return untilDue > 0 ? Math.min(untilDue, MINUTE_MS) : FAST_POLL_MS;
@@ -209,10 +210,12 @@ export const deviceStates = (
   device: SyncDevice,
   devices: readonly SyncDevice[],
   seq: number | undefined,
+  isSyncing = false,
 ): DeviceState[] => {
   const states: DeviceState[] = [];
   const hint = updateHint(device, devices);
   if (hint) states.push({ label: "Update the app", tone: "attention", title: hint });
+  if (isSyncing) return [...states, { label: "Syncing now", tone: "info" }];
   const lag = deviceLag(device, seq);
   if (lag === 0) {
     states.push({ label: "Up to date", tone: "good" });

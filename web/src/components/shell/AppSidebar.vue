@@ -35,9 +35,15 @@
               >
                 <RouterLink :to="{ name: link.name }" @click="closeSheetAfterNavigation">
                   <component :is="link.icon" aria-hidden="true" />
-                  <span>{{ link.label }}</span>
+                  <span>
+                    {{ link.label }}
+                    <span v-if="badgeFor(link.name)" class="sr-only">({{ badgeFor(link.name) }})</span>
+                  </span>
                 </RouterLink>
               </SidebarMenuButton>
+              <SidebarMenuBadge v-if="badgeFor(link.name)" aria-hidden="true" class="px-0">
+                <Badge class="py-0" variant="outline">{{ badgeFor(link.name) }}</Badge>
+              </SidebarMenuBadge>
             </SidebarMenuItem>
           </SidebarMenu>
         </nav>
@@ -84,6 +90,7 @@ import { Bell, KeyRound, LayoutDashboard, RefreshCw, ScrollText, Settings, Spark
 import { configQuery } from "@/api/configQueries";
 import { useAvailableRelease } from "@/api/updateQueries";
 import { displayVersion } from "@/utils/version";
+import { formatCount } from "@/utils/count";
 import {
   Sidebar,
   SidebarContent,
@@ -99,6 +106,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
 import NavUser from "./NavUser.vue";
+import { useSyncingCount } from "./useSyncingCount";
 
 const NAV_LINKS = [
   { name: "Overview", label: "Overview", icon: LayoutDashboard },
@@ -122,6 +130,11 @@ const { data: config } = useQuery(configQuery);
 const release = useAvailableRelease();
 
 const updateAvailable = computed(() => release.value !== null);
+
+const syncing = useSyncingCount();
+
+const badgeFor = (page: (typeof NAV_LINKS)[number]["name"]): string | null =>
+  page === "Keys" && syncing.value > 0 ? `${formatCount(syncing.value)} syncing` : null;
 
 const serverVersion = computed(() => {
   const version = config.value?.version;

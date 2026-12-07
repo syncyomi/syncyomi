@@ -18,6 +18,7 @@ export const syncKeys = {
   history: (key: string) => ["syncHistory", key] as const,
   log: (key: string) => ["syncLog", key] as const,
   logPages: (key: string, filter: SyncLogFilter) => ["syncLog", key, filter] as const,
+  progress: (key: string) => ["syncProgress", key] as const,
 };
 
 export const fetchStatusOrNull = async (key: string): Promise<SyncStatus | null> => {
@@ -82,3 +83,11 @@ export const reloadNewestSyncLogPage = (queryClient: QueryClient, key: string): 
   );
   return queryClient.invalidateQueries({ queryKey: syncKeys.log(key) });
 };
+
+export const progressQuery = (key: string) =>
+  queryOptions({
+    queryKey: syncKeys.progress(key),
+    queryFn: () => APIClient.sync.progress(key),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });

@@ -159,7 +159,8 @@
   [data-slot="sheet-overlay"],
   [data-slot="dropdown-menu-content"],
   [data-slot="tooltip-content"],
-  [data-slot="popover-content"] {
+  [data-slot="popover-content"],
+  [data-slot="progress-indicator"] {
     transition: none;
     animation: none;
   }

@@ -4,6 +4,8 @@
       <KeyFailurePanel :device="shownDeviceName(status.last_device, allDevices)" :status="status" />
     </div>
 
+    <KeySyncProgress :estimates="estimates" :now="progressAt" :syncs="syncs" />
+
     <dl class="grid grid-cols-2 gap-3 px-4 pb-4 sm:px-6 sm:pb-6 md:grid-cols-3">
       <Card :class="TILE_CLASS">
         <dt class="text-sm text-muted-foreground">Library</dt>
@@ -54,9 +56,11 @@
       :is-loading="devices.isLoading.value"
       :key-value="keyValue"
       :seq="status?.seq"
+      :syncing-device-ids="syncingDeviceIds"
     />
     <KeyBackups :fetched-at="fetchedAt" :key-value="keyValue" :status="status" />
     <KeySyncHistory :devices="allDevices" :fetched-at="fetchedAt" :key-value="keyValue" :status="status" />
+    <p class="sr-only" role="status">{{ announcement }}</p>
   </div>
 </template>
 
@@ -74,8 +78,10 @@ import KeyBackups from "./KeyBackups.vue";
 import KeyDevices from "./KeyDevices.vue";
 import KeyFailurePanel from "./KeyFailurePanel.vue";
 import KeySyncHistory from "./KeySyncHistory.vue";
+import KeySyncProgress from "./KeySyncProgress.vue";
 import RelativeTime from "@/components/common/RelativeTime.vue";
 import { useKeyStatus } from "./useKeyStatus";
+import { useSyncProgress } from "./useSyncProgress";
 import {
   backupSchedule,
   backupTile,
@@ -93,6 +99,8 @@ const props = defineProps<{ keyValue: string }>();
 
 const { status, health, isLoading: statusLoading, fetchedAt } = useKeyStatus(props.keyValue);
 const devices = useQuery(devicesQuery(props.keyValue));
+const { syncs, estimates, fetchedAt: progressAt, announcement } = useSyncProgress(props.keyValue, status);
+const syncingDeviceIds = computed(() => new Set(syncs.value.map((sync) => sync.device_id)));
 
 const allDevices = computed(() => devices.data.value ?? []);
 const shownDevices = computed(() => visibleDevices(allDevices.value));

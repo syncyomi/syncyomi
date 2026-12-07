@@ -138,6 +138,8 @@ export const APIClient = {
       if (page.before) query.set("before", String(page.before));
       return appClient.Get<SyncLogPage>(`api/sync/admin/${key}/log?${query.toString()}`);
     },
+    progress: (key: string) =>
+      appClient.Get<SyncProgressList>(`api/sync/admin/${key}/progress`),
     restore: (key: string, id: number) =>
       appClient.Post<{ etag: string }>(
         `api/sync/admin/${key}/history/${id}/restore`,

@@ -23,6 +23,7 @@ interface SyncStatus {
   history_limit?: number;
   payload_due_at?: string | null;
   payload_interval_seconds?: number;
+  syncing?: number;
 }
 
 interface SyncDevice {
@@ -87,3 +88,22 @@ interface SyncLogPage {
 }
 
 type SyncLogFilter = "all" | "changes" | "failed";
+
+type SyncStage = "waiting" | "receiving" | "merging" | "sending";
+
+interface SyncProgress {
+  device_id: string;
+  device_name: string;
+  kind: "full" | "delta";
+  stage: SyncStage;
+  parts: { done: number; total: number } | null;
+  upload: { received: number; expected: number };
+  bytes_received: number;
+  uploaded_items: number;
+  sent_items: number;
+  started_at: string;
+}
+
+interface SyncProgressList {
+  syncs: SyncProgress[];
+}

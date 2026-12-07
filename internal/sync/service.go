@@ -35,6 +35,8 @@ type Service interface {
 	SuggestedParts(ctx context.Context, apiKey string) (int, error)
 	ObserveSyncRequest(apiKey string, dev domain.DeviceInfo) (finished func())
 	ListSyncLog(ctx context.Context, apiKey string, query domain.SyncLogQuery) (*domain.SyncLogPage, error)
+	TrackSyncRequest(apiKey string, dev domain.DeviceInfo) *RequestProgress
+	SyncProgress(ctx context.Context, apiKey string) ([]domain.SyncProgress, error)
 	Flush()
 	Close()
 }
@@ -261,10 +263,18 @@ func (s *service) GetHistoryData(ctx context.Context, apiKey string, id int) ([]
 
 func (s *service) GetStatus(ctx context.Context, apiKey string) (*domain.SyncStatus, error) {
 	st, err := s.repo.GetStatus(ctx, apiKey)
-	if err != nil || st == nil {
-		return st, err
+	if err != nil {
+		return nil, err
+	}
+	syncing := s.sessions.syncing(apiKey)
+	if st == nil {
+		if syncing == 0 {
+			return nil, nil
+		}
+		st = &domain.SyncStatus{}
 	}
 	st.PayloadIntervalSeconds = int64(snapshotInterval / time.Second)
+	st.Syncing = syncing
 	due, scheduled := s.snapshots.dueAt(apiKey)
 	if !scheduled {
 		return st, nil
