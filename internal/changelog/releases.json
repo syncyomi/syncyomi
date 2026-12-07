@@ -1,5 +1,326 @@
 [
   {
+    "version": "1.9.0",
+    "date": "2026-12-07",
+    "entries": [
+      {
+        "type": "feature",
+        "text": "The web UI now says when a key's next server backup will be saved, so a sync that has not produced one yet no longer looks stuck.",
+        "author": "kaiserbh",
+        "pr": 386,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "The web UI has a new sidebar layout with light, dark and system themes, and API keys, logs, notifications and settings are now separate pages.",
+        "author": "kaiserbh",
+        "pr": 387,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "The API keys page is redesigned: each key shows whether it is in sync, its devices and its backups at a glance, and a QR code dialog lists the server address and key to type into the app.",
+        "author": "kaiserbh",
+        "pr": 388,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "The logs and notifications pages are redesigned: the live log can be filtered by text or level and copied, and notifications can be edited and tested without leaving the page.",
+        "author": "kaiserbh",
+        "pr": 389,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "The settings, sign-in and account creation pages are redesigned to match the rest of the web UI, with a password strength meter and passkeys managed from the Settings page.",
+        "author": "kaiserbh",
+        "pr": 391,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "A new What's new page lists every release and who made each change, shows how to update when a newer version is out, and after an update a dialog summarises what changed.",
+        "author": "kaiserbh",
+        "pr": 392,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "The web UI opens on a new Overview page that shows how every library and device is doing, walks a new server through creating a key and connecting the first device, and explains a failed sync in plain words with the fix.",
+        "author": "kaiserbh",
+        "pr": 394,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Your browser now offers to save the password when you create the account or change it, and a password manager can open the change password page from its own menu.",
+        "author": "kaiserbh",
+        "pr": 396,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "The web UI sidebar now collapses to icons with Ctrl+B or the button in the new header bar that holds each page's title, and your account menu at its foot holds the theme choice and Sign out.",
+        "author": "kaiserbh",
+        "pr": 397,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Rename devices on the API keys page, which now shows each device's app and flags devices that need an app update.",
+        "author": "kaiserbh",
+        "pr": 410,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "When choosing which events a notification sends, \"All events\" checks or clears the whole list, and shift-click checks a range.",
+        "author": "kaiserbh",
+        "pr": 412,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Settings now shows which database the server uses, SQLite or PostgreSQL.",
+        "author": "kaiserbh",
+        "pr": 416,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "What's new now lists every release back to the first one, with older releases shown ten at a time.",
+        "author": "kaiserbh",
+        "pr": 417,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Notifications are laid out per service and show the device, key, app and why a sync failed. Set `publicUrl` to link to the web UI. Webhook `message` has no markdown and is a sentence for updates; read `update.new_version`. Certificates are now checked: a self-signed ntfy server needs a trusted one.",
+        "author": "kaiserbh",
+        "pr": 419,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "What's new shows each contributor's GitHub avatar next to their name.",
+        "author": "kaiserbh",
+        "pr": 424,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Each key now has a sync history showing what every sync changed, and the older sync method is deprecated and stops working in 2.0.",
+        "author": "kaiserbh",
+        "pr": 426,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "While a device syncs, its key now shows live progress: the stage, the parts and megabytes received, and about how long is left.",
+        "author": "kaiserbh",
+        "pr": 427,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Sync notifications now say how long the sync took and what it changed, and each target can deliver started, completed and cancelled syncs without sound.",
+        "author": "kaiserbh",
+        "pr": 428,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Sync apps that handle only some details of a manga can now say so, so they no longer wipe the rest from your other devices.",
+        "author": "kaiserbh",
+        "pr": 435,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Sync apps that support only some trackers can now say which, so they no longer unlink the other trackers on your other devices.",
+        "author": "kaiserbh",
+        "pr": 437,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Pick a colour theme for the web UI: SyncYomi, Sakura, Matcha, Ember, Tide or Dusk, each in light and dark. Choose it under Settings, Appearance, or from the account menu.",
+        "author": "kaiserbh",
+        "pr": 443,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Each colour theme now has its own character: its own font, corner rounding, icon weight, shadows or flat surfaces, spacing and heading style. The default SyncYomi theme looks the same as before.",
+        "author": "kaiserbh",
+        "pr": 444,
+        "first_contribution": false
+      },
+      {
+        "type": "feature",
+        "text": "Your theme and light or dark mode are now saved to your account, so the web UI looks the same in every browser you sign in from.",
+        "author": "kaiserbh",
+        "pr": 446,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Switches are larger and easier to hit, and the log detail menu has its arrow set in from the edge.",
+        "author": "kaiserbh",
+        "pr": 395,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Buttons show a pointer on hover, the connect dialog lines up its QR code with the fields beside it, and its troubleshooting list opens smoothly into view.",
+        "author": "kaiserbh",
+        "pr": 406,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "The web UI says things in fewer words: shorter descriptions, labels, hints and messages on every page.",
+        "author": "kaiserbh",
+        "pr": 408,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "On the Logs page the chosen level is clearly highlighted, long lines wrap by default, and Wrap and Clear sit above the log instead of spilling onto a second row.",
+        "author": "kaiserbh",
+        "pr": 409,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "When you open the web UI on localhost, the connect dialog shows this computer's real network address to type into the app, instead of a made-up example.",
+        "author": "kaiserbh",
+        "pr": 411,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "\"Send a test\" sends two sample messages that look like real ones, instead of ten with placeholder text.",
+        "author": "kaiserbh",
+        "pr": 413,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "The web UI now uses wide screens: pages are centred and grow to about 1600 pixels, key details, notifications and settings sit in two columns, and everything grows a step on 1440p and 4K monitors.",
+        "author": "kaiserbh",
+        "pr": 415,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Hovering the log level filter highlights only the level under the pointer, more faintly than the chosen one, instead of lighting up the whole control.",
+        "author": "kaiserbh",
+        "pr": 418,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "An open API key shows Backups under Devices again, with a progress bar toward the next backup and clearer backup rows.",
+        "author": "kaiserbh",
+        "pr": 420,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Showing an API key no longer makes its field taller on wide screens: the whole key fits on one line.",
+        "author": "kaiserbh",
+        "pr": 422,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "The What's new page is centred on wide screens.",
+        "author": "kaiserbh",
+        "pr": 423,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Sync history shows the time in its own column.",
+        "author": "kaiserbh",
+        "pr": 430,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Sync history says a device downloaded the library when its full sync uploaded nothing.",
+        "author": "kaiserbh",
+        "pr": 431,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "A device that does not know a source's name no longer blanks the name your other devices synced.",
+        "author": "kaiserbh",
+        "pr": 436,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "A device with category or tracking sync turned off, or an older app, no longer clears a manga's categories and trackers on your other devices. Until an app is updated, it can no longer remove a manga from every category or unlink its last tracker for your other devices.",
+        "author": "kaiserbh",
+        "pr": 438,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "Updated sync apps no longer remove a tracker linked on another device when they sync before receiving it. Unlinking a tracker now reaches your other devices as its own change. `tracking` is now a reserved item kind.",
+        "author": "kaiserbh",
+        "pr": 440,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "On API keys the whole bar under a key opens its details, and several items in the overview's attention box are separated by a line.",
+        "author": "kaiserbh",
+        "pr": 441,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "The account menu opens beside your avatar again after the sidebar is collapsed to icons, instead of in the top corner.",
+        "author": "kaiserbh",
+        "pr": 441,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "The overview's server card now spans the page, names the database and says when the server last checked for a newer version.",
+        "author": "kaiserbh",
+        "pr": 441,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "On API keys the Show details bar fills the bottom of the key card and lines up with the key's name.",
+        "author": "kaiserbh",
+        "pr": 442,
+        "first_contribution": false
+      },
+      {
+        "type": "docs",
+        "text": "The README is shorter and shows the redesigned web UI, and the install steps for a plain binary, systemd and reverse proxies moved to a new install page in the docs.",
+        "author": "kaiserbh",
+        "pr": 445,
+        "first_contribution": false
+      },
+      {
+        "type": "internal",
+        "text": "Pull requests that change behaviour now carry a short change file written for people running the server, and these become the release history shown in the web UI with credit to the author.",
+        "author": "kaiserbh",
+        "pr": 386,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
     "version": "1.8.1",
     "date": "2026-12-03",
     "entries": [
