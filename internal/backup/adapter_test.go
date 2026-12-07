@@ -461,6 +461,7 @@ func TestIsUnnamedSource(t *testing.T) {
 	}{
 		{name: "a source without a name", item: &merge.Item{Kind: merge.KindSource, Key: "1", Payload: mustEncode(t, &pb.BackupSource{SourceId: 1})}, want: true},
 		{name: "a source with an empty payload", item: &merge.Item{Kind: merge.KindSource, Key: "0"}, want: true},
+		{name: "a source whose name is only spaces", item: &merge.Item{Kind: merge.KindSource, Key: "1", Payload: mustEncode(t, &pb.BackupSource{Name: " \t", SourceId: 1})}, want: true},
 		{name: "a named source", item: &merge.Item{Kind: merge.KindSource, Key: "1", Payload: mustEncode(t, &pb.BackupSource{Name: "Source", SourceId: 1})}},
 		{name: "a source that cannot be decoded", item: &merge.Item{Kind: merge.KindSource, Key: "1", Payload: []byte{0x0a, 0x05, 'x'}}},
 		{name: "another kind with the same bytes", item: &merge.Item{Kind: merge.KindAppPref, Key: "1", Payload: mustEncode(t, &pb.BackupSource{SourceId: 1})}},

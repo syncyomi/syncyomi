@@ -482,5 +482,5 @@ func IsUnnamedSource(it *merge.Item) bool {
 		return false
 	}
 	source := &pb.BackupSource{}
-	return proto.Unmarshal(it.Payload, source) == nil && source.Name == ""
+	return proto.Unmarshal(it.Payload, source) == nil && strings.TrimSpace(source.Name) == ""
 }
