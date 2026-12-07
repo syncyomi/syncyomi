@@ -50,24 +50,26 @@
               </Popover>
               <Badge v-else :variant="state.tone">{{ state.label }}</Badge>
             </template>
-            <Button
-              :ref="(button) => rememberRenameButton(device.id, button)"
-              :aria-label="`Rename ${name}`"
-              class="min-h-11 px-3 sm:px-4"
-              variant="ghost"
-              @click="askToRename(device)"
-            >
-              Rename
-            </Button>
-            <Button
-              :ref="(button) => rememberButton(device.id, button)"
-              :aria-label="`Forget ${name}`"
-              class="min-h-11 px-3 sm:px-4"
-              variant="ghost"
-              @click="askToForget(device, $event)"
-            >
-              Forget
-            </Button>
+            <span class="flex flex-nowrap gap-1 sm:gap-2">
+              <Button
+                :ref="(button) => rememberRenameButton(device.id, button)"
+                :aria-label="`Rename ${name}`"
+                class="min-h-11 px-3 sm:px-4"
+                variant="ghost"
+                @click="askToRename(device)"
+              >
+                Rename
+              </Button>
+              <Button
+                :ref="(button) => rememberButton(device.id, button)"
+                :aria-label="`Forget ${name}`"
+                class="min-h-11 px-3 sm:px-4"
+                variant="ghost"
+                @click="askToForget(device, $event)"
+              >
+                Forget
+              </Button>
+            </span>
           </ItemActions>
         </Item>
       </template>
