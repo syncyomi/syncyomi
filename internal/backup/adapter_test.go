@@ -452,3 +452,24 @@ func TestDeletedItems(t *testing.T) {
 		}
 	}
 }
+
+func TestIsUnnamedSource(t *testing.T) {
+	tests := []struct {
+		name string
+		item *merge.Item
+		want bool
+	}{
+		{name: "a source without a name", item: &merge.Item{Kind: merge.KindSource, Key: "1", Payload: mustEncode(t, &pb.BackupSource{SourceId: 1})}, want: true},
+		{name: "a source with an empty payload", item: &merge.Item{Kind: merge.KindSource, Key: "0"}, want: true},
+		{name: "a named source", item: &merge.Item{Kind: merge.KindSource, Key: "1", Payload: mustEncode(t, &pb.BackupSource{Name: "Source", SourceId: 1})}},
+		{name: "a source that cannot be decoded", item: &merge.Item{Kind: merge.KindSource, Key: "1", Payload: []byte{0x0a, 0x05, 'x'}}},
+		{name: "another kind with the same bytes", item: &merge.Item{Kind: merge.KindAppPref, Key: "1", Payload: mustEncode(t, &pb.BackupSource{SourceId: 1})}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsUnnamedSource(tc.item); got != tc.want {
+				t.Errorf("IsUnnamedSource = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
