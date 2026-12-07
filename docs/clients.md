@@ -65,6 +65,14 @@ server-rendered backup — that is the one case where the zero-default warning b
 
 5. **`POST /api/sync/v2/merge`** with `X-Sync-Cursor` = the cursor from the last response.
    Do **not** run a local merge on the response.
+   A client that handles only some fields of a manga, chapter or history entry (Suwayomi, for
+   example) also sends `X-Sync-Known-Fields` with the field numbers it handles, on every merge
+   and every part. The server then keeps the other fields of the stored copy instead of erasing
+   them, see [Fields a client does not model](sync-protocol-v2.md#fields-a-client-does-not-model).
+   Send it once the capabilities list `known-fields` in `features`, and only for the kinds in
+   `knownFields.kinds`: another kind is answered with `400`. List a field only if you keep it
+   complete. The header is not needed by a client that reads and writes every field of these
+   messages, and returns the ones it does not recognise unchanged.
 6. **Apply the response**: if `X-Sync-Changed` is `false`, record success and stop. Otherwise
    apply the `deletions` list (delete the local row for each `kind`/`key` unless it is newer
    than the tombstone's `at`; a manga takes its chapters and history with it), restore the
