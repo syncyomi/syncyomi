@@ -73,30 +73,31 @@ server-rendered backup — that is the one case where the zero-default warning b
    `knownFields.kinds`: another kind is answered with `400`. List a field only if you keep it
    complete. The header is not needed by a client that reads and writes every field of these
    messages, and returns the ones it does not recognise unchanged.
-   A client that supports only some trackers also sends `X-Sync-Known-Trackers` with the tracker
-   ids it can store, once the capabilities list `known-trackers`. The server then keeps the
-   other trackers of a manga, see
+   A client that syncs tracking sends `X-Sync-Known-Trackers` with the tracker ids it can
+   store, once the capabilities list `tracker-unlinks`, see
    [Trackers a client does not know](sync-protocol-v2.md#trackers-a-client-does-not-know). With
-   this header, send the complete tracking you hold for every manga you upload: a listed tracker
-   you leave out is unlinked for all devices. Apply the tracking you received for a manga before
-   you upload it, or do not upload it. List a tracker only if you store every entry you receive
-   for it.
-   A manga uploaded without any tracking unlinks your listed trackers only when you list 18 in
-   `X-Sync-Known-Fields` or send no known-fields entry for `manga`. So to unlink the last tracker
-   of a manga, list 18. When you name `manga` without 18 and upload no tracking, the server keeps
-   the stored tracking whole.
+   this header:
+   - Leaving a tracker out of an uploaded manga never removes it. The server keeps every stored
+     tracker the upload does not carry, so you do not need the server's complete tracking
+     before you upload.
+   - When the user unlinks a tracker, remember the manga key and tracker id and report it to
+     `POST /api/sync/v2/deletions` as kind `tracking`, key `<manga key>` + `0x1f` +
+     `<tracker id>`, with the time as `at`. Keep it pending until a 200, like any deletion.
+   - When an answer lists a deletion of kind `tracking`, remove your local entry for that
+     tracker on that manga, then apply the manga from the same answer.
+   - List a tracker only if you store every entry you receive for it. The server sends a manga
+     back when it holds a listed tracker your upload left out.
    The header cannot be empty. A client that stores no trackers, or has tracking sync off, does
-   not send it, and sends `X-Sync-Known-Fields` with a `manga` entry that leaves 18 out, so the
-   server keeps the stored tracking. This header only concerns tracking. To keep other fields you do not model, also send
-   `X-Sync-Known-Fields`.
+   not send it. This header only concerns tracking. To keep other fields you do not model, also
+   send `X-Sync-Known-Fields`.
    A manga uploaded without categories keeps the categories the server holds, and one uploaded
    without tracking keeps the stored tracking, once the capabilities list
    `keeps-unstated-lists`: see
    [Lists an upload does not state](sync-protocol-v2.md#lists-an-upload-does-not-state). So a
    device with category or tracking sync turned off simply leaves the list out. To remove a manga
-   from every category, send `X-Sync-Known-Fields` listing 17. To remove its last tracker, list
-   18 or send `X-Sync-Known-Trackers`. Without the header neither removal reaches the server, and
-   the server does not say that it kept the list. A server without the feature clears the list
+   from every category, send `X-Sync-Known-Fields` listing 17. To remove a tracker, send
+   `X-Sync-Known-Trackers` and report the unlink. Without the headers neither removal reaches
+   the server, and the server does not say that it kept the list. A server without the feature clears the list
    instead, so check the feature before you rely on either.
 6. **Apply the response**: if `X-Sync-Changed` is `false`, record success and stop. Otherwise
    apply the `deletions` list (delete the local row for each `kind`/`key` unless it is newer
