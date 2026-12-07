@@ -1,5 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
+import { toast } from "vue-sonner";
+import { APIClient } from "@/api/APIClient";
 
 export const THEME_PREFERENCES = ["light", "dark", "system"] as const;
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
@@ -274,6 +276,9 @@ const COLOR_THEME_STORAGE_KEY = "color-theme";
 const DEFAULT_PREFERENCE: ThemePreference = "dark";
 const DEFAULT_COLOR_THEME: ColorThemeId = "syncyomi";
 const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
+const SAVE_FAILED = "Could not save your theme. It will stay in this browser.";
+
+type AccountField = keyof AccountPreferences;
 
 const isThemePreference = (value: unknown): value is ThemePreference =>
   THEME_PREFERENCES.some((preference) => preference === value);
@@ -281,13 +286,13 @@ const isThemePreference = (value: unknown): value is ThemePreference =>
 export const isColorThemeId = (value: unknown): value is ColorThemeId =>
   COLOR_THEMES.some((theme) => theme.id === value);
 
-/** Browsers throw from localStorage when site data is blocked, so the stored choice then falls back to the default. */
-const readStored = <T extends string>(key: string, isValid: (value: unknown) => value is T, fallback: T): T => {
+/** Browsers throw from localStorage when site data is blocked, so there is then no stored choice. */
+const readStored = <T extends string>(key: string, isValid: (value: unknown) => value is T): T | undefined => {
   try {
     const stored = localStorage.getItem(key);
-    return isValid(stored) ? stored : fallback;
+    return isValid(stored) ? stored : undefined;
   } catch {
-    return fallback;
+    return undefined;
   }
 };
 
@@ -302,8 +307,16 @@ const persist = (key: string, value: string): boolean => {
 };
 
 export const useThemeStore = defineStore("theme", () => {
-  const preference = ref<ThemePreference>(readStored(STORAGE_KEY, isThemePreference, DEFAULT_PREFERENCE));
-  const colorTheme = ref<ColorThemeId>(readStored(COLOR_THEME_STORAGE_KEY, isColorThemeId, DEFAULT_COLOR_THEME));
+  const storedPreference = readStored(STORAGE_KEY, isThemePreference);
+  const storedColorTheme = readStored(COLOR_THEME_STORAGE_KEY, isColorThemeId);
+  const preference = ref<ThemePreference>(storedPreference ?? DEFAULT_PREFERENCE);
+  const colorTheme = ref<ColorThemeId>(storedColorTheme ?? DEFAULT_COLOR_THEME);
+  const chosenInThisBrowser: Record<AccountField, boolean> = {
+    color_theme: storedColorTheme !== undefined,
+    mode: storedPreference !== undefined,
+  };
+  const choicesMade: Record<AccountField, number> = { color_theme: 0, mode: 0 };
+  let linkedAccount: symbol | null = null;
 
   const darkSchemeQuery = window.matchMedia(DARK_SCHEME_QUERY);
   const systemPrefersDark = ref(darkSchemeQuery.matches);
@@ -333,15 +346,64 @@ export const useThemeStore = defineStore("theme", () => {
     { immediate: true },
   );
 
-  const setPreference = (next: ThemePreference): void => {
+  const applyPreference = (next: ThemePreference): void => {
     preference.value = next;
     persist(STORAGE_KEY, next);
   };
 
-  const setColorTheme = (next: ColorThemeId): void => {
+  const applyColorTheme = (next: ColorThemeId): void => {
     colorTheme.value = next;
     persist(COLOR_THEME_STORAGE_KEY, next);
   };
 
-  return { preference, resolved, setPreference, colorTheme, setColorTheme };
+  const saveToAccount = (field: AccountField, value: string): void => {
+    chosenInThisBrowser[field] = true;
+    choicesMade[field] += 1;
+    if (!linkedAccount) return;
+    APIClient.preferences.update({ [field]: value }).catch(() => {
+      toast.error(SAVE_FAILED, { id: SAVE_FAILED });
+    });
+  };
+
+  const setPreference = (next: ThemePreference): void => {
+    applyPreference(next);
+    saveToAccount("mode", next);
+  };
+
+  const setColorTheme = (next: ColorThemeId): void => {
+    applyColorTheme(next);
+    saveToAccount("color_theme", next);
+  };
+
+  const linkAccount = async (): Promise<void> => {
+    if (linkedAccount) return;
+    const account = Symbol("account");
+    linkedAccount = account;
+    const choicesBefore = { ...choicesMade };
+    let stored: AccountPreferences;
+    try {
+      stored = await APIClient.preferences.get();
+    } catch {
+      return;
+    }
+    if (linkedAccount !== account) return;
+
+    const unchanged = (field: AccountField): boolean => choicesMade[field] === choicesBefore[field];
+    const seed: Partial<AccountPreferences> = {};
+    if (unchanged("color_theme")) {
+      if (isColorThemeId(stored.color_theme)) applyColorTheme(stored.color_theme);
+      else if (stored.color_theme === "" && chosenInThisBrowser.color_theme) seed.color_theme = colorTheme.value;
+    }
+    if (unchanged("mode")) {
+      if (isThemePreference(stored.mode)) applyPreference(stored.mode);
+      else if (stored.mode === "" && chosenInThisBrowser.mode) seed.mode = preference.value;
+    }
+    if (Object.keys(seed).length > 0) APIClient.preferences.update(seed).catch(() => undefined);
+  };
+
+  const unlinkAccount = (): void => {
+    linkedAccount = null;
+  };
+
+  return { preference, resolved, setPreference, colorTheme, setColorTheme, linkAccount, unlinkAccount };
 });

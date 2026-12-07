@@ -68,8 +68,8 @@ const appClient = {
   Get: <T>(endpoint: string) => HttpClient<T>(endpoint, "GET"),
   Post: <T = void>(endpoint: string, data: PostBody = undefined) =>
     HttpClient<T>(endpoint, "POST", { body: data }),
-  Put: (endpoint: string, data: PostBody) =>
-    HttpClient<void>(endpoint, "PUT", { body: data }),
+  Put: <T = void>(endpoint: string, data: PostBody) =>
+    HttpClient<T>(endpoint, "PUT", { body: data }),
   Patch: <T = void>(endpoint: string, data: PostBody = undefined) =>
     HttpClient<T>(endpoint, "PATCH", { body: data }),
   Delete: (endpoint: string) => HttpClient<void>(endpoint, "DELETE"),
@@ -109,6 +109,11 @@ export const APIClient = {
         new_password: newPassword,
         revoke_passkeys: revokePasskeys,
       }),
+  },
+  preferences: {
+    get: () => appClient.Get<AccountPreferences>("api/preferences"),
+    update: (fields: Partial<AccountPreferences>) =>
+      appClient.Put<AccountPreferences>("api/preferences", fields),
   },
   passkeys: {
     list: () => appClient.Get<Passkey[]>("api/auth/passkeys"),

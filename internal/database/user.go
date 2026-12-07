@@ -197,3 +197,53 @@ func lostFirstUserRace(err error) bool {
 	var pqErr *pq.Error
 	return stderrors.As(err, &pqErr) && pqErr.Code == postgresSerializationFailure
 }
+
+func (r *UserRepo) FindAppearance(ctx context.Context, id int) (domain.Appearance, error) {
+	query, args, err := r.db.squirrel.
+		Select("color_theme", "appearance_mode").
+		From("users").
+		Where(sq.Eq{"id": id}).
+		ToSql()
+	if err != nil {
+		return domain.Appearance{}, errors.Wrap(err, "error building query")
+	}
+
+	return scanAppearance(r.db.handler.QueryRowContext(ctx, query, args...))
+}
+
+func (r *UserRepo) UpdateAppearance(ctx context.Context, id int, update domain.AppearanceUpdate) (domain.Appearance, error) {
+	if err := update.Validate(); err != nil {
+		return domain.Appearance{}, err
+	}
+
+	queryBuilder := r.db.squirrel.
+		Update("users").
+		Where(sq.Eq{"id": id}).
+		Suffix("RETURNING color_theme, appearance_mode")
+	if update.ColorTheme != nil {
+		queryBuilder = queryBuilder.Set("color_theme", *update.ColorTheme)
+	}
+	if update.Mode != nil {
+		queryBuilder = queryBuilder.Set("appearance_mode", *update.Mode)
+	}
+
+	query, args, err := queryBuilder.ToSql()
+	if err != nil {
+		return domain.Appearance{}, errors.Wrap(err, "error building query")
+	}
+
+	return scanAppearance(r.db.handler.QueryRowContext(ctx, query, args...))
+}
+
+func scanAppearance(row *sql.Row) (domain.Appearance, error) {
+	var appearance domain.Appearance
+	if err := row.Scan(&appearance.ColorTheme, &appearance.Mode); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return domain.Appearance{}, domain.ErrUserNotFound
+		}
+
+		return domain.Appearance{}, errors.Wrap(err, "error scanning row")
+	}
+
+	return appearance, nil
+}

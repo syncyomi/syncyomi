@@ -2,9 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { QueryClient } from "@tanstack/vue-query";
 import { createPinia, setActivePinia } from "pinia";
-import { mountWithProviders } from "@/test/mountWithProviders";
-import { COLOR_THEMES } from "@/store/themeStore";
+import { bodyText, mountWithProviders } from "@/test/mountWithProviders";
+
+const { api } = vi.hoisted(() => ({ api: { get: vi.fn(), update: vi.fn() } }));
+
+vi.mock("@/api/APIClient", () => ({
+  APIClient: { preferences: { get: api.get, update: api.update } },
+}));
+
+import { COLOR_THEMES, useThemeStore } from "@/store/themeStore";
 import AppearanceSettings from "./AppearanceSettings.vue";
+
+const SAVE_FAILED = "Could not save your theme. It will stay in this browser.";
 
 const html = document.documentElement;
 const mounted: { unmount: () => void }[] = [];
@@ -21,13 +30,16 @@ const stubSystemScheme = (prefersDark: boolean) => {
   );
 };
 
-const mountCard = async () => {
+const mountCard = async ({ linked = false } = {}) => {
   const pinia = createPinia();
   setActivePinia(pinia);
   const { wrapper } = mountWithProviders(AppearanceSettings, {}, new QueryClient(), pinia);
   mounted.push(wrapper);
+  if (linked) await useThemeStore().linkAccount();
   await flushPromises();
 };
+
+const occurrences = (text: string): number => bodyText().split(text).length - 1;
 
 const textOf = (element: Element | null | undefined): string => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
 
@@ -86,6 +98,10 @@ describe("AppearanceSettings", () => {
     html.classList.remove("dark");
     delete html.dataset.theme;
     stubSystemScheme(false);
+    api.get.mockReset();
+    api.update.mockReset();
+    api.get.mockResolvedValue({ color_theme: "", mode: "" });
+    api.update.mockResolvedValue({ color_theme: "", mode: "" });
   });
 
   afterEach(() => {
@@ -99,7 +115,7 @@ describe("AppearanceSettings", () => {
 
     const section = document.querySelector("section");
     expect(textOf(document.getElementById(section?.getAttribute("aria-labelledby") ?? ""))).toBe("Appearance");
-    expect(textOf(section)).toContain("Saved in this browser.");
+    expect(textOf(section)).toContain("Saved to your account.");
   });
 
   describe("theme", () => {
@@ -183,6 +199,32 @@ describe("AppearanceSettings", () => {
       const previews = themeGroup().querySelectorAll("[data-theme-preview]");
       expect(previews).toHaveLength(6);
       previews.forEach((preview) => expect(preview.closest("[aria-hidden='true']")).not.toBeNull());
+    });
+  });
+
+  describe("saving to the account", () => {
+    it("keeps a choice it could not save and says so once", async () => {
+      api.update.mockRejectedValue(new Error("offline"));
+      await mountCard({ linked: true });
+
+      themeRadio("Matcha").click();
+      await flushPromises();
+
+      expect(checkedTheme()).toBe("Matcha");
+      expect(html.dataset.theme).toBe("matcha");
+      await vi.waitFor(() => expect(occurrences(SAVE_FAILED)).toBe(1));
+    });
+
+    it("stays quiet when the account cannot be read", async () => {
+      localStorage.setItem("color-theme", "dusk");
+      api.get.mockRejectedValue(new Error("offline"));
+
+      await mountCard({ linked: true });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(checkedTheme()).toBe("Dusk");
+      expect(occurrences(SAVE_FAILED)).toBe(0);
+      expect(document.querySelector("[data-sonner-toast]")).toBeNull();
     });
   });
 

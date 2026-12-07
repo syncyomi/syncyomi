@@ -3,7 +3,7 @@
     <Card class="gap-0 py-0">
       <CardHeader class="gap-0.5 px-4 pt-4 pb-3 sm:px-5">
         <h2 :id="headingId" class="text-base font-semibold">Appearance</h2>
-        <CardDescription class="text-[0.8125rem]">Saved in this browser.</CardDescription>
+        <CardDescription class="text-[0.8125rem]">Saved to your account.</CardDescription>
       </CardHeader>
 
       <CardContent class="@container flex flex-col gap-5 border-t px-4 py-4 sm:px-5">

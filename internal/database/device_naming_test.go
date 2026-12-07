@@ -226,7 +226,8 @@ func TestSQLiteMigrationAddsDeviceNamingColumnsKeepingRows(t *testing.T) {
 	insertTestAPIKey(t, db, "key1")
 	dropDeviceNamingColumns(t, db)
 	mustExec(t, db, `INSERT INTO sync_device (user_api_key, device_id, device_name) VALUES ('key1', 'd1', 'Phone')`)
-	mustExec(t, db, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-3))
+	dropAppearanceColumns(t, db)
+	mustExec(t, db, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-4))
 
 	if err := db.migrateSQLite(); err != nil {
 		t.Fatalf("migrate: %v", err)
@@ -247,7 +248,8 @@ func TestPostgresMigrationAddsDeviceNamingColumnsKeepingRows(t *testing.T) {
 	insertTestAPIKey(t, db, "key1")
 	dropDeviceNamingColumns(t, db)
 	mustExec(t, db, `INSERT INTO sync_device (user_api_key, device_id, device_name) VALUES ('key1', 'd1', 'Phone')`)
-	mustExec(t, db, fmt.Sprintf("UPDATE schema_migrations SET version = %d", len(postgresMigrations)-3))
+	dropAppearanceColumns(t, db)
+	mustExec(t, db, fmt.Sprintf("UPDATE schema_migrations SET version = %d", len(postgresMigrations)-4))
 
 	if err := db.migratePostgres(); err != nil {
 		t.Fatalf("migrate: %v", err)

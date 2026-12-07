@@ -45,6 +45,7 @@ type Server struct {
 	notificationService notificationService
 	updateService       updateService
 	passkeyService      passkeyService
+	appearanceService   appearanceService
 
 	syncService syncService
 
@@ -77,6 +78,7 @@ func NewServer(
 	updateSvc updateService,
 	syncService syncService,
 	passkeySvc passkeyService,
+	appearanceSvc appearanceService,
 ) Server {
 	return Server{
 		log:     log.With().Str("module", "http").Logger(),
@@ -95,6 +97,7 @@ func NewServer(
 		updateService:       updateSvc,
 		syncService:         syncService,
 		passkeyService:      passkeySvc,
+		appearanceService:   appearanceSvc,
 
 		networkAddresses: netaddr.Lookup,
 	}
@@ -191,6 +194,7 @@ func (s Server) Handler() http.Handler {
 			r.Route("/logs", newLogsHandler(s.config).Routes)
 			r.Route("/notification", newNotificationHandler(encoder, s.notificationService).Routes)
 			r.Route("/updates", newUpdateHandler(encoder, s.updateService).Routes)
+			r.Route("/preferences", newPreferencesHandler(encoder, s.log, s.appearanceService).Routes)
 			r.Route("/changelog", newChangelogHandler(encoder, s.log, s.version, changelog.Releases).Routes)
 
 			r.HandleFunc("/events", func(w http.ResponseWriter, r *http.Request) {
