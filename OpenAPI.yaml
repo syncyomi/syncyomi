@@ -771,6 +771,7 @@ paths:
         `features` and `fullSync` are absent on servers that predate full sync in parts, so a client must
         check `features` before sending `X-Sync-Part`.
         `knownFields` is absent on servers that predate `X-Sync-Known-Fields`.
+        Check `features` for `known-trackers` before relying on `X-Sync-Known-Trackers`.
       operationId: syncV2Capabilities
       security:
         - ApiKeyAuth: []
@@ -798,11 +799,11 @@ paths:
                     type: array
                     items:
                       type: string
-                    example: [parts, items, known-fields]
+                    example: [parts, items, known-fields, known-trackers]
                     description: |
                       Optional protocol features; `parts` means the server understands `X-Sync-Part`, `items`
                       means it merges client-defined items carried in `Backup.items` (field 11001), `known-fields`
-                      means it honours `X-Sync-Known-Fields`
+                      means it honours `X-Sync-Known-Fields`, `known-trackers` means it honours `X-Sync-Known-Trackers`
                   fullSync:
                     type: object
                     properties:
@@ -914,6 +915,18 @@ paths:
             `400` and nothing is merged. Name only the kinds in `knownFields.kinds` of the capabilities. An older
             server ignores the header and replaces each item whole.
             See docs/sync-protocol-v2.md, "Fields a client does not model".
+        - name: X-Sync-Known-Trackers
+          in: header
+          required: false
+          schema:
+            type: string
+            example: 1-5,7,11
+          description: |
+            The tracker ids this client can store, as single ids and `first-last` ranges. The tracking of an uploaded
+            manga is then merged one tracker at a time: the upload's entries, plus the stored entries of trackers
+            the client does not list and the upload does not carry. A listed tracker the upload leaves out is
+            unlinked. A malformed value is answered with `400` and nothing is merged. An older server ignores the
+            header and replaces the tracking whole. See docs/sync-protocol-v2.md, "Trackers a client does not know".
         - name: Content-Encoding
           in: header
           required: false
@@ -957,7 +970,7 @@ paths:
                 type: string
                 format: binary
         '400':
-          description: Missing device id, invalid cursor, category list or `X-Sync-Part` (also without `X-Sync-Full`), invalid `X-Sync-Known-Fields`, a manga outside the declared part, body is not a backup, or an invalid client-defined item (the message names the problem)
+          description: Missing device id, invalid cursor, category list or `X-Sync-Part` (also without `X-Sync-Full`), invalid `X-Sync-Known-Fields` or `X-Sync-Known-Trackers`, a manga outside the declared part, body is not a backup, or an invalid client-defined item (the message names the problem)
         '401':
           description: Unauthorized
         '413':
