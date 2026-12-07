@@ -18,7 +18,7 @@
     "@lucide/vue": "^1.88.0",
     "@tanstack/vue-query": "^5.108.4",
     "@tanstack/vue-virtual": "^3.13.58",
-    "@vueuse/core": "^14.1.0",
+    "@vueuse/core": "^15.1.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "date-fns": "^4.4.0",
