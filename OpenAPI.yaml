@@ -1437,6 +1437,28 @@ paths:
       responses:
         '204':
           description: Check for updates request was successful
+  /updates/status:
+    get:
+      summary: Get when the server last checked for updates
+      description: Get when the server last completed a check for a newer release
+      operationId: getUpdateStatus
+      tags:
+        - Updates
+      responses:
+        '200':
+          description: Update check status
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - checked_at
+                properties:
+                  checked_at:
+                    type: string
+                    format: date-time
+                    nullable: true
+                    description: Time of the last completed check, or null when none has completed since the server started
 tags:
   - name: Authentication
     description: Authentication endpoints
