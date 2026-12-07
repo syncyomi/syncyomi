@@ -63,6 +63,14 @@ server-rendered backup — that is the one case where the zero-default warning b
    `kind` and `key`, send the records in part 0 of a full sync in parts, and give a record that is
    created again after a deletion a `version` above every one it sent before.
 
+   A client that models only some fields of a manga, chapter or history entry (Suwayomi, for
+   example) sends `X-Sync-Known-Fields` with the field numbers it models on every merge, once
+   the capabilities list `known-fields` in `features`. The server then keeps the other fields
+   of the stored copy instead of erasing them, see
+   [Fields a client does not model](sync-protocol-v2.md#fields-a-client-does-not-model). A
+   client that models every field it knows of, and passes unknown fields through, does not
+   need the header.
+
 5. **`POST /api/sync/v2/merge`** with `X-Sync-Cursor` = the cursor from the last response.
    Do **not** run a local merge on the response.
 6. **Apply the response**: if `X-Sync-Changed` is `false`, record success and stop. Otherwise

@@ -797,10 +797,11 @@ paths:
                     type: array
                     items:
                       type: string
-                    example: [parts, items]
+                    example: [parts, items, known-fields]
                     description: |
                       Optional protocol features; `parts` means the server understands `X-Sync-Part`, `items`
-                      means it merges client-defined items carried in `Backup.items` (field 11001)
+                      means it merges client-defined items carried in `Backup.items` (field 11001), `known-fields`
+                      means it honours `X-Sync-Known-Fields`
                   fullSync:
                     type: object
                     properties:
@@ -890,6 +891,18 @@ paths:
           schema:
             type: string
           description: Comma-separated category uids the client deleted since its last sync
+        - name: X-Sync-Known-Fields
+          in: header
+          required: false
+          schema:
+            type: string
+            example: manga=1-9,13,14,16-18,100,101,103-106,109,111,112;chapter=1-13;history=1,2
+          description: |
+            The top-level protobuf field numbers this client models, per kind (`manga`, `chapter`, `history`), as
+            single numbers and `first-last` ranges. When an uploaded item replaces a stored one, the server keeps the
+            stored fields the client does not list and the upload does not carry. A malformed value is answered with
+            `400` and nothing is merged. Check `features` in the capabilities first: an older server ignores it.
+            See docs/sync-protocol-v2.md, "Fields a client does not model".
         - name: Content-Encoding
           in: header
           required: false
