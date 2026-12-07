@@ -770,6 +770,7 @@ paths:
         Returns 200 on servers that implement protocol v2; older servers answer 404 and clients fall back to v1.
         `features` and `fullSync` are absent on servers that predate full sync in parts, so a client must
         check `features` before sending `X-Sync-Part`.
+        `knownFields` is absent on servers that predate `X-Sync-Known-Fields`.
       operationId: syncV2Capabilities
       security:
         - ApiKeyAuth: []

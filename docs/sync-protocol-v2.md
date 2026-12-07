@@ -474,10 +474,11 @@ The rule, for each uploaded item of a listed kind that has a stored copy which i
   sends none keeps the stored ones.
 
 The merge then runs as usual on the completed item, so the version and time rules are unchanged.
-An upload at the stored version that differs only by fields it leaves out of an unlisted set
-counts as unchanged. This applies to manga and chapter.
+An upload at the stored version that differs from the stored copy only in fields the client did
+not list counts as unchanged and is not written. This applies to manga and chapter.
 
-A completed item larger than 1 MiB is not completed: the upload is stored as sent.
+A completed item larger than 1 MiB is not completed: its fields are stored as sent. The categories
+of a manga are still kept.
 
 Nothing is kept from a deleted item, and a deletion still deletes. A new item is stored as
 uploaded. A kind the header leaves out, and a request without the header, are merged as before.
