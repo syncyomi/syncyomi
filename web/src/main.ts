@@ -1,5 +1,6 @@
 import "./index.css";
 import "@fontsource-variable/inter";
+import "./fonts.css";
 import "@fontsource/jetbrains-mono/400.css";
 import { createApp } from "vue";
 import App from "./App.vue";
