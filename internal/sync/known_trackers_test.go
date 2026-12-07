@@ -135,7 +135,7 @@ func TestKnownTrackers_ALimitedClientOwnsOnlyTheTrackersItKnows(t *testing.T) {
 	assertTracking(t, "after the limited client sent no tracking, stored", storedTracking(t, svc), map[int32]string{8: "komga by phone"})
 }
 
-func TestKnownTrackers_WithoutTheHeaderTheUploadedListReplacesTheStoredOne(t *testing.T) {
+func TestKnownTrackers_WithoutTheTrackersHeaderTrackingFollowsTheFieldsRule(t *testing.T) {
 	tests := []struct {
 		name   string
 		client trackerClient
@@ -143,7 +143,7 @@ func TestKnownTrackers_WithoutTheHeaderTheUploadedListReplacesTheStoredOne(t *te
 		want   map[int32]string
 	}{
 		{name: "no header at all", upload: []*pb.BackupTracking{trackOf(1, "mal by limited")}, want: map[int32]string{1: "mal by limited"}},
-		{name: "no header and no tracking", want: map[int32]string{}},
+		{name: "no header and no tracking keeps the stored list", want: map[int32]string{1: "mal by phone", 9: "kavita by phone"}},
 		{name: "known fields listing tracking", client: trackerClient{fields: fieldsWithTracking}, want: map[int32]string{}},
 		{name: "known fields leaving tracking out, nothing uploaded", client: trackerClient{fields: fieldsWithNoTracking}, want: map[int32]string{1: "mal by phone", 9: "kavita by phone"}},
 		{name: "known fields leaving tracking out, a list uploaded", client: trackerClient{fields: fieldsWithNoTracking}, upload: []*pb.BackupTracking{trackOf(1, "mal by limited")}, want: map[int32]string{1: "mal by limited"}},

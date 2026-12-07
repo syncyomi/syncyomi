@@ -33,7 +33,7 @@ func TestSyncV2_capabilities(t *testing.T) {
 		t.Errorf("routes not advertised: %v", caps)
 	}
 	features, _ := caps["features"].([]any)
-	if want := []any{"parts", "items", "known-fields", "known-trackers"}; !slices.Equal(features, want) {
+	if want := []any{"parts", "items", "known-fields", "known-trackers", "keeps-unstated-lists"}; !slices.Equal(features, want) {
 		t.Errorf("features = %v, want %v", caps["features"], want)
 	}
 	knownFields, _ := caps["knownFields"].(map[string]any)

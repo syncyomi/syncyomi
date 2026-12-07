@@ -437,10 +437,25 @@ func TestKnownFieldsPreserve(t *testing.T) {
 			t.Errorf("payload = %x, want it unchanged", up.Payload)
 		}
 	})
-	t.Run("no header leaves everything alone", func(t *testing.T) {
+	t.Run("no header keeps the categories the upload does not state and nothing else", func(t *testing.T) {
 		up := uploaded()
 		Known{}.Preserve(up, stored())
-		if !bytes.Equal(up.Payload, varintField(1, 1)) || up.Refs != nil {
+		if !bytes.Equal(up.Payload, varintField(1, 1)) || !slices.Equal(up.Refs, []string{"uid:5"}) {
+			t.Errorf("item = %+v, want the uploaded payload and the stored refs", up)
+		}
+	})
+	t.Run("no header and categories in the upload replace the stored ones", func(t *testing.T) {
+		up := uploaded()
+		up.Refs = []string{"uid:9"}
+		Known{}.Preserve(up, stored())
+		if !slices.Equal(up.Refs, []string{"uid:9"}) {
+			t.Errorf("refs = %v, want the uploaded [uid:9]", up.Refs)
+		}
+	})
+	t.Run("no header leaves a chapter alone", func(t *testing.T) {
+		up := &merge.Item{Kind: merge.KindChapter, Key: "c", Payload: bytesField(1, "/c")}
+		Known{}.Preserve(up, &merge.Item{Kind: merge.KindChapter, Key: "c", Refs: []string{"x"}, Payload: slices.Concat(bytesField(1, "/c"), bytesField(18, "x"))})
+		if !bytes.Equal(up.Payload, bytesField(1, "/c")) || up.Refs != nil {
 			t.Errorf("item = %+v, want it unchanged", up)
 		}
 	})

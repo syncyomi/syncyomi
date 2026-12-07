@@ -12,24 +12,33 @@ type Known struct {
 	Trackers *TrackerSet
 }
 
+// unstatedTracking is what a manga upload is taken to declare when no header names manga: every field except the tracking list, which protobuf cannot tell empty from absent.
+var unstatedTracking = FieldSet{ranges: []fieldRange{
+	{protowire.MinValidNumber, mangaTrackingField - 1},
+	{mangaTrackingField + 1, protowire.MaxValidNumber},
+}}
+
 // Preserve changes upload in place; kept fields follow the upload's own and merged tracking sits between them, which is valid because none of these messages has a oneof.
 func (k Known) Preserve(upload, stored *merge.Item) {
 	if stored == nil || stored.Deleted {
 		return
 	}
-	var fields *FieldSet
-	if set, declared := k.Fields[upload.Kind]; declared {
-		fields = &set
+	var declared *FieldSet
+	if set, ok := k.Fields[upload.Kind]; ok {
+		declared = &set
 	}
-	trackers := k.Trackers
 	if upload.Kind != merge.KindManga {
-		trackers = nil
-	}
-	if fields == nil && trackers == nil {
+		if declared != nil {
+			upload.Payload = completePayload(upload.Payload, stored.Payload, declared, nil)
+		}
 		return
 	}
-	upload.Payload = completePayload(upload.Payload, stored.Payload, fields, trackers)
-	if fields != nil && upload.Kind == merge.KindManga && len(upload.Refs) == 0 && !fields.Has(mangaCategoriesField) {
+	fields := declared
+	if declared == nil && k.Trackers == nil {
+		fields = &unstatedTracking
+	}
+	upload.Payload = completePayload(upload.Payload, stored.Payload, fields, k.Trackers)
+	if len(upload.Refs) == 0 && (declared == nil || !declared.Has(mangaCategoriesField)) {
 		upload.Refs = slices.Clone(stored.Refs)
 	}
 }

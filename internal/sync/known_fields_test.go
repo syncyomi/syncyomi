@@ -395,14 +395,14 @@ func TestKnownFields_AMergeRecomputedAfterAnotherWriteKeepsTheNewerStoredFields(
 	}
 }
 
-func TestKnownFields_AClientThatDoesNotModelCategoriesKeepsTheMangasCategories(t *testing.T) {
+func TestKnownFields_OnlyAClientThatListsCategoriesCanClearThem(t *testing.T) {
 	tests := []struct {
 		name   string
 		header string
 		want   []int64
 	}{
 		{name: "with categories left out of the header", header: "manga=1-9,13,14,16,18,100,101,103-106,109,111,112", want: []int64{0}},
-		{name: "without the header", header: "", want: nil},
+		{name: "without the header", header: "", want: []int64{0}},
 		{name: "with categories declared and cleared", header: limitedHeader, want: nil},
 	}
 	for _, tc := range tests {
