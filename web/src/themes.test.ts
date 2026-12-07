@@ -1,6 +1,9 @@
 /// <reference types="node" />
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+
+vi.mock("@/api/APIClient", () => ({ APIClient: {} }));
+
 import {
   COLOR_THEMES,
   type ColorThemeId,
