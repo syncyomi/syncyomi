@@ -3,6 +3,10 @@ interface UpdateAvailableResponse {
   name: string;
 }
 
+export interface UpdateStatus {
+  checked_at: string | null;
+}
+
 export interface GithubRelease {
   id:               number;
   node_id:          string;

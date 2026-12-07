@@ -20,6 +20,7 @@ const { api } = vi.hoisted(() => {
       notifications: vi.fn(),
       config: vi.fn(),
       latest: vi.fn(),
+      updateStatus: vi.fn(),
       passkeysAvailable: vi.fn(),
     },
   };
@@ -33,7 +34,7 @@ vi.mock("@/api/APIClient", () => ({
     passkeys: { list: api.passkeys },
     notifications: { getAll: api.notifications },
     config: { get: api.config },
-    updates: { getLatestRelease: api.latest },
+    updates: { getLatestRelease: api.latest, getStatus: api.updateStatus },
   },
 }));
 
@@ -154,8 +155,9 @@ describe("OverviewView", () => {
     api.capabilities.mockResolvedValue({ passkeys: true });
     api.passkeys.mockResolvedValue([]);
     api.notifications.mockResolvedValue([]);
-    api.config.mockResolvedValue({ version: "1.8.1" });
+    api.config.mockResolvedValue({ version: "1.8.1", database_type: "postgres" });
     api.latest.mockResolvedValue(new Response(null, { status: 204 }));
+    api.updateStatus.mockResolvedValue({ checked_at: null });
     api.passkeysAvailable.mockReturnValue(true);
     api.devices.mockResolvedValue([]);
   });
@@ -400,21 +402,59 @@ describe("OverviewView", () => {
       expect(link("View logs").getAttribute("href")).toBe("/logs");
     });
 
-    it("names the server version and links to its settings without claiming it is current", async () => {
+    it("names the server version and database and links to its settings", async () => {
       await mountPage();
 
-      const server = section("SyncYomi v1.8.1");
-      expect(server.querySelector("h2")?.textContent?.replace(/\s+/g, " ").trim()).toBe("SyncYomi v1.8.1");
+      const server = section("SyncYomi v1.8.1 · PostgreSQL");
       expect(link("Server settings", server).getAttribute("href")).toBe("/settings");
-      expect(server.textContent).not.toMatch(/latest|up to date/i);
+    });
+
+    it("names SQLite when that is the database", async () => {
+      api.config.mockResolvedValue({ version: "1.8.1", database_type: "sqlite" });
+
+      await mountPage();
+
+      expect(section("SyncYomi v1.8.1 · SQLite")).toBeTruthy();
+    });
+
+    it("says the server is on the latest version once a check has found nothing newer", async () => {
+      api.updateStatus.mockResolvedValue({ checked_at: minutesAgo(60) });
+
+      await mountPage();
+
+      const server = section("SyncYomi v1.8.1 · PostgreSQL");
+      expect(server.querySelector("p")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+        "You are on the latest version. Checked about 1 hour ago.",
+      );
+    });
+
+    it.each([
+      ["no check has completed", () => api.updateStatus.mockResolvedValue({ checked_at: null })],
+      ["the check time cannot be loaded", () => api.updateStatus.mockRejectedValue(new ApiError("", 500))],
+      [
+        "the latest release cannot be loaded",
+        () => {
+          api.updateStatus.mockResolvedValue({ checked_at: minutesAgo(60) });
+          api.latest.mockRejectedValue(new ApiError("", 500));
+        },
+      ],
+    ])("does not claim the version is current when %s", async (_, arrange) => {
+      arrange();
+
+      await mountPage();
+
+      expect(section("SyncYomi v1.8.1 · PostgreSQL").textContent).not.toMatch(/latest|up to date/i);
     });
 
     it("links to what's new when a newer version is out", async () => {
       api.latest.mockResolvedValue({ tag_name: "v1.9.0", html_url: "https://github.com/SyncYomi/SyncYomi/releases/tag/v1.9.0" });
+      api.updateStatus.mockResolvedValue({ checked_at: minutesAgo(60) });
 
       await mountPage();
 
-      expect(link("v1.9.0 available").getAttribute("href")).toBe("/whats-new");
+      const server = section("SyncYomi v1.8.1 · PostgreSQL");
+      expect(link("v1.9.0 available", server).getAttribute("href")).toBe("/whats-new");
+      expect(server.textContent).not.toMatch(/latest version/i);
     });
 
     it("has no banner when nothing needs attention", async () => {

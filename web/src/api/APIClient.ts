@@ -1,5 +1,5 @@
 import { baseUrl, sseBaseUrl } from "@/utils";
-import { GithubRelease } from "@/types/Update";
+import { GithubRelease, UpdateStatus } from "@/types/Update";
 import type { Changelog } from "@/types/Changelog";
 import { useAuthStore } from "@/store/auth/authStore";
 import router from "@/router";
@@ -181,5 +181,6 @@ export const APIClient = {
     check: () => appClient.Get("api/updates/check"),
     getLatestRelease: () =>
       appClient.Get<GithubRelease | undefined>("api/updates/latest"),
+    getStatus: () => appClient.Get<UpdateStatus>("api/updates/status"),
   },
 };
