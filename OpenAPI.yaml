@@ -928,7 +928,7 @@ paths:
             unlinked. A manga uploaded without any tracking unlinks the listed trackers only when
             `X-Sync-Known-Fields` lists 18 for `manga` or does not name `manga`; when it names `manga` without 18,
             the stored tracking is kept whole. The header cannot be empty: a client that stores no trackers, or has
-            tracking sync off, does not send it and leaves 18 out of `X-Sync-Known-Fields`. Apply the tracking you
+            tracking sync off, does not send it and sends `X-Sync-Known-Fields` naming `manga` without 18. Apply the tracking you
             received for a manga before you upload it, or do not upload it. This header only concerns tracking; to
             keep other fields you do not model, also send `X-Sync-Known-Fields`. A malformed or empty value is
             answered with `400` and nothing is merged. An older server ignores the header: it replaces the tracking

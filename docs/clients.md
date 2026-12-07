@@ -86,8 +86,8 @@ server-rendered backup — that is the one case where the zero-default warning b
    of a manga, list 18. When you name `manga` without 18 and upload no tracking, the server keeps
    the stored tracking whole.
    The header cannot be empty. A client that stores no trackers, or has tracking sync off, does
-   not send it and leaves 18 out of `X-Sync-Known-Fields`, so the server keeps the stored
-   tracking. This header only concerns tracking. To keep other fields you do not model, also send
+   not send it, and sends `X-Sync-Known-Fields` with a `manga` entry that leaves 18 out, so the
+   server keeps the stored tracking. This header only concerns tracking. To keep other fields you do not model, also send
    `X-Sync-Known-Fields`.
 6. **Apply the response**: if `X-Sync-Changed` is `false`, record success and stop. Otherwise
    apply the `deletions` list (delete the local row for each `kind`/`key` unless it is newer

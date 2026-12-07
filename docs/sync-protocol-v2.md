@@ -518,8 +518,9 @@ X-Sync-Known-Trackers: 1-5,7,11
 - List an id only if you store every entry you receive for it, whether or not the user is
   signed in to that tracker.
 - The header cannot be empty: an empty value is answered with `400`. A client that stores no
-  trackers, or has tracking sync off, does not send it and leaves 18 out of
-  `X-Sync-Known-Fields`, so the server keeps the stored tracking.
+  trackers, or has tracking sync off, does not send it, and sends `X-Sync-Known-Fields` with a
+  `manga` entry that leaves 18 out, so the server keeps the stored tracking. Without
+  `X-Sync-Known-Fields` an upload with no tracking replaces the stored list with nothing.
 - This header only concerns tracking. To keep other fields you do not model, also send
   `X-Sync-Known-Fields`.
 
@@ -571,8 +572,9 @@ problem, and nothing is merged; this includes the header sent twice.
 `GET /api/sync/v2/capabilities` lists `"known-trackers"` in `features` on a server that
 implements this. A server without it ignores the header: it replaces the list whole, or follows
 `X-Sync-Known-Fields` when the client sends that. So a client that supports only some trackers
-checks the feature first, and without it leaves 18 out of `X-Sync-Known-Fields` and uploads no
-tracking.
+checks the feature first, and without it names `manga` without 18 in `X-Sync-Known-Fields` and
+uploads no tracking. That needs a server that lists `known-fields`; on one with neither feature,
+tracking cannot be protected.
 
 What the header cannot fix: a client that stores a tracker but not every field of its entry
 still writes its poorer entry for that tracker, a stale score for example. The client fixes
