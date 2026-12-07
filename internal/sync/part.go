@@ -16,7 +16,7 @@ const (
 	FeatureParts              = "parts"
 	FeatureItems              = "items"
 	FeatureKnownFields        = "known-fields"
-	FeatureKnownTrackers      = "known-trackers"
+	FeatureTrackerUnlinks     = "tracker-unlinks"
 	FeatureKeepsUnstatedLists = "keeps-unstated-lists"
 )
 
