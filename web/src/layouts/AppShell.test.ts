@@ -14,7 +14,11 @@ const mocks = vi.hoisted(() => {
 vi.mock("@/api/APIClient", () => ({
   APIClient: {
     config: { get: mocks.getConfig },
-    auth: { logout: mocks.logout },
+    auth: {
+      logout: mocks.logout,
+      canOnboard: () => Promise.resolve(false),
+      capabilities: () => Promise.resolve({ passkeys: false }),
+    },
     changelog: { get: mocks.changelog },
     updates: { getLatestRelease: mocks.latest },
     apikeys: { getAll: mocks.keys },
