@@ -412,11 +412,11 @@ func TestKnownPreserve_Trackers(t *testing.T) {
 			t.Errorf("payload = %x, want %x", up.Payload, want)
 		}
 	})
-	t.Run("without known fields the other fields and the categories are not kept", func(t *testing.T) {
+	t.Run("without known fields the other fields are not kept but the unstated categories are", func(t *testing.T) {
 		up := uploaded()
 		known.Preserve(up, stored())
-		if len(rawFieldOf(up.Payload, 110)) != 0 || up.Refs != nil {
-			t.Errorf("item = %+v, want no notes and no refs", up)
+		if len(rawFieldOf(up.Payload, 110)) != 0 || !slices.Equal(up.Refs, []string{"uid:5"}) {
+			t.Errorf("item = %+v, want no notes and the stored refs", up)
 		}
 	})
 	t.Run("with known fields both rules apply", func(t *testing.T) {
@@ -454,11 +454,29 @@ func TestKnownPreserve_Trackers(t *testing.T) {
 			t.Errorf("payload = %x, want it unchanged", up.Payload)
 		}
 	})
-	t.Run("no headers leave everything alone", func(t *testing.T) {
+	t.Run("no headers and tracking in the upload replace the stored list", func(t *testing.T) {
 		up := uploaded()
 		Known{}.Preserve(up, stored())
-		if !bytes.Equal(up.Payload, uploaded().Payload) || up.Refs != nil {
-			t.Errorf("item = %+v, want it unchanged", up)
+		if !bytes.Equal(up.Payload, uploaded().Payload) {
+			t.Errorf("payload = %x, want it unchanged", up.Payload)
+		}
+	})
+	t.Run("no headers and no tracking in the upload keep the stored list whole", func(t *testing.T) {
+		up := &merge.Item{Kind: merge.KindManga, Key: "1|/m", Payload: varintField(1, 1)}
+		Known{}.Preserve(up, stored())
+		if want := slices.Concat(varintField(1, 1), track(1, "old"), track(9, "phone only")); !bytes.Equal(up.Payload, want) {
+			t.Errorf("payload = %x, want the stored tracking and no notes: %x", up.Payload, want)
+		}
+	})
+	t.Run("known fields listing tracking and no tracking in the upload clear the list", func(t *testing.T) {
+		fields, err := ParseKnownFields("manga=1-9,18,106,109-112")
+		if err != nil {
+			t.Fatal(err)
+		}
+		up := &merge.Item{Kind: merge.KindManga, Key: "1|/m", Payload: varintField(1, 1)}
+		Known{Fields: fields}.Preserve(up, stored())
+		if !bytes.Equal(up.Payload, varintField(1, 1)) {
+			t.Errorf("payload = %x, want it without tracking", up.Payload)
 		}
 	})
 	t.Run("the merged manga decodes with one entry per tracker", func(t *testing.T) {
