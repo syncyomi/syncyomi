@@ -13,10 +13,11 @@ import (
 )
 
 const (
-	FeatureParts         = "parts"
-	FeatureItems         = "items"
-	FeatureKnownFields   = "known-fields"
-	FeatureKnownTrackers = "known-trackers"
+	FeatureParts              = "parts"
+	FeatureItems              = "items"
+	FeatureKnownFields        = "known-fields"
+	FeatureKnownTrackers      = "known-trackers"
+	FeatureKeepsUnstatedLists = "keeps-unstated-lists"
 )
 
 const (

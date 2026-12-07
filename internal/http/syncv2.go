@@ -127,7 +127,7 @@ func (h syncHandler) capabilities(w http.ResponseWriter, r *http.Request) {
 		"merge":       "/api/sync/v2/merge",
 		"snapshot":    "/api/sync/v2/snapshot",
 		"deletions":   "/api/sync/v2/deletions",
-		"features":    []string{sync.FeatureParts, sync.FeatureItems, sync.FeatureKnownFields, sync.FeatureKnownTrackers},
+		"features":    []string{sync.FeatureParts, sync.FeatureItems, sync.FeatureKnownFields, sync.FeatureKnownTrackers, sync.FeatureKeepsUnstatedLists},
 		"fullSync":    map[string]int{"parts": parts},
 		"knownFields": map[string][]string{"kinds": backup.KnownFieldKinds()},
 	})
