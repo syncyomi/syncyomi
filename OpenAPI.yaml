@@ -925,8 +925,15 @@ paths:
             The tracker ids this client can store, as single ids and `first-last` ranges. The tracking of an uploaded
             manga is then merged one tracker at a time: the upload's entries, plus the stored entries of trackers
             the client does not list and the upload does not carry. A listed tracker the upload leaves out is
-            unlinked. A malformed value is answered with `400` and nothing is merged. An older server ignores the
-            header and replaces the tracking whole. See docs/sync-protocol-v2.md, "Trackers a client does not know".
+            unlinked. A manga uploaded without any tracking unlinks the listed trackers only when
+            `X-Sync-Known-Fields` lists 18 for `manga` or does not name `manga`; when it names `manga` without 18,
+            the stored tracking is kept whole. The header cannot be empty: a client that stores no trackers, or has
+            tracking sync off, does not send it and leaves 18 out of `X-Sync-Known-Fields`. Apply the tracking you
+            received for a manga before you upload it, or do not upload it. This header only concerns tracking; to
+            keep other fields you do not model, also send `X-Sync-Known-Fields`. A malformed or empty value is
+            answered with `400` and nothing is merged. An older server ignores the header: it replaces the tracking
+            whole when `X-Sync-Known-Fields` is absent as well, and otherwise follows that header.
+            See docs/sync-protocol-v2.md, "Trackers a client does not know".
         - name: Content-Encoding
           in: header
           required: false
