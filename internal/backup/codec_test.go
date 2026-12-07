@@ -400,3 +400,64 @@ func TestDecodeSplitManga(t *testing.T) {
 		t.Errorf("split encoding differs from whole encoding:\n%x\n%x", split, whole)
 	}
 }
+
+func TestIsReadChapterPayload(t *testing.T) {
+	encode := func(ch *pb.BackupChapter) []byte {
+		payload, err := proto.Marshal(ch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return payload
+	}
+	tests := []struct {
+		name    string
+		payload []byte
+		want    bool
+		wantErr bool
+	}{
+		{name: "read chapter", payload: encode(&pb.BackupChapter{Url: "/c", Read: true}), want: true},
+		{name: "unread chapter", payload: encode(&pb.BackupChapter{Url: "/c"})},
+		{name: "empty payload is unread", payload: nil},
+		{name: "full chapter read", payload: encode(&pb.BackupChapter{Url: "/c", Name: "One", Scanlator: new("s"), Read: true, Bookmark: true, LastPageRead: 3, ChapterNumber: 1.5, Memo: []byte{1}}), want: true},
+		{name: "truncated chapter", payload: encode(&pb.BackupChapter{Url: "/chapter", Read: true})[:4], wantErr: true},
+		{name: "bytes that are not a chapter", payload: []byte{0xff, 0xff, 0xff}, wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := IsReadChapterPayload(tc.payload)
+			if got != tc.want || (err != nil) != tc.wantErr {
+				t.Errorf("IsReadChapterPayload() = %v, %v, want %v, error %v", got, err, tc.want, tc.wantErr)
+			}
+		})
+	}
+}
+
+func FuzzIsReadChapterPayload(f *testing.F) {
+	for _, ch := range []*pb.BackupChapter{
+		{},
+		{Url: "/c", Read: true},
+		{Url: "/c", Name: "One", Scanlator: new("s"), Bookmark: true, LastPageRead: 3, ChapterNumber: 1.5, Memo: []byte{1}},
+	} {
+		payload, err := proto.Marshal(ch)
+		if err != nil {
+			f.Fatal(err)
+		}
+		f.Add(payload)
+	}
+	f.Add([]byte{0xff, 0xff, 0xff})
+	f.Add(protowire.AppendVarint(protowire.AppendTag(nil, 4, protowire.VarintType), 2))
+	f.Add(protowire.AppendString(protowire.AppendTag(nil, 4, protowire.BytesType), "not a bool"))
+
+	f.Fuzz(func(t *testing.T, payload []byte) {
+		var want pb.BackupChapter
+		if err := proto.Unmarshal(payload, &want); err != nil {
+			return
+		}
+
+		got, err := IsReadChapterPayload(payload)
+
+		if err != nil || got != want.Read {
+			t.Errorf("IsReadChapterPayload(%x) = %v, %v, want %v as proto.Unmarshal reads it", payload, got, err, want.Read)
+		}
+	})
+}

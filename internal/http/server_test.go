@@ -60,6 +60,7 @@ func TestServer_HandlerRejectsAPIKeysOnAdminRoutes(t *testing.T) {
 		{http.MethodGet, "/api/changelog"},
 		{http.MethodGet, "/api/events?stream=logs"},
 		{http.MethodPatch, "/api/sync/admin/other-key/devices/1"},
+		{http.MethodGet, "/api/sync/admin/other-key/log"},
 	}
 	credentials := []struct {
 		name  string

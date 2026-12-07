@@ -56,6 +56,7 @@
       :seq="status?.seq"
     />
     <KeyBackups :fetched-at="fetchedAt" :key-value="keyValue" :status="status" />
+    <KeySyncHistory :devices="allDevices" :fetched-at="fetchedAt" :key-value="keyValue" :status="status" />
   </div>
 </template>
 
@@ -72,6 +73,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import KeyBackups from "./KeyBackups.vue";
 import KeyDevices from "./KeyDevices.vue";
 import KeyFailurePanel from "./KeyFailurePanel.vue";
+import KeySyncHistory from "./KeySyncHistory.vue";
 import RelativeTime from "@/components/common/RelativeTime.vue";
 import { useKeyStatus } from "./useKeyStatus";
 import {

@@ -93,6 +93,24 @@ Every sync request (v1 and v2) and `POST /sync/event` may carry these headers. A
 | `DELETE /sync/admin/{apikey}/devices/{id}` | forget a device (`204`, `404` no such device for the key); `{id}` is the `id` of the list entry, not the `device_id` |
 | `GET /sync/admin/{apikey}/history` | kept payload versions, newest first (`id`, `etag`, `size`, `created_at`) |
 | `POST /sync/admin/{apikey}/history/{id}/restore` | rebuilds the item store from that version; returns `{"etag": "…"}`, `404` for an unknown id, `422` if the entry cannot be decoded |
+| `GET /sync/admin/{apikey}/log?limit=&before=&filter=` | sync history: one entry per sync, newest first, as `{"entries":[…],"next_before":id\|null}`. `limit` is 1 to 100 (default 25), `before` an entry id for the next page, `filter` one of `all` (default), `changes` (any non-zero change count) or `failed` (`failed` and `error`). `400` for an unknown filter or a bad number, `404` for an unknown key |
+
+### Sync history
+
+Each entry of the sync history has `id`, `device_id`, `device_name` (the name a user gave the device when set, else the name it reported at the time), `protocol`, `kind` (`full` or `delta`), `status` (`success`, `failed`, `error`, `cancelled` or `unreported`), `message` (the device's message for a failure, at most 500 characters), `started_at`, `finished_at`, `duration_ms`, `uploaded_items`, `sent_items`, `bytes_received` and `changes`:
+
+```json
+{ "manga_added": 2, "manga_changed": 0, "manga_removed": 0,
+  "chapters_added": 0, "chapters_changed": 12, "chapters_removed": 0, "chapters_read": 12,
+  "categories_added": 0, "categories_changed": 0, "categories_removed": 0, "categories_renamed": 0,
+  "history_changed": 1, "other_changed": 0 }
+```
+
+`added` counts items that were new to the server or deleted before, `changed` items it already had, `removed` deletions it applied. `chapters_read` (unread on the server, read in the upload) and `categories_renamed` are subsets of the changed counts. `history_changed` and `other_changed` (settings, sources and client-defined kinds) count every write and deletion. An item the server's copy won is not counted. `sent_items` is what another device changed for a delta, and every item in the answers for a full sync.
+
+An entry opens with the device's `SYNC_STARTED` event or its first v2 request (capabilities, merge, deletions or snapshot), whichever comes first, and collects every request of that device until it reports `SYNC_SUCCESS`, `SYNC_FAILED`, `SYNC_ERROR` or `SYNC_CANCELLED`. A device that goes quiet gets an `unreported` entry: after 30 minutes when it reported a start, after two minutes when it did not. A request that is still running is never quiet, however long the upload takes, and a sync still open when the server stops is closed the same way. A device that neither merged nor reported a start (a capabilities probe, for example) leaves no entry, and an event from a device the server has not seen sync with v2 is not recorded. A full sync in parts is one entry. The newest 200 entries per key are kept.
+
+The history is observation only. It is held in memory until the sync ends, nothing in the protocol reads it, and the server still keeps no state between requests or parts: losing an open entry (a restart) changes no sync result. Syncs with the deprecated v1 protocol are not recorded.
 
 ## Other endpoints
 

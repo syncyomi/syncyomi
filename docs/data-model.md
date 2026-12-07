@@ -8,6 +8,7 @@ erDiagram
     api_key ||--o{ sync_data_history : "previous renders"
     api_key ||--o{ sync_device : "devices, cursors"
     api_key ||--o| sync_status : "last event"
+    api_key ||--o{ sync_log : "what each sync changed"
 
     sync_state {
         text user_api_key PK
@@ -76,6 +77,23 @@ One row per device a key has seen, unique on (`user_api_key`, `device_id`).
 | `display_name` | the name a user set in the web UI; empty by default and written only by the rename endpoint, never by a sync request |
 | `app_name`, `app_version` | the client app from `X-App-Name` and `X-App-Version`, sanitised and at most 64 characters; a non-empty value replaces the stored one, an empty one keeps it |
 | `last_cursor`, `protocol` | the last `seq` the device received and the protocol (`v1` or `v2`) it last used |
+
+## sync_log
+
+One row per finished v2 sync, the newest 200 per key (pruned on insert), removed with the key.
+Rows are written after the sync ended, off the request path, and nothing in the sync protocol
+reads them: the table is observation only.
+
+| Column | Meaning |
+|---|---|
+| `device_id`, `device_name` | the device and the name it reported at the time |
+| `protocol` | `v2` |
+| `kind` | `full` when any request of the sync was a full sync or a part, else `delta` |
+| `status` | `success`, `failed`, `error`, `cancelled`, or `unreported` when the device never reported the end |
+| `message` | the device's message for `failed` and `error`, at most 500 characters |
+| `started_at`, `finished_at`, `duration_ms` | first and last moment of the sync as the server saw it |
+| `uploaded_items`, `sent_items`, `bytes_received` | items in the merge bodies, items sent back, and bytes of the merge bodies |
+| `changes` | JSON object of the change counts (see [API](api.md#sync-history)); `{}` when nothing changed |
 
 ## seq and cursors
 

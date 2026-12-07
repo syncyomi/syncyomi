@@ -1,6 +1,6 @@
 const VERSION = /^v?(\d+(?:\.\d+)*)(?:[-+].*)?$/i;
 
-const OLDER_METHOD_HINT = "Uses the older, slower sync method.";
+const OLDER_METHOD_HINT = "Uses the older sync method, which stops working in SyncYomi 2.0.";
 
 const versionParts = (version: string): number[] | null => {
   const numbers = VERSION.exec(version.trim())?.[1];

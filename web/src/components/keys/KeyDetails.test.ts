@@ -11,6 +11,7 @@ const { sync } = vi.hoisted(() => ({
     status: vi.fn(),
     devices: vi.fn(),
     history: vi.fn(),
+    log: vi.fn(() => Promise.resolve({ entries: [], next_before: null })),
     restore: vi.fn(),
     deleteDevice: vi.fn(),
     downloadHistoryUrl: vi.fn(

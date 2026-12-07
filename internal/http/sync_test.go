@@ -61,10 +61,20 @@ type mockSyncService struct {
 	renameCalls int
 	status      *domain.SyncStatus
 	restoreEtag *string
+
+	mergePanics      bool
+	observed         []domain.DeviceInfo
+	observedFinished int
+	logKey           string
+	logQuery         domain.SyncLogQuery
+	logPage          *domain.SyncLogPage
 }
 
 func (m *mockSyncService) Merge(ctx context.Context, req sync.MergeRequest) (*sync.MergeResponse, error) {
 	m.mergeReq = &req
+	if m.mergePanics {
+		panic("merge panicked")
+	}
 	if m.mergeErr != nil {
 		return nil, m.mergeErr
 	}
@@ -165,6 +175,21 @@ func (m *mockSyncService) GetStatus(ctx context.Context, apiKey string) (*domain
 }
 
 func (m *mockSyncService) Flush() {}
+
+func (m *mockSyncService) Close() {}
+
+func (m *mockSyncService) ObserveSyncRequest(apiKey string, dev domain.DeviceInfo) func() {
+	m.observed = append(m.observed, dev)
+	return func() { m.observedFinished++ }
+}
+
+func (m *mockSyncService) ListSyncLog(ctx context.Context, apiKey string, query domain.SyncLogQuery) (*domain.SyncLogPage, error) {
+	m.logKey, m.logQuery = apiKey, query
+	if m.adminErr != nil {
+		return nil, m.adminErr
+	}
+	return m.logPage, nil
+}
 
 func newRouter(mock *mockSyncService, maxBody int64) *chi.Mux {
 	return newRouterWithInflatedLimit(mock, maxBody, 0)

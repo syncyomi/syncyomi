@@ -162,7 +162,7 @@ func main() {
 		case syscall.SIGHUP:
 			log.Log().Msg("shutting down server sighup")
 			srv.Shutdown()
-			syncService.Flush()
+			syncService.Close()
 			notificationService.Close()
 			err := db.Close()
 			if err != nil {
@@ -172,7 +172,7 @@ func main() {
 			os.Exit(1)
 		case syscall.SIGINT, syscall.SIGQUIT:
 			srv.Shutdown()
-			syncService.Flush()
+			syncService.Close()
 			notificationService.Close()
 			err := db.Close()
 			if err != nil {
@@ -182,7 +182,7 @@ func main() {
 			os.Exit(1)
 		case syscall.SIGKILL, syscall.SIGTERM:
 			srv.Shutdown()
-			syncService.Flush()
+			syncService.Close()
 			notificationService.Close()
 			err := db.Close()
 			if err != nil {

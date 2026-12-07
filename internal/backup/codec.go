@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/SyncYomi/SyncYomi/internal/backup/pb"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -91,6 +92,34 @@ func IsFavoritePayload(payload []byte) (bool, error) {
 		return false, fmt.Errorf("decode manga: %w", err)
 	}
 	return IsFavorite(&m), nil
+}
+
+const chapterReadFieldNumber protowire.Number = 4
+
+func IsReadChapterPayload(payload []byte) (bool, error) {
+	read := false
+	for len(payload) > 0 {
+		number, wireType, n := protowire.ConsumeTag(payload)
+		if n < 0 {
+			return false, fmt.Errorf("decode chapter: %w", protowire.ParseError(n))
+		}
+		payload = payload[n:]
+		if number == chapterReadFieldNumber && wireType == protowire.VarintType {
+			value, n := protowire.ConsumeVarint(payload)
+			if n < 0 {
+				return false, fmt.Errorf("decode chapter: %w", protowire.ParseError(n))
+			}
+			read = value != 0
+			payload = payload[n:]
+			continue
+		}
+		n = protowire.ConsumeFieldValue(number, wireType, payload)
+		if n < 0 {
+			return false, fmt.Errorf("decode chapter: %w", protowire.ParseError(n))
+		}
+		payload = payload[n:]
+	}
+	return read, nil
 }
 
 func SetFavorite(m *pb.BackupManga, favorite bool) {

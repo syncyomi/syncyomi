@@ -33,7 +33,10 @@ type Service interface {
 	GetStatus(ctx context.Context, apiKey string) (*domain.SyncStatus, error)
 	DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error)
 	SuggestedParts(ctx context.Context, apiKey string) (int, error)
+	ObserveSyncRequest(apiKey string, dev domain.DeviceInfo) (finished func())
+	ListSyncLog(ctx context.Context, apiKey string, query domain.SyncLogQuery) (*domain.SyncLogPage, error)
 	Flush()
+	Close()
 }
 
 const (
@@ -54,11 +57,16 @@ func NewService(log logger.Logger, repo domain.SyncRepo, store domain.SyncStore,
 		maxInflatedBytes:    maxInflatedBytes,
 		locks:               &keyLocks{},
 		bookkeeping:         make(chan func(), bookkeepingQueue),
+		syncLog:             repo,
+		stopSweep:           make(chan struct{}),
+		sweepDone:           make(chan struct{}),
 	}
+	s.sessions = newSessionTracker(func() time.Time { return time.Now().UTC() }, s.recordClosedSync)
 	s.scheduleImport = newImporter(importDelay, s.runImport).schedule
 	s.snapshots = newSnapshotThrottle(snapshotInterval, s.runSnapshot)
 	s.scheduleSnapshot = s.snapshots.schedule
 	go s.runBookkeeping()
+	go s.sweepSessions()
 	return s
 }
 
@@ -75,6 +83,11 @@ type service struct {
 	snapshots           *snapshotThrottle
 	bookkeeping         chan func()
 	bg                  gosync.WaitGroup
+	sessions            *sessionTracker
+	syncLog             syncLogWriter
+	stopSweep           chan struct{}
+	sweepDone           chan struct{}
+	closeOnce           gosync.Once
 }
 
 type importer struct {
@@ -362,6 +375,8 @@ func (s *service) ReportSyncEvent(ctx context.Context, apiKey string, event stri
 			s.log.Warn().Err(err).Msg("failed to record sync status")
 		}
 	})
+
+	s.observeSyncEvent(apiKey, ev, dev, detailMessage)
 
 	payload := s.syncNotification(ctx, apiKey, ev, dev, detailMessage, now)
 	s.notificationService.Send(ev, payload)

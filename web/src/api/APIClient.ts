@@ -133,6 +133,11 @@ export const APIClient = {
       appClient.Get<SyncDevice[]>(`api/sync/admin/${key}/devices`),
     history: (key: string) =>
       appClient.Get<SyncHistoryEntry[]>(`api/sync/admin/${key}/history`),
+    log: (key: string, page: { filter: SyncLogFilter; before?: number }) => {
+      const query = new URLSearchParams({ filter: page.filter });
+      if (page.before) query.set("before", String(page.before));
+      return appClient.Get<SyncLogPage>(`api/sync/admin/${key}/log?${query.toString()}`);
+    },
     restore: (key: string, id: number) =>
       appClient.Post<{ etag: string }>(
         `api/sync/admin/${key}/history/${id}/restore`,

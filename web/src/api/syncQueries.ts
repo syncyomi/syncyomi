@@ -1,4 +1,10 @@
-import { queryOptions } from "@tanstack/vue-query";
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+  type InfiniteData,
+  type QueryClient,
+} from "@tanstack/vue-query";
 import { APIClient } from "@/api/APIClient";
 import { ApiError } from "@/api/ApiError";
 import { statusRefetchInterval } from "@/components/keys/syncKeyModel";
@@ -10,6 +16,8 @@ export const syncKeys = {
   status: (key: string) => ["syncStatus", key] as const,
   devices: (key: string) => ["syncDevices", key] as const,
   history: (key: string) => ["syncHistory", key] as const,
+  log: (key: string) => ["syncLog", key] as const,
+  logPages: (key: string, filter: SyncLogFilter) => ["syncLog", key, filter] as const,
 };
 
 export const fetchStatusOrNull = async (key: string): Promise<SyncStatus | null> => {
@@ -53,3 +61,24 @@ export const historyQuery = (key: string) =>
     retry: false,
     refetchOnWindowFocus: false,
   });
+
+const NEWEST_PAGE = 0;
+
+export const syncLogQuery = (key: string, filter: SyncLogFilter) =>
+  infiniteQueryOptions({
+    queryKey: syncKeys.logPages(key, filter),
+    queryFn: ({ pageParam }) =>
+      APIClient.sync.log(key, pageParam === NEWEST_PAGE ? { filter } : { filter, before: pageParam }),
+    initialPageParam: NEWEST_PAGE,
+    getNextPageParam: (lastPage) => lastPage.next_before ?? undefined,
+    placeholderData: keepPreviousData,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+
+export const reloadNewestSyncLogPage = (queryClient: QueryClient, key: string): Promise<void> => {
+  queryClient.setQueriesData<InfiniteData<SyncLogPage, number>>({ queryKey: syncKeys.log(key) }, (loaded) =>
+    loaded ? { pages: loaded.pages.slice(0, 1), pageParams: loaded.pageParams.slice(0, 1) } : loaded,
+  );
+  return queryClient.invalidateQueries({ queryKey: syncKeys.log(key) });
+};

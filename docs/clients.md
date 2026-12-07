@@ -10,6 +10,10 @@ the combinations behave.
 | v1 client (`GET`/`PUT /sync/content`) | works, client-side merge                    | works, client-side merge (blob echo), deprecated    |
 | v2 client                             | falls back to v1 (capabilities returns 404) | v2                                                  |
 
+> **Deprecated: protocol v1.** The v1 endpoints (`GET`/`PUT /sync/content`) are deprecated in
+> SyncYomi 1.9.0 and will be removed in 2.0. The web UI tells people to update apps that still
+> use them, and sync history and live sync progress need v2.
+
 A library can be shared by v1 and v2 clients at the same time. Between v1 clients the server
 echoes the uploaded bytes verbatim, so their client-side merge behaves exactly as on old
 servers; only when a v2 device writes on the same key does a v1 `GET` receive a

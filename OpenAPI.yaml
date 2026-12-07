@@ -1227,6 +1227,61 @@ paths:
           description: Unauthorized
         '500':
           description: Internal server error
+  /sync/admin/{apikey}/log:
+    get:
+      tags:
+        - Sync Admin
+      summary: What each sync of an API key changed
+      description: |
+        One entry per sync, newest first, kept for the newest 200 syncs of the key. An entry
+        opens with the device's `SYNC_STARTED` event or its first v2 request and closes with
+        its `SYNC_SUCCESS`, `SYNC_FAILED`, `SYNC_ERROR` or `SYNC_CANCELLED` event, after a
+        silence of 30 minutes when it reported a start or two minutes when it did not
+        (`unreported`), or when the server stops. A request in progress is never silence, and
+        a device that neither merged nor reported a start leaves no entry. This is
+        observation only: the sync protocol still keeps no state between requests. Syncs made
+        with the deprecated v1 protocol are not listed.
+      operationId: listSyncLog
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiKeyPath'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: before
+          in: query
+          description: Return entries older than this entry id; pass the previous page's `next_before`
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: filter
+          in: query
+          description: "`changes` keeps syncs with any non-zero change count, `failed` keeps `failed` and `error`"
+          schema:
+            type: string
+            enum: [all, changes, failed]
+            default: all
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncLogPage'
+        '400':
+          description: Unknown filter, or a limit or before that is not a number in range
+        '401':
+          description: Unauthorized
+        '404':
+          description: No such API key
+        '500':
+          description: Internal server error
   /sync/admin/{apikey}/history/{id}/restore:
     post:
       tags:
@@ -1780,6 +1835,86 @@ components:
         created_at:
           type: string
           format: date-time
+    SyncLogPage:
+      type: object
+      required: [entries, next_before]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncLogEntry'
+        next_before:
+          type: integer
+          format: int64
+          nullable: true
+          description: Pass as `before` for the next page; null on the last page
+    SyncLogEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        device_id:
+          type: string
+        device_name:
+          type: string
+          description: The name a user gave the device when set, else the name the device reported at the time
+        protocol:
+          type: string
+          description: "`v2`"
+        kind:
+          type: string
+          enum: [full, delta]
+          description: "`full` when any request of the sync was a full sync or a part of one"
+        status:
+          type: string
+          enum: [success, failed, error, cancelled, unreported]
+        message:
+          type: string
+          description: The device's message for `failed` and `error`, cut to 500 characters; empty otherwise
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          description: When the closing event arrived; the last request for `unreported`
+        duration_ms:
+          type: integer
+          format: int64
+        uploaded_items:
+          type: integer
+          description: Items in the merge request bodies
+        sent_items:
+          type: integer
+          description: Items another device changed that a delta returned, or every item in the answers of a full sync
+        bytes_received:
+          type: integer
+          format: int64
+          description: Bytes of the merge request bodies as received
+        changes:
+          $ref: '#/components/schemas/SyncChanges'
+    SyncChanges:
+      type: object
+      description: |
+        What the merges and deletions of the sync applied to the stored library. `added`
+        counts items that were new or deleted before, `changed` items that existed,
+        `removed` applied deletions. `chapters_read` and `categories_renamed` are subsets of
+        the changed counts.
+      properties:
+        manga_added: { type: integer }
+        manga_changed: { type: integer }
+        manga_removed: { type: integer }
+        chapters_added: { type: integer }
+        chapters_changed: { type: integer }
+        chapters_removed: { type: integer }
+        chapters_read: { type: integer }
+        categories_added: { type: integer }
+        categories_changed: { type: integer }
+        categories_removed: { type: integer }
+        categories_renamed: { type: integer }
+        history_changed: { type: integer }
+        other_changed: { type: integer }
     SyncEventRequest:
       type: object
       description: Body for reporting a device sync event (POST /sync/event)
