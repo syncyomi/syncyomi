@@ -454,12 +454,15 @@ names the fields it models, and the server keeps the rest.
 X-Sync-Known-Fields: manga=1-9,13,14,16-18,100,101,103-106,109,111,112;chapter=1-13;history=1,2
 ```
 
-- One entry per kind, separated by `;`. The kinds are `manga`, `chapter` and `history`.
+- One entry per kind, separated by `;`. The kinds are `manga`, `chapter` and `history`. Send
+  only kinds the server lists in its capabilities, see below: an unknown kind is a `400`.
 - Each entry lists the top-level field numbers of `BackupManga`, `BackupChapter` or
   `BackupHistory` the client reads and writes: single numbers and `first-last` ranges, separated
   by `,`. Numbers run from 1 to 536870911. Spaces around the separators are allowed.
-- An entry must list the fields the server reads: `manga` 1, 2, 106 and 109, `chapter` 1, 11
-  and 12, `history` 1 and 2.
+- An entry must list the fields the server reads, because the server decides by these which
+  copy wins: for `manga` 1 (source), 2 (url), 106 (lastModifiedAt) and 109 (version), for
+  `chapter` 1 (url), 11 (lastModifiedAt) and 12 (version), for `history` 1 (url) and
+  2 (lastRead).
 - Send the header on every merge request, also on each part of a full sync in parts.
 
 The rule, for each uploaded item of a listed kind that has a stored copy which is not deleted:
@@ -471,8 +474,10 @@ The rule, for each uploaded item of a listed kind that has a stored copy which i
   sends none keeps the stored ones.
 
 The merge then runs as usual on the completed item, so the version and time rules are unchanged.
-An upload at the stored version that differs from the stored copy only in fields the client does
-not model counts as unchanged and is not written.
+An upload at the stored version that differs only by fields it leaves out of an unlisted set
+counts as unchanged. This applies to manga and chapter.
+
+A completed item larger than 1 MiB is not completed: the upload is stored as sent.
 
 Nothing is kept from a deleted item, and a deletion still deletes. A new item is stored as
 uploaded. A kind the header leaves out, and a request without the header, are merged as before.
@@ -483,8 +488,12 @@ number out of range, a range that runs backwards, a missing required field and t
 twice.
 
 `GET /api/sync/v2/capabilities` lists `"known-fields"` in `features` on a server that implements
-this. A server without it ignores the header and replaces the item whole, so a client checks the
-feature before it relies on the header.
+this, and the kinds it accepts in `"knownFields": {"kinds": ["manga", "chapter", "history"]}`. A
+client sends only the kinds listed there and leaves the others out of the header.
+
+A server without the feature ignores the header, so it is harmless to send, but that server
+still replaces each item whole. A client that needs the other fields kept checks the feature
+first.
 
 What the header cannot fix: a field the client lists but models only in part. A repeated field
 from which it drops entries, or a timestamp it stores with less precision, is still written in

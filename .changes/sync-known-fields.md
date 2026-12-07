@@ -1,4 +1,4 @@
 ---
 type: feature
 ---
-A client that knows only some fields of a manga, chapter or history entry can now tell the server which, so its edits no longer erase the rest for your other devices.
+Sync apps that handle only some details of a manga can now say so, so they no longer wipe the rest from your other devices.
