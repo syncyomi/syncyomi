@@ -76,7 +76,7 @@
       <Separator />
       <CardFooter class="px-2 py-1 sm:px-4">
         <CollapsibleTrigger as-child>
-          <Button class="min-h-11 w-full justify-between px-2 sm:w-auto sm:justify-start" variant="ghost">
+          <Button class="min-h-11 w-full justify-between px-2" variant="ghost">
             <span>
               {{ expanded ? "Hide details" : "Show details" }}<span class="sr-only"> for {{ apiKey.name }}</span>
             </span>
