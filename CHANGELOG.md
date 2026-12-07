@@ -1,5 +1,65 @@
 # Changelog
 
+## [1.9.0](https://github.com/syncyomi/syncyomi/compare/v1.8.1...v1.9.0) (2026-12-07)
+
+
+### New Features
+
+* **changelog:** add change files with author credit ([#386](https://github.com/syncyomi/syncyomi/issues/386)) ([5e976b1](https://github.com/syncyomi/syncyomi/commit/5e976b1b12cd73655c23b3d8674bcb50e96eaf08))
+* **changelog:** show the full release history ([#417](https://github.com/syncyomi/syncyomi/issues/417)) ([6f42b90](https://github.com/syncyomi/syncyomi/commit/6f42b905e312f2526e68548982b93091bc755fba))
+* **notification:** add sync detail and quiet delivery ([#428](https://github.com/syncyomi/syncyomi/issues/428)) ([90018ff](https://github.com/syncyomi/syncyomi/commit/90018ffcdd6763d8fd4b1e93acc96b4d015288fb))
+* **notification:** lay out messages per service ([#419](https://github.com/syncyomi/syncyomi/issues/419)) ([0cdb04e](https://github.com/syncyomi/syncyomi/commit/0cdb04ef7f4e638fdcd7dcdff7716b67ee7fdd8b))
+* save the theme and mode to the account ([#446](https://github.com/syncyomi/syncyomi/issues/446)) ([0410333](https://github.com/syncyomi/syncyomi/commit/0410333ab2a2d61711889dc48f25d9d70f845eec))
+* **sync:** keep fields a sync app does not handle ([#435](https://github.com/syncyomi/syncyomi/issues/435)) ([50a6f74](https://github.com/syncyomi/syncyomi/commit/50a6f7499ad6eb6d685cd843ee1998ae89986aab))
+* **sync:** merge a manga's tracking one tracker at a time ([#437](https://github.com/syncyomi/syncyomi/issues/437)) ([02c1025](https://github.com/syncyomi/syncyomi/commit/02c1025f0ecbc9571f3485509cb93ab4dfa9dfbf))
+* **sync:** record what each sync changed ([#426](https://github.com/syncyomi/syncyomi/issues/426)) ([ea1f3d7](https://github.com/syncyomi/syncyomi/commit/ea1f3d758ab232be3f3331af2f7c9f6aecd770ac))
+* **sync:** rename devices and show the app each one runs ([#410](https://github.com/syncyomi/syncyomi/issues/410)) ([f9ac9c0](https://github.com/syncyomi/syncyomi/commit/f9ac9c0a1eeba402df9436aafe9c29259b1d7fe4))
+* **sync:** show live sync progress ([#427](https://github.com/syncyomi/syncyomi/issues/427)) ([d4f1a5f](https://github.com/syncyomi/syncyomi/commit/d4f1a5f3d86748693cdfe075ff91c42cd2a5686e))
+* **sync:** show when the next stored payload is saved ([#385](https://github.com/syncyomi/syncyomi/issues/385)) ([7f1e1d5](https://github.com/syncyomi/syncyomi/commit/7f1e1d5060e6d7f3d8197f56dd9f975af17d18c5))
+* **sync:** sync client-defined item kinds ([#382](https://github.com/syncyomi/syncyomi/issues/382)) ([a1265e1](https://github.com/syncyomi/syncyomi/commit/a1265e170b4aa78f5f6b5a13e8b5898e8dbca004))
+* **sync:** unlink a tracker with an explicit deletion ([#440](https://github.com/syncyomi/syncyomi/issues/440)) ([05a39fa](https://github.com/syncyomi/syncyomi/commit/05a39faa1393808dea53c60f399819f33953402a))
+* **web:** add colour themes ([#443](https://github.com/syncyomi/syncyomi/issues/443)) ([6591c09](https://github.com/syncyomi/syncyomi/commit/6591c09c49d67810ee51c7f7e16334ab97b5ad1f))
+* **web:** add the overview page, first run and a guided device connection ([#394](https://github.com/syncyomi/syncyomi/issues/394)) ([621406d](https://github.com/syncyomi/syncyomi/commit/621406df5426d014a4f59785b60e02da7e3906fd))
+* **web:** add the shadcn-vue shell with a sidebar and themes ([#387](https://github.com/syncyomi/syncyomi/issues/387)) ([7513a5e](https://github.com/syncyomi/syncyomi/commit/7513a5ed07dd0ef1a25a270f39a000ecd7e5d6ce))
+* **web:** add the what's new page and an after-update dialog ([#392](https://github.com/syncyomi/syncyomi/issues/392)) ([206a243](https://github.com/syncyomi/syncyomi/commit/206a2433dd12277547249c9c9453ec87793156df))
+* **web:** give each theme its own font, corners and surfaces ([#444](https://github.com/syncyomi/syncyomi/issues/444)) ([d713b10](https://github.com/syncyomi/syncyomi/commit/d713b103e95cf39c8ced139041f321cbc658895c))
+* **web:** rebuild settings and sign in on shadcn-vue and remove vuetify ([#391](https://github.com/syncyomi/syncyomi/issues/391)) ([1321385](https://github.com/syncyomi/syncyomi/commit/1321385c5edb1a5b2548c0abb510053c8bc8f1fb))
+* **web:** rebuild the api keys page on shadcn-vue ([#388](https://github.com/syncyomi/syncyomi/issues/388)) ([71497b5](https://github.com/syncyomi/syncyomi/commit/71497b5f28e902bf5a1d1bd44c35fe00e844a850))
+* **web:** rebuild the logs and notifications pages on shadcn-vue ([#389](https://github.com/syncyomi/syncyomi/issues/389)) ([0c96eb2](https://github.com/syncyomi/syncyomi/commit/0c96eb21cc86a5ab38dcc28d18e4ebf743ec6ecf))
+* **web:** rebuild the shell on the shadcn-vue sidebar with a user menu ([#397](https://github.com/syncyomi/syncyomi/issues/397)) ([542e2d2](https://github.com/syncyomi/syncyomi/commit/542e2d227629be56826c2bcaa91b4ee8eca3efa0))
+* **web:** select all or a range of notification events ([#412](https://github.com/syncyomi/syncyomi/issues/412)) ([ef595d8](https://github.com/syncyomi/syncyomi/commit/ef595d81ea670d62ad4568d526140b38afc35a86))
+* **web:** show contributor avatars in what's new ([#424](https://github.com/syncyomi/syncyomi/issues/424)) ([7c6a7fd](https://github.com/syncyomi/syncyomi/commit/7c6a7fdf8a63d6e4637232338138be315f2911c2))
+* **web:** show the database type in settings ([#416](https://github.com/syncyomi/syncyomi/issues/416)) ([d494dc1](https://github.com/syncyomi/syncyomi/commit/d494dc1663cda4c69f9429d7d64a71b759549346))
+* **web:** work with password managers when a password is set or changed ([#396](https://github.com/syncyomi/syncyomi/issues/396)) ([e3cc0ae](https://github.com/syncyomi/syncyomi/commit/e3cc0aec5e4ff23d2483dafaad576f68835907c7))
+
+
+### Bug Fixes
+
+* **notification:** keep tokens and webhook addresses out of logs ([#390](https://github.com/syncyomi/syncyomi/issues/390)) ([4a49500](https://github.com/syncyomi/syncyomi/commit/4a49500d28579e63fa2dddb4fa273ca11c191b8d))
+* **notification:** send two realistic samples from the test button ([#413](https://github.com/syncyomi/syncyomi/issues/413)) ([7df6766](https://github.com/syncyomi/syncyomi/commit/7df6766e1f0994116e3663b11456511029083c0d))
+* **sync:** keep a manga's categories and tracking when an upload does not state them ([#438](https://github.com/syncyomi/syncyomi/issues/438)) ([d37392b](https://github.com/syncyomi/syncyomi/commit/d37392ba4636332ac1d161537e50a66e93075920))
+* **sync:** never store a source uploaded without a name ([#436](https://github.com/syncyomi/syncyomi/issues/436)) ([161d456](https://github.com/syncyomi/syncyomi/commit/161d456bc0a5ba486629b62c9c298b1fee70a31a))
+* **web:** centre the what's new page on wide screens ([#423](https://github.com/syncyomi/syncyomi/issues/423)) ([300acb0](https://github.com/syncyomi/syncyomi/commit/300acb08519e0d32ab5b2b0f82c139fa96cf33d3))
+* **web:** enlarge switches and inset the log level menu arrow ([#395](https://github.com/syncyomi/syncyomi/issues/395)) ([a2449a4](https://github.com/syncyomi/syncyomi/commit/a2449a4e100ff8f13bf93b783157d390e4395587))
+* **web:** fill the key card footer with the details toggle ([#442](https://github.com/syncyomi/syncyomi/issues/442)) ([ae43f09](https://github.com/syncyomi/syncyomi/commit/ae43f09042748a53a624afa3c740b21ea0c77b37))
+* **web:** give the sync history time its own column ([#430](https://github.com/syncyomi/syncyomi/issues/430)) ([ecf051e](https://github.com/syncyomi/syncyomi/commit/ecf051ea6e4963118d615bc6571fa682c670d651))
+* **web:** highlight only the hovered level in the log filter ([#418](https://github.com/syncyomi/syncyomi/issues/418)) ([382b65e](https://github.com/syncyomi/syncyomi/commit/382b65e77f4d13e22e8bf594bf50827623093ec4))
+* **web:** highlight the chosen log level and tidy the toolbar ([#409](https://github.com/syncyomi/syncyomi/issues/409)) ([95f4d51](https://github.com/syncyomi/syncyomi/commit/95f4d517f5e93b253ad13c4bc8beeea964112e60))
+* **web:** keep a revealed api key on one line on wide screens ([#422](https://github.com/syncyomi/syncyomi/issues/422)) ([ccc7647](https://github.com/syncyomi/syncyomi/commit/ccc76474491ddc758b98bb1458c62b3ba04c784d))
+* **web:** say a device downloaded the library when it uploaded nothing ([#431](https://github.com/syncyomi/syncyomi/issues/431)) ([1b2e2ed](https://github.com/syncyomi/syncyomi/commit/1b2e2ed06c8d6c1f71880fcf05efa8e4b9e95eac))
+* **web:** shorten the wording across the app ([#408](https://github.com/syncyomi/syncyomi/issues/408)) ([f90f260](https://github.com/syncyomi/syncyomi/commit/f90f260e9acaf21f3c1474139f2ba864fe03086e))
+* **web:** show a pointer on buttons and tidy the connect dialog ([#406](https://github.com/syncyomi/syncyomi/issues/406)) ([79cc876](https://github.com/syncyomi/syncyomi/commit/79cc8761fc80c202d161c23d82f7852d2ac4e5cb))
+* **web:** show the server's real network address in the connect dialog ([#411](https://github.com/syncyomi/syncyomi/issues/411)) ([af7ba49](https://github.com/syncyomi/syncyomi/commit/af7ba492dda90171cac248cfd663bd9afc720bfa))
+* **web:** stack backups under devices in an open key ([#420](https://github.com/syncyomi/syncyomi/issues/420)) ([5132d19](https://github.com/syncyomi/syncyomi/commit/5132d19501c03268e58760b6e9af54981b3f4658))
+* **web:** tidy the overview and fix the collapsed account menu ([#441](https://github.com/syncyomi/syncyomi/issues/441)) ([0a218e3](https://github.com/syncyomi/syncyomi/commit/0a218e351e1f10c3162b05f1769559d62d8ce9bb))
+* **web:** use wide screens and scale up on very large ones ([#415](https://github.com/syncyomi/syncyomi/issues/415)) ([1108160](https://github.com/syncyomi/syncyomi/commit/1108160e5f0378c21ad9342abc4950dbc11c6b01))
+
+
+### Documentation
+
+* explain the CrowdSec AppSec 403 on sync uploads behind Traefik ([#381](https://github.com/syncyomi/syncyomi/issues/381)) ([4923346](https://github.com/syncyomi/syncyomi/commit/4923346720345272b8511cc15822811105638093))
+* shorten the readme and show the redesigned web ui ([#445](https://github.com/syncyomi/syncyomi/issues/445)) ([6ebf457](https://github.com/syncyomi/syncyomi/commit/6ebf457821b0f15292bcd991800794f14db0bad0))
+
 ## [1.8.1](https://github.com/syncyomi/syncyomi/compare/v1.8.0...v1.8.1) (2026-12-03)
 
 
