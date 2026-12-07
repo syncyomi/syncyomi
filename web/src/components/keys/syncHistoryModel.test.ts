@@ -60,7 +60,21 @@ describe("syncSentence", () => {
     { name: "counts what came back when nothing was sent", entry: entry({ sent_items: 12 }), want: "received 12 changes" },
     { name: "uses the singular for one received change", entry: entry({ sent_items: 1 }), want: "received 1 change" },
     { name: "prefers what the device sent over what it received", entry: entry({ sent_items: 4 }, { manga_added: 1 }), want: "sent 1 change" },
-    { name: "names a full sync", entry: entry({ kind: "full", sent_items: 900 }, { manga_added: 3 }), want: "uploaded its whole library" },
+    {
+      name: "names a full sync",
+      entry: entry({ kind: "full", uploaded_items: 950, sent_items: 900 }, { manga_added: 3 }),
+      want: "uploaded its whole library",
+    },
+    {
+      name: "says a full sync that uploaded nothing downloaded the library",
+      entry: entry({ kind: "full", sent_items: 900 }),
+      want: "downloaded the whole library",
+    },
+    {
+      name: "reads a full sync with nothing either way as up to date",
+      entry: entry({ kind: "full" }),
+      want: "was already up to date",
+    },
     {
       name: "explains a failure it recognises",
       entry: entry({ status: "failed", message: "Server answered 413" }),
