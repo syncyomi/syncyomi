@@ -476,3 +476,11 @@ func MangaKeyParts(key string) (int64, string, bool) {
 	}
 	return source, key[i+1:], true
 }
+
+func IsUnnamedSource(it *merge.Item) bool {
+	if it.Kind != merge.KindSource {
+		return false
+	}
+	source := &pb.BackupSource{}
+	return proto.Unmarshal(it.Payload, source) == nil && strings.TrimSpace(source.Name) == ""
+}

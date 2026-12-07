@@ -731,7 +731,20 @@ func (s *service) mergeWithView(ctx context.Context, tx domain.SyncStoreReader, 
 		known.Preserve(it, view.Get(it.Kind, it.Key))
 	}
 
-	return merge.Merge(view, merge.Request{DeviceID: device, Items: items, Tombstones: tombstones}), view, nil
+	return merge.Merge(view, merge.Request{DeviceID: device, Items: withoutUnnamedSources(items), Tombstones: tombstones}), view, nil
+}
+
+func withoutUnnamedSources(items []*merge.Item) []*merge.Item {
+	if !slices.ContainsFunc(items, backup.IsUnnamedSource) {
+		return items
+	}
+	named := make([]*merge.Item, 0, len(items))
+	for _, it := range items {
+		if !backup.IsUnnamedSource(it) {
+			named = append(named, it)
+		}
+	}
+	return named
 }
 
 func (s *service) DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error) {

@@ -544,6 +544,11 @@ flowchart TD
 - Settings (sources, preferences, source preferences, extension repos, saved searches) have
   no version: the client copy wins. A deleted setting comes back only when the client sends a
   different payload; a byte-identical upload from a stale device stays deleted.
+- A source uploaded with an empty or blank name is never stored: it neither adds a source nor
+  replaces a named one. An answer lists an unnamed source for every manga source the server has
+  no name for, and a client that sends that entry back, or has no extension for the source,
+  cannot erase the name another device stored. A client that uploads an unnamed source in a
+  part is not sent the stored name in that part's answer; it gets it from a sync without parts.
 - Every write gets the key's next `seq`; the cursor is the current `seq`. "Changed since
   cursor" is a single indexed query.
 
