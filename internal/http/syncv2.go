@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -27,6 +28,7 @@ const (
 	headerChanged           = "X-Sync-Changed"
 	headerPart              = "X-Sync-Part"
 	headerDeletedCategories = "X-Sync-Deleted-Categories"
+	headerKnownFields       = "X-Sync-Known-Fields"
 	maxDeviceIDLen          = 128
 )
 
@@ -124,7 +126,7 @@ func (h syncHandler) capabilities(w http.ResponseWriter, r *http.Request) {
 		"merge":     "/api/sync/v2/merge",
 		"snapshot":  "/api/sync/v2/snapshot",
 		"deletions": "/api/sync/v2/deletions",
-		"features":  []string{sync.FeatureParts, sync.FeatureItems},
+		"features":  []string{sync.FeatureParts, sync.FeatureItems, sync.FeatureKnownFields},
 		"fullSync":  map[string]int{"parts": parts},
 	})
 }
@@ -163,6 +165,12 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	known, err := parseKnownFields(r.Header)
+	if err != nil {
+		bad(err.Error())
+		return
+	}
+
 	progress.Receiving(sync.UploadInfo{Full: full, Part: part, ExpectedBytes: r.ContentLength})
 	received := newCountingBody(r.Body, time.Now, progress.Received)
 	r.Body = received
@@ -189,6 +197,7 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		Part:              part,
 		Backup:            b,
 		DeletedCategories: deleted,
+		KnownFields:       known,
 		BodyBytes:         received.n,
 	})
 	if err != nil {
@@ -382,6 +391,21 @@ func parsePart(header http.Header, full bool) (*sync.Part, error) {
 		return nil, errInvalidPartHeader
 	}
 	return &part, nil
+}
+
+func parseKnownFields(header http.Header) (backup.KnownFields, error) {
+	values, present := header[headerKnownFields]
+	if !present {
+		return nil, nil
+	}
+	if len(values) != 1 {
+		return nil, errors.New("invalid " + headerKnownFields + ": send the header once")
+	}
+	known, err := backup.ParseKnownFields(values[0])
+	if err != nil {
+		return nil, fmt.Errorf("invalid %s: %v", headerKnownFields, err)
+	}
+	return known, nil
 }
 
 func parseDeletedCategories(s string) ([]int64, error) {

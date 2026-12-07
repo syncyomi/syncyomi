@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	FeatureParts = "parts"
-	FeatureItems = "items"
+	FeatureParts       = "parts"
+	FeatureItems       = "items"
+	FeatureKnownFields = "known-fields"
 )
 
 const (
