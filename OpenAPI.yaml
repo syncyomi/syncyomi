@@ -770,6 +770,7 @@ paths:
         Returns 200 on servers that implement protocol v2; older servers answer 404 and clients fall back to v1.
         `features` and `fullSync` are absent on servers that predate full sync in parts, so a client must
         check `features` before sending `X-Sync-Part`.
+        `knownFields` is absent on servers that predate `X-Sync-Known-Fields`.
       operationId: syncV2Capabilities
       security:
         - ApiKeyAuth: []
@@ -797,10 +798,11 @@ paths:
                     type: array
                     items:
                       type: string
-                    example: [parts, items]
+                    example: [parts, items, known-fields]
                     description: |
                       Optional protocol features; `parts` means the server understands `X-Sync-Part`, `items`
-                      means it merges client-defined items carried in `Backup.items` (field 11001)
+                      means it merges client-defined items carried in `Backup.items` (field 11001), `known-fields`
+                      means it honours `X-Sync-Known-Fields`
                   fullSync:
                     type: object
                     properties:
@@ -810,6 +812,15 @@ paths:
                         maximum: 1024
                         example: 39
                         description: Suggested part count for a full sync, ceil(stored chapters of the key, tombstones included, / 10000), at least 1
+                  knownFields:
+                    type: object
+                    properties:
+                      kinds:
+                        type: array
+                        items:
+                          type: string
+                        example: [manga, chapter, history]
+                        description: The kinds `X-Sync-Known-Fields` may name; any other kind in the header is answered with `400`
         '401':
           description: Unauthorized
         '500':
@@ -890,6 +901,19 @@ paths:
           schema:
             type: string
           description: Comma-separated category uids the client deleted since its last sync
+        - name: X-Sync-Known-Fields
+          in: header
+          required: false
+          schema:
+            type: string
+            example: manga=1-9,13,14,16-18,100,101,103-106,109,111,112;chapter=1-13;history=1,2
+          description: |
+            The top-level protobuf field numbers this client models, per kind (`manga`, `chapter`, `history`), as
+            single numbers and `first-last` ranges. When an uploaded item replaces a stored one, the server keeps the
+            stored fields the client does not list and the upload does not carry. A malformed value is answered with
+            `400` and nothing is merged. Name only the kinds in `knownFields.kinds` of the capabilities. An older
+            server ignores the header and replaces each item whole.
+            See docs/sync-protocol-v2.md, "Fields a client does not model".
         - name: Content-Encoding
           in: header
           required: false
@@ -933,7 +957,7 @@ paths:
                 type: string
                 format: binary
         '400':
-          description: Missing device id, invalid cursor, category list or `X-Sync-Part` (also without `X-Sync-Full`), a manga outside the declared part, body is not a backup, or an invalid client-defined item (the message names the problem)
+          description: Missing device id, invalid cursor, category list or `X-Sync-Part` (also without `X-Sync-Full`), invalid `X-Sync-Known-Fields`, a manga outside the declared part, body is not a backup, or an invalid client-defined item (the message names the problem)
         '401':
           description: Unauthorized
         '413':

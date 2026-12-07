@@ -1139,9 +1139,21 @@ func TestMerge_FixtureRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := backup.Decode(snap.Data, backup.NoLimit)
-	if !proto.Equal(sortBackup(fixture), sortBackup(got)) {
+	if !proto.Equal(sortBackup(withoutUnnamedSourcesNoMangaUses(fixture)), sortBackup(got)) {
 		t.Error("snapshot differs from the uploaded fixture")
 	}
+}
+
+func withoutUnnamedSourcesNoMangaUses(b *pb.Backup) *pb.Backup {
+	used := map[int64]bool{}
+	for _, m := range b.BackupManga {
+		used[m.Source] = true
+	}
+	out := proto.Clone(b).(*pb.Backup)
+	out.BackupSources = slices.DeleteFunc(out.BackupSources, func(s *pb.BackupSource) bool {
+		return s.Name == "" && !used[s.SourceId]
+	})
+	return out
 }
 
 func rawState(t *testing.T, svc *service) (pending bool, current bool, exists bool) {

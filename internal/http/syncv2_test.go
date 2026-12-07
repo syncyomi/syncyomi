@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,8 +33,122 @@ func TestSyncV2_capabilities(t *testing.T) {
 		t.Errorf("routes not advertised: %v", caps)
 	}
 	features, _ := caps["features"].([]any)
-	if len(features) != 2 || features[0] != sync.FeatureParts || features[1] != sync.FeatureItems || sync.FeatureItems != "items" {
-		t.Errorf("features = %v, want [parts items]", caps["features"])
+	if want := []any{"parts", "items", "known-fields"}; !slices.Equal(features, want) {
+		t.Errorf("features = %v, want %v", caps["features"], want)
+	}
+	knownFields, _ := caps["knownFields"].(map[string]any)
+	kinds, _ := knownFields["kinds"].([]any)
+	if want := []any{"manga", "chapter", "history"}; !slices.Equal(kinds, want) {
+		t.Errorf("knownFields = %v, want kinds %v", caps["knownFields"], want)
+	}
+}
+
+type unreadBody struct{ t *testing.T }
+
+func (b unreadBody) Read([]byte) (int, error) {
+	b.t.Error("the body was read although the header is malformed")
+	return 0, io.EOF
+}
+
+func TestSyncV2_mergeRejectsAMalformedKnownFieldsHeaderBeforeReadingTheBody(t *testing.T) {
+	mock := &mockSyncService{mergeResp: &sync.MergeResponse{Backup: &pb.Backup{}}}
+	req := httptest.NewRequest(http.MethodPost, "/v2/merge", unreadBody{t})
+	req.Header.Set("X-API-Token", "key1")
+	req.Header.Set("X-Device-ID", "d")
+	req.Header.Set("X-Sync-Known-Fields", "manga=1-9")
+	rec := httptest.NewRecorder()
+
+	newRouter(mock, 0).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest || mock.mergeReq != nil {
+		t.Errorf("status = %d merge ran = %v, want 400 and no merge", rec.Code, mock.mergeReq != nil)
+	}
+}
+
+func knownFieldsRequest(t *testing.T, headers map[string][]string) *http.Request {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/v2/merge", bytes.NewReader(encodedBackup(t, "/m")))
+	req.Header.Set("X-API-Token", "key1")
+	req.Header.Set("X-Device-ID", "d")
+	for name, values := range headers {
+		for _, v := range values {
+			req.Header.Add(name, v)
+		}
+	}
+	return req
+}
+
+func TestSyncV2_mergePassesTheKnownFieldsOn(t *testing.T) {
+	tests := []struct {
+		name    string
+		headers map[string][]string
+	}{
+		{name: "on a plain merge", headers: map[string][]string{"X-Sync-Known-Fields": {"manga=1-9,106,109;history=1,2"}}},
+		{name: "on a merge in parts", headers: map[string][]string{"X-Sync-Known-Fields": {"manga=1-9,106,109;history=1,2"}, "X-Sync-Full": {"true"}, "X-Sync-Part": {"0/1"}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := &mockSyncService{mergeResp: &sync.MergeResponse{Backup: &pb.Backup{}}}
+			rec := httptest.NewRecorder()
+
+			newRouter(mock, 0).ServeHTTP(rec, knownFieldsRequest(t, tc.headers))
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d (%s), want 200", rec.Code, rec.Body.String())
+			}
+			known := mock.mergeReq.KnownFields
+			if len(known) != 2 || !known[merge.KindManga].Has(109) || known[merge.KindManga].Has(110) || !known[merge.KindHistory].Has(2) || known[merge.KindHistory].Has(3) {
+				t.Errorf("known fields = %+v, want manga 1-9,106,109 and history 1,2", known)
+			}
+		})
+	}
+}
+
+func TestSyncV2_mergeWithoutKnownFieldsHeaderDeclaresNothing(t *testing.T) {
+	mock := &mockSyncService{mergeResp: &sync.MergeResponse{Backup: &pb.Backup{}}}
+	rec := httptest.NewRecorder()
+
+	newRouter(mock, 0).ServeHTTP(rec, knownFieldsRequest(t, nil))
+
+	if rec.Code != http.StatusOK || mock.mergeReq.KnownFields != nil {
+		t.Errorf("status = %d known fields = %+v, want 200 and none", rec.Code, mock.mergeReq.KnownFields)
+	}
+}
+
+func TestSyncV2_mergeRejectsAMalformedKnownFieldsHeaderWithoutMerging(t *testing.T) {
+	tests := []struct {
+		name    string
+		headers map[string][]string
+		want    string
+	}{
+		{name: "garbage", headers: map[string][]string{"X-Sync-Known-Fields": {"everything"}}, want: "everything"},
+		{name: "an empty value", headers: map[string][]string{"X-Sync-Known-Fields": {""}}, want: "empty"},
+		{name: "an unknown kind", headers: map[string][]string{"X-Sync-Known-Fields": {"category=1-3"}}, want: "category"},
+		{name: "a field the server reads left out", headers: map[string][]string{"X-Sync-Known-Fields": {"manga=1-9"}}, want: "manga must list field 106"},
+		{name: "the header sent twice", headers: map[string][]string{"X-Sync-Known-Fields": {"manga=1-9,106,109", "history=1,2"}}, want: "once"},
+		{name: "a malformed header on a merge in parts", headers: map[string][]string{"X-Sync-Known-Fields": {"history=1-"}, "X-Sync-Full": {"true"}, "X-Sync-Part": {"0/1"}}, want: "1-"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := &mockSyncService{mergeResp: &sync.MergeResponse{Backup: &pb.Backup{}}}
+			rec := httptest.NewRecorder()
+
+			newRouter(mock, 0).ServeHTTP(rec, knownFieldsRequest(t, tc.headers))
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400", rec.Code)
+			}
+			var body map[string]string
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("body %q: %v", rec.Body.String(), err)
+			}
+			if !strings.HasPrefix(body["message"], "invalid X-Sync-Known-Fields: ") || !strings.Contains(body["message"], tc.want) {
+				t.Errorf("message = %q, want it to name the header and %q", body["message"], tc.want)
+			}
+			if mock.mergeReq != nil {
+				t.Error("the merge ran although the header was rejected")
+			}
+		})
 	}
 }
 

@@ -38,6 +38,7 @@ type MergeRequest struct {
 	Part              *Part
 	Backup            *pb.Backup
 	DeletedCategories []int64
+	KnownFields       backup.KnownFields
 	BodyBytes         int64
 }
 
@@ -260,7 +261,7 @@ type preparedMerge struct {
 func (s *service) prepareMerge(ctx context.Context, req MergeRequest, items []*merge.Item) (*preparedMerge, error) {
 	var prepared *preparedMerge
 	err := s.store.ReadTx(ctx, req.APIKey, func(tx domain.SyncStoreReader) error {
-		res, view, err := s.mergeWithView(ctx, tx, items, req.Device.Key(), req.DeletedCategories)
+		res, view, err := s.mergeWithView(ctx, tx, items, req.Device.Key(), req.DeletedCategories, req.KnownFields)
 		if err != nil {
 			return err
 		}
@@ -281,7 +282,7 @@ func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *pr
 			if err != nil {
 				return err
 			}
-			if applied, view, err = s.mergeWithView(ctx, tx, fresh, req.Device.Key(), req.DeletedCategories); err != nil {
+			if applied, view, err = s.mergeWithView(ctx, tx, fresh, req.Device.Key(), req.DeletedCategories, req.KnownFields); err != nil {
 				return err
 			}
 		}
@@ -711,11 +712,11 @@ func splitBackup(b *pb.Backup) ([]*merge.Item, error) {
 }
 
 func (s *service) mergeBackup(ctx context.Context, tx domain.SyncStoreReader, items []*merge.Item, device string, deletedCategories []int64) (*merge.Result, error) {
-	res, _, err := s.mergeWithView(ctx, tx, items, device, deletedCategories)
+	res, _, err := s.mergeWithView(ctx, tx, items, device, deletedCategories, nil)
 	return res, err
 }
 
-func (s *service) mergeWithView(ctx context.Context, tx domain.SyncStoreReader, items []*merge.Item, device string, deletedCategories []int64) (*merge.Result, *storeView, error) {
+func (s *service) mergeWithView(ctx context.Context, tx domain.SyncStoreReader, items []*merge.Item, device string, deletedCategories []int64, known backup.KnownFields) (*merge.Result, *storeView, error) {
 	tombstones := make([]merge.Tombstone, 0, len(deletedCategories))
 	for _, uid := range deletedCategories {
 		tombstones = append(tombstones, merge.Tombstone{Kind: merge.KindCategory, Key: "uid:" + strconv.FormatInt(uid, 10)})
@@ -725,8 +726,25 @@ func (s *service) mergeWithView(ctx context.Context, tx domain.SyncStoreReader, 
 	if err != nil {
 		return nil, nil, err
 	}
+	// Preserve rewrites items in place: safe because a recomputed merge splits the backup afresh and ReadTx never runs its callback twice.
+	for _, it := range items {
+		known.Preserve(it, view.Get(it.Kind, it.Key))
+	}
 
-	return merge.Merge(view, merge.Request{DeviceID: device, Items: items, Tombstones: tombstones}), view, nil
+	return merge.Merge(view, merge.Request{DeviceID: device, Items: withoutUnnamedSources(items), Tombstones: tombstones}), view, nil
+}
+
+func withoutUnnamedSources(items []*merge.Item) []*merge.Item {
+	if !slices.ContainsFunc(items, backup.IsUnnamedSource) {
+		return items
+	}
+	named := make([]*merge.Item, 0, len(items))
+	for _, it := range items {
+		if !backup.IsUnnamedSource(it) {
+			named = append(named, it)
+		}
+	}
+	return named
 }
 
 func (s *service) DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error) {

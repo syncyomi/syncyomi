@@ -65,6 +65,14 @@ server-rendered backup — that is the one case where the zero-default warning b
 
 5. **`POST /api/sync/v2/merge`** with `X-Sync-Cursor` = the cursor from the last response.
    Do **not** run a local merge on the response.
+   A client that handles only some fields of a manga, chapter or history entry (Suwayomi, for
+   example) also sends `X-Sync-Known-Fields` with the field numbers it handles, on every merge
+   and every part. The server then keeps the other fields of the stored copy instead of erasing
+   them, see [Fields a client does not model](sync-protocol-v2.md#fields-a-client-does-not-model).
+   Send it once the capabilities list `known-fields` in `features`, and only for the kinds in
+   `knownFields.kinds`: another kind is answered with `400`. List a field only if you keep it
+   complete. The header is not needed by a client that reads and writes every field of these
+   messages, and returns the ones it does not recognise unchanged.
 6. **Apply the response**: if `X-Sync-Changed` is `false`, record success and stop. Otherwise
    apply the `deletions` list (delete the local row for each `kind`/`key` unless it is newer
    than the tombstone's `at`; a manga takes its chapters and history with it), restore the
@@ -73,6 +81,10 @@ server-rendered backup — that is the one case where the zero-default warning b
 7. **Report** `POST /api/sync/event` as before.
 
 Keep the v1 code path for old servers; it is unchanged.
+
+A source you have no name for (no extension installed, or an entry the server sent without a
+name) can be uploaded as it is or left out: the server ignores a source with an empty name and
+keeps the name another device stored.
 
 Give every scalar field of our backup models a default (`0`, `""`, `false`): protobuf
 omits zero values, and other clients (Suwayomi) never send them, so a model that requires
