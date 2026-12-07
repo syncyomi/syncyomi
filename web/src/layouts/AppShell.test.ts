@@ -234,7 +234,7 @@ describe("AppShell", () => {
     ["/keys", "API keys", "Devices that use the same key share one library."],
     ["/logs", "Logs", "Live server output and log files."],
     ["/notifications", "Notifications", "Get a message when a sync starts, finishes or fails."],
-    ["/settings", "Settings", "Server details and sign-in methods."],
+    ["/settings", "Settings", "Appearance, server details and sign-in methods."],
     ["/whats-new", "What's new", "Every change to SyncYomi, and who made it."],
   ])("puts the one h1 of %s in the header bar and its description at the top of the page", async (path, title, description) => {
     await mountAt(path);

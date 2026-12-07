@@ -1,0 +1,194 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
+import { QueryClient } from "@tanstack/vue-query";
+import { createPinia, setActivePinia } from "pinia";
+import { mountWithProviders } from "@/test/mountWithProviders";
+import AppearanceSettings from "./AppearanceSettings.vue";
+
+const html = document.documentElement;
+const mounted: { unmount: () => void }[] = [];
+
+const stubSystemScheme = (prefersDark: boolean) => {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query: string) =>
+      ({
+        matches: query === "(prefers-color-scheme: dark)" && prefersDark,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
+};
+
+const mountCard = async () => {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const { wrapper } = mountWithProviders(AppearanceSettings, {}, new QueryClient(), pinia);
+  mounted.push(wrapper);
+  await flushPromises();
+};
+
+const textOf = (element: Element | null | undefined): string => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
+
+const nameOf = (element: Element): string => {
+  const labelledBy = element.getAttribute("aria-labelledby");
+  if (labelledBy) return labelledBy.split(" ").map((id) => textOf(document.getElementById(id))).join(" ");
+  return element.getAttribute("aria-label") ?? textOf(element);
+};
+
+const press = (target: Element | null, key: string) => {
+  target?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+};
+
+const themeGroup = (): HTMLElement => {
+  const group = document.querySelector<HTMLElement>("[role='radiogroup']");
+  if (!group) throw new Error("No theme radio group");
+  return group;
+};
+
+const themeRadios = () => [...themeGroup().querySelectorAll<HTMLElement>("[role='radio']")];
+
+const themeRadio = (name: string): HTMLElement => {
+  const radio = themeRadios().find((candidate) => nameOf(candidate) === name);
+  if (!radio) throw new Error(`No theme ${name}`);
+  return radio;
+};
+
+const checkedTheme = (): string =>
+  themeRadios()
+    .filter((radio) => radio.getAttribute("aria-checked") === "true")
+    .map(nameOf)
+    .join(", ");
+
+const modeGroup = (): HTMLElement => {
+  const group = document.querySelector<HTMLElement>("[data-slot='toggle-group']");
+  if (!group) throw new Error("No mode group");
+  return group;
+};
+
+const modeButton = (name: string): HTMLButtonElement => {
+  const button = [...modeGroup().querySelectorAll<HTMLButtonElement>("button")].find(
+    (candidate) => textOf(candidate) === name,
+  );
+  if (!button) throw new Error(`No mode ${name}`);
+  return button;
+};
+
+const pressedModes = (): string[] =>
+  [...modeGroup().querySelectorAll("button")]
+    .filter((button) => button.getAttribute("aria-pressed") === "true")
+    .map((button) => textOf(button));
+
+describe("AppearanceSettings", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    html.classList.remove("dark");
+    delete html.dataset.theme;
+    stubSystemScheme(false);
+  });
+
+  afterEach(() => {
+    mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  it("is a card named Appearance that says where the choice is kept", async () => {
+    await mountCard();
+
+    const section = document.querySelector("section");
+    expect(textOf(document.getElementById(section?.getAttribute("aria-labelledby") ?? ""))).toBe("Appearance");
+    expect(textOf(section)).toContain("Saved in this browser.");
+  });
+
+  describe("theme", () => {
+    it("offers the six themes in order with the stored one checked", async () => {
+      localStorage.setItem("color-theme", "tide");
+
+      await mountCard();
+
+      expect(nameOf(themeGroup())).toBe("Theme");
+      expect(themeRadios().map(nameOf)).toEqual(["SyncYomi", "Sakura", "Matcha", "Ember", "Tide", "Dusk"]);
+      expect(checkedTheme()).toBe("Tide");
+    });
+
+    it("checks SyncYomi when nothing is stored", async () => {
+      await mountCard();
+
+      expect(checkedTheme()).toBe("SyncYomi");
+    });
+
+    it("applies a theme as soon as it is chosen", async () => {
+      await mountCard();
+
+      themeRadio("Matcha").click();
+      await flushPromises();
+
+      expect(checkedTheme()).toBe("Matcha");
+      expect(html.dataset.theme).toBe("matcha");
+      expect(localStorage.getItem("color-theme")).toBe("matcha");
+    });
+
+    it("enters on the checked theme and moves the choice with the arrow keys", async () => {
+      localStorage.setItem("color-theme", "ember");
+      await mountCard();
+
+      themeGroup().focus();
+      await flushPromises();
+      expect(document.activeElement).toBe(themeRadio("Ember"));
+
+      press(document.activeElement, "ArrowRight");
+      await flushPromises();
+
+      expect(document.activeElement).toBe(themeRadio("Tide"));
+      expect(checkedTheme()).toBe("Tide");
+      expect(html.dataset.theme).toBe("tide");
+      expect(themeRadios().filter((radio) => radio.tabIndex === 0).map(nameOf)).toEqual(["Tide"]);
+    });
+
+    it("hides the previews from assistive technology", async () => {
+      await mountCard();
+
+      const previews = themeGroup().querySelectorAll("[data-theme-preview]");
+      expect(previews).toHaveLength(6);
+      previews.forEach((preview) => expect(preview.closest("[aria-hidden='true']")).not.toBeNull());
+    });
+  });
+
+  describe("mode", () => {
+    it("shows the stored mode as pressed", async () => {
+      localStorage.setItem("theme", "system");
+
+      await mountCard();
+
+      expect(nameOf(modeGroup())).toBe("Mode");
+      expect([...modeGroup().querySelectorAll("button")].map((button) => textOf(button))).toEqual([
+        "Light",
+        "Dark",
+        "System",
+      ]);
+      expect(pressedModes()).toEqual(["System"]);
+    });
+
+    it("switches to light mode", async () => {
+      await mountCard();
+      expect(html.classList.contains("dark")).toBe(true);
+
+      modeButton("Light").click();
+      await flushPromises();
+
+      expect(html.classList.contains("dark")).toBe(false);
+      expect(pressedModes()).toEqual(["Light"]);
+    });
+
+    it("cannot be left without a mode", async () => {
+      await mountCard();
+
+      modeButton("Dark").click();
+      await flushPromises();
+
+      expect(pressedModes()).toEqual(["Dark"]);
+      expect(html.classList.contains("dark")).toBe(true);
+    });
+  });
+});

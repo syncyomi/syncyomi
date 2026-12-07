@@ -99,11 +99,27 @@ const themeItem = (name: string): HTMLElement => {
 
 const checkedTheme = (): string => textOf(themeItems().find((item) => item.getAttribute("aria-checked") === "true"));
 
+const openColorThemes = async (): Promise<HTMLElement> => {
+  const subTrigger = [...document.querySelectorAll<HTMLElement>("[role='menuitem'][aria-haspopup='menu']")].find(
+    (item) => textOf(item) === "Theme",
+  );
+  if (!subTrigger) throw new Error("No Theme submenu");
+  subTrigger.focus();
+  press(subTrigger, "ArrowRight");
+  await flushPromises();
+  const submenu = document.querySelector<HTMLElement>("[data-slot='dropdown-menu-sub-content']");
+  if (!submenu) throw new Error("The Theme submenu did not open");
+  return submenu;
+};
+
+const colorThemeItems = (submenu: HTMLElement) => [...submenu.querySelectorAll<HTMLElement>("[role='menuitemradio']")];
+
 describe("NavUser", () => {
   beforeEach(() => {
     localStorage.clear();
     document.body.replaceChildren();
     document.documentElement.classList.remove("dark");
+    delete document.documentElement.dataset.theme;
     api.logout.mockReset();
     stubSystemScheme(false);
   });
@@ -178,9 +194,9 @@ describe("NavUser", () => {
     expect(trigger().getAttribute("aria-expanded")).toBe("true");
     expect(textOf(menu.querySelector("[data-slot='dropdown-menu-label']"))).toContain("kaiser");
     const group = menu.querySelector<HTMLElement>("[role='group']");
-    expect(textOf(document.getElementById(group?.getAttribute("aria-labelledby") ?? ""))).toBe("Theme");
+    expect(textOf(document.getElementById(group?.getAttribute("aria-labelledby") ?? ""))).toBe("Mode");
     expect(themeItems().map((item) => textOf(item))).toEqual(["Light", "Dark", "System"]);
-    expect([...menu.querySelectorAll("[role='menuitem']")].map((item) => textOf(item))).toEqual(["Sign out"]);
+    expect([...menu.querySelectorAll("[role='menuitem']")].map((item) => textOf(item))).toEqual(["Theme", "Sign out"]);
   });
 
   describe("keyboard", () => {
@@ -207,6 +223,52 @@ describe("NavUser", () => {
 
       expect(document.querySelector("[role='menu']")).toBeNull();
       expect(document.activeElement).toBe(trigger());
+    });
+  });
+
+  describe("colour theme", () => {
+    it("lists the six themes with the stored one checked", async () => {
+      localStorage.setItem("color-theme", "dusk");
+      await mountMenu();
+      await openMenu();
+
+      const submenu = await openColorThemes();
+
+      expect(colorThemeItems(submenu).map((item) => spokenText(item))).toEqual([
+        "SyncYomi",
+        "Sakura",
+        "Matcha",
+        "Ember",
+        "Tide",
+        "Dusk",
+      ]);
+      const checked = colorThemeItems(submenu).filter((item) => item.getAttribute("aria-checked") === "true");
+      expect(checked.map((item) => spokenText(item))).toEqual(["Dusk"]);
+    });
+
+    it("shows each theme's colour beside its name", async () => {
+      await mountMenu();
+      await openMenu();
+
+      const submenu = await openColorThemes();
+
+      colorThemeItems(submenu).forEach((item) =>
+        expect(item.querySelector("[aria-hidden='true'][data-theme-dot]")).not.toBeNull(),
+      );
+    });
+
+    it("applies and stores the chosen theme", async () => {
+      await mountMenu();
+      await openMenu();
+      const submenu = await openColorThemes();
+
+      colorThemeItems(submenu)
+        .find((item) => spokenText(item) === "Sakura")
+        ?.click();
+      await flushPromises();
+
+      expect(document.documentElement.dataset.theme).toBe("sakura");
+      expect(localStorage.getItem("color-theme")).toBe("sakura");
     });
   });
 

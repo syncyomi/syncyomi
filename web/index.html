@@ -13,14 +13,20 @@
     </script>
     <script>
         (function () {
+            var colorThemes = ["sakura", "matcha", "ember", "tide", "dusk"];
             var preference = null;
+            var colorTheme = null;
             try {
                 preference = localStorage.getItem("theme");
+                colorTheme = localStorage.getItem("color-theme");
             } catch (error) {}
             var dark = preference === "system"
                 ? window.matchMedia("(prefers-color-scheme: dark)").matches
                 : preference !== "light";
             document.documentElement.classList.toggle("dark", dark);
+            if (colorThemes.indexOf(colorTheme) !== -1) {
+                document.documentElement.setAttribute("data-theme", colorTheme);
+            }
         })();
     </script>
 </head>
