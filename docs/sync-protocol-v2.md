@@ -190,8 +190,9 @@ The body is the client's complete content for part `index` of `count`:
   and nothing is written, so a client bug cannot spread a library over the wrong parts.
 - Every part that carries manga MUST include the complete category list, exactly as a delta
   does. The server maps a manga's category numbers through that list, so a part with manga but
-  without it strips those manga's category assignments whenever their copy wins. Categories are
-  merged as usual in every part.
+  without it cannot place them: those manga then count as uploaded without categories, see
+  [Lists an upload does not state](#lists-an-upload-does-not-state). Categories are merged as
+  usual in every part.
 - Settings (sources, preferences, source preferences, extension repositories, saved searches and
   the unknown-field extra) and [client-defined items](#client-defined-items) are merged in whatever
   part they arrive in; a client sends them in part 0, because the server only returns missing
@@ -447,9 +448,11 @@ whatever the device uploaded in that request, so the device applies it without c
 
 ## Fields a client does not model
 
-A manga, chapter or history entry that wins the merge replaces the stored one whole. A client
-that models only some of the fields would so erase the others for every device. Such a client
-names the fields it models, and the server keeps the rest.
+A manga, chapter or history entry that wins the merge replaces the stored one whole, except for
+the two lists of a manga described in
+[Lists an upload does not state](#lists-an-upload-does-not-state). A client that models only
+some of the fields would so erase the others for every device. Such a client names the fields it
+models, and the server keeps the rest.
 
 ```
 X-Sync-Known-Fields: manga=1-9,13,14,16-18,100,101,103-106,109,111,112;chapter=1-13;history=1,2
@@ -472,7 +475,8 @@ The rule, for each uploaded item of a listed kind that has a stored copy which i
 - A field the header does not list is taken from the upload when the upload carries it, and
   otherwise kept from the stored copy, byte for byte.
 - The categories of a manga (field 17) follow the same rule: a client that does not list 17 and
-  sends none keeps the stored ones.
+  sends none keeps the stored ones. A client that lists 17 and sends none clears them. This is
+  the only way to remove a manga from every category.
 
 The merge then runs as usual on the completed item, so the version and time rules are unchanged.
 An upload at the stored version that differs from the stored copy only in fields the client did
@@ -482,7 +486,9 @@ A completed item larger than 1 MiB is not completed: its fields are stored as se
 of a manga are still kept.
 
 Nothing is kept from a deleted item, and a deletion still deletes. A new item is stored as
-uploaded. A kind the header leaves out, and a request without the header, are merged as before.
+uploaded. For a kind the header leaves out, and in a request without the header, an upload
+replaces the stored copy whole, except that a manga uploaded with no categories or no tracking
+keeps the stored ones, see [Lists an upload does not state](#lists-an-upload-does-not-state).
 
 A header the server cannot read is answered with `400` and a message that names the problem,
 and nothing is merged. This includes an unknown kind, a kind listed twice, an empty entry, a
@@ -494,8 +500,8 @@ this, and the kinds it accepts in `"knownFields": {"kinds": ["manga", "chapter",
 client sends only the kinds listed there and leaves the others out of the header.
 
 A server without the feature ignores the header, so it is harmless to send, but that server
-still replaces each item whole. A client that needs the other fields kept checks the feature
-first.
+still replaces each item whole, lists included. A client that needs the other fields kept checks
+the feature first.
 
 What the header cannot fix: a field the client lists but models only in part. A repeated field
 from which it drops entries, or a timestamp it stores with less precision, is still written in
@@ -552,8 +558,9 @@ How the two headers combine, with `X-Sync-Known-Trackers` present:
 
 So to unlink the last tracker of a manga, list 18 in `X-Sync-Known-Fields`, or send no
 known-fields entry for `manga`. Without `X-Sync-Known-Trackers`, field 18 follows the
-known-fields rule like any other field, and without both headers the uploaded list replaces the
-stored one.
+known-fields rule like any other field. Without both headers an uploaded list replaces the stored
+one, and an upload with no tracking keeps it, see
+[Lists an upload does not state](#lists-an-upload-does-not-state).
 
 Edge cases:
 
@@ -573,12 +580,43 @@ problem, and nothing is merged; this includes the header sent twice.
 implements this. A server without it ignores the header: it replaces the list whole, or follows
 `X-Sync-Known-Fields` when the client sends that. So a client that supports only some trackers
 checks the feature first, and without it names `manga` without 18 in `X-Sync-Known-Fields` and
-uploads no tracking. That needs a server that lists `known-fields`; on one with neither feature,
-tracking cannot be protected.
+uploads no tracking. That needs a server that lists `known-fields` or `keeps-unstated-lists`; on
+one with none of these features, tracking cannot be protected.
 
 What the header cannot fix: a client that stores a tracker but not every field of its entry
 still writes its poorer entry for that tracker, a stale score for example. The client fixes
 that by adopting the entry it receives before it uploads its own.
+
+## Lists an upload does not state
+
+A manga has two lists: its categories (field 17) and its tracking (field 18). Protobuf cannot
+tell an empty list from one that was left out, so a manga uploaded without categories could mean
+"this manga has none" or "this client says nothing about categories". A device with category or
+tracking sync turned off, an older build and a v1 upload all send the second and do not mean the
+first. The server therefore reads a missing list as "not stated" unless the client claims it.
+
+For an uploaded manga that has a stored copy which is not deleted:
+
+- An upload that carries categories replaces the stored ones. The same holds for tracking.
+- An upload that carries no categories keeps the stored ones, unless `X-Sync-Known-Fields` lists
+  17 for `manga`. Then they are cleared.
+- An upload that carries no tracking keeps the stored tracking, unless `X-Sync-Known-Fields`
+  lists 18 for `manga`, which clears it, or the request carries `X-Sync-Known-Trackers`, which
+  merges it per tracker as described above.
+
+So without `X-Sync-Known-Fields`, an upload replaces the stored copy whole, except that a manga
+uploaded with no categories or no tracking keeps the stored ones. To remove a manga from every
+category, send `X-Sync-Known-Fields` listing 17. To remove its last tracker, list 18.
+
+Every other field is unaffected: a scalar the upload leaves out is cleared, as it must be for a
+client that models everything. A new manga and one that replaces a deleted copy are stored as
+uploaded. The rule holds in a delta, a full sync, a full sync in parts and for a v1 upload when
+the server imports it. A restored backup replaces the library and is stored as it is.
+
+`GET /api/sync/v2/capabilities` lists `"keeps-unstated-lists"` in `features` on a server that
+does this. A server without it clears the categories and tracking of a manga uploaded without
+them. A client that starts treating "no categories" from the server as a removal, or that
+uploads manga with a list left out on purpose, checks the feature first.
 
 ## Merge rules
 
