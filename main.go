@@ -144,6 +144,7 @@ func main() {
 			updateService,
 			syncService,
 			passkeyService,
+			user.NewAppearanceService(userRepo),
 		)
 		errorChannel <- httpServer.Open()
 	}()

@@ -526,6 +526,63 @@ paths:
                 format: binary
         default:
           description: Unexpected error
+  /preferences:
+    get:
+      summary: Get the web UI appearance
+      description: The colour theme and mode saved for the signed-in account, so the web UI looks the same in every browser. A value that was never saved is an empty string.
+      operationId: getPreferences
+      tags:
+        - Preferences
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appearance'
+        '401':
+          description: No valid web UI session
+        '500':
+          description: Internal server error
+    put:
+      summary: Save the web UI appearance
+      description: Saves the fields that are present and leaves the others as they were. The server does not know the list of themes, so any slug of the allowed shape is stored. Unknown fields are ignored.
+      operationId: updatePreferences
+      tags:
+        - Preferences
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppearanceUpdate'
+      responses:
+        '200':
+          description: The stored appearance after the update
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appearance'
+        '400':
+          description: Malformed JSON, a body larger than 1 KiB, neither field present, or an invalid value; nothing is saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status:
+                    type: integer
+                    example: 400
+        '401':
+          description: No valid web UI session
+        '500':
+          description: Internal server error
   /notification:
     get:
       summary: List notifications
@@ -1476,6 +1533,8 @@ tags:
     description: Update endpoints
   - name: Changelog
     description: Release notes shown in the web UI
+  - name: Preferences
+    description: Web UI appearance saved with the account
   - name: Sync
     description: Protocol v1 sync endpoints (deprecated, still supported)
   - name: Sync v2
@@ -1615,6 +1674,38 @@ components:
       required:
         - name
         - current_password
+    Appearance:
+      type: object
+      properties:
+        color_theme:
+          type: string
+          description: Slug of the colour theme, or an empty string when none was saved.
+          example: sakura
+        mode:
+          type: string
+          enum:
+            - ''
+            - light
+            - dark
+            - system
+          description: Colour mode, or an empty string when none was saved.
+      required:
+        - color_theme
+        - mode
+    AppearanceUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        color_theme:
+          type: string
+          pattern: '^[a-z0-9-]{1,32}$'
+          example: sakura
+        mode:
+          type: string
+          enum:
+            - light
+            - dark
+            - system
     ChangePasswordRequest:
       type: object
       properties:
