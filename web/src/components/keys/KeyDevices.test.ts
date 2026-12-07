@@ -148,6 +148,15 @@ describe("device rows", () => {
     expect(order).toEqual(["Up to date", "Rename", "Forget"]);
   });
 
+  it("keeps Rename and Forget together when the row's actions wrap", async () => {
+    await mountWith([device()]);
+
+    const rename = findButton("Rename Galaxy Tab S9");
+    const forget = findButton("Forget Galaxy Tab S9");
+    expect(rename.parentElement).toBe(forget.parentElement);
+    expect(rename.parentElement?.classList.contains("flex-nowrap")).toBe(true);
+  });
+
   it("drops the update hint once the device with the newer app is forgotten", async () => {
     const ahead = device({ app_name: "TachiyomiSY", app_version: "1.12.1" });
     const behind = device({

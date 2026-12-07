@@ -42,9 +42,13 @@
             >
               <span
                 aria-hidden="true"
-                class="flex h-16 overflow-hidden rounded-md border"
+                class="flex h-16 overflow-hidden border"
                 data-theme-preview
-                :style="{ backgroundColor: swatchOf(theme).background, borderColor: swatchOf(theme).border }"
+                :style="{
+                  backgroundColor: swatchOf(theme).background,
+                  borderColor: swatchOf(theme).border,
+                  borderRadius: theme.style.radius,
+                }"
               >
                 <span
                   class="w-1/4 shrink-0 border-e"
@@ -52,16 +56,34 @@
                 />
                 <span class="flex min-w-0 flex-1 flex-col justify-between gap-1.5 p-1.5">
                   <span
-                    class="flex flex-col gap-1 rounded-sm border p-1.5"
-                    :style="{ backgroundColor: swatchOf(theme).card, borderColor: swatchOf(theme).border }"
+                    class="flex flex-col gap-1 border p-1.5"
+                    data-preview-card
+                    :style="{
+                      backgroundColor: swatchOf(theme).card,
+                      borderColor: swatchOf(theme).border,
+                      borderRadius: halfRadius(theme),
+                      boxShadow: theme.style.shadowSm,
+                    }"
                   >
                     <span class="h-1 w-3/4 rounded-full" :style="{ backgroundColor: swatchOf(theme).foreground }" />
                     <span class="h-1 w-1/2 rounded-full" :style="{ backgroundColor: swatchOf(theme).mutedForeground }" />
                   </span>
-                  <span class="h-2 w-6 rounded-full" :style="{ backgroundColor: swatchOf(theme).primary }" />
+                  <span
+                    class="h-2 w-6"
+                    :style="{ backgroundColor: swatchOf(theme).primary, borderRadius: halfRadius(theme) }"
+                  />
                 </span>
               </span>
-              <span :id="nameId(theme.id)" aria-hidden="true" class="truncate px-0.5 text-sm font-medium">
+              <span
+                :id="nameId(theme.id)"
+                aria-hidden="true"
+                class="truncate px-0.5 text-sm"
+                :style="{
+                  fontFamily: theme.style.headingFont,
+                  fontWeight: theme.style.headingWeight,
+                  letterSpacing: theme.style.headingTracking,
+                }"
+              >
                 {{ theme.name }}
               </span>
               <RadioGroupItem
@@ -113,6 +135,8 @@ const themeLabelId = useId();
 const nameId = (id: ColorThemeId): string => `${themeLabelId}-${id}`;
 
 const swatchOf = (theme: ColorTheme): ThemeSwatch => theme.swatches[themeStore.resolved];
+
+const halfRadius = (theme: ColorTheme): string => `calc(${theme.style.radius} / 2)`;
 
 const chooseMode = (value: unknown) => {
   const preference = THEME_PREFERENCES.find((candidate) => candidate === value);

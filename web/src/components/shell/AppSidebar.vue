@@ -11,7 +11,7 @@
                 <RefreshCw aria-hidden="true" class="size-4" />
               </span>
               <span class="grid min-w-0 flex-1 leading-tight">
-                <span class="truncate font-semibold">SyncYomi</span>
+                <span class="truncate font-heading font-semibold">SyncYomi</span>
                 <span v-if="serverVersion" class="truncate text-xs text-muted-foreground"
                   ><span class="sr-only"> version </span>{{ serverVersion }}</span
                 >

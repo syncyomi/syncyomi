@@ -15,16 +15,55 @@ export interface ThemeSwatch {
   readonly primary: string;
 }
 
+export interface ThemeStyle {
+  readonly radius: string;
+  readonly bodyFont: string;
+  readonly headingFont: string;
+  readonly headingWeight: string;
+  readonly headingTracking: string;
+  readonly iconStroke: string;
+  readonly spacing: string;
+  readonly shadowXs: string;
+  readonly shadowSm: string;
+  readonly shadowMd: string;
+  readonly shadowLg: string;
+}
+
 interface ColorThemeDefinition {
   readonly id: string;
   readonly name: string;
+  readonly style: ThemeStyle;
   readonly swatches: Readonly<Record<ResolvedTheme, ThemeSwatch>>;
 }
+
+const sans = (family: string): string => `"${family}", ui-sans-serif, system-ui, sans-serif`;
+const serif = (family: string): string => `"${family}", ui-serif, Georgia, serif`;
+
+const FLAT_SHADOW = "0 0 #0000";
+const DEFAULT_SHADOWS = {
+  shadowXs: "0 1px 2px 0 #0000000d",
+  shadowSm: "0 1px 3px 0 #0000001a, 0 1px 2px -1px #0000001a",
+  shadowMd: "0 4px 6px -1px #0000001a, 0 2px 4px -2px #0000001a",
+  shadowLg: "0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a",
+} as const;
+const SOFT_SHADOW = "0 2px 6px -1px #0000000f, 0 12px 32px -8px #0000001f";
+const ROOMY_SPACING = "0.265rem";
+const DEFAULT_SPACING = "0.25rem";
 
 export const COLOR_THEMES = [
   {
     id: "syncyomi",
     name: "SyncYomi",
+    style: {
+      radius: "0.5rem",
+      bodyFont: sans("Inter Variable"),
+      headingFont: sans("Inter Variable"),
+      headingWeight: "600",
+      headingTracking: "normal",
+      iconStroke: "2",
+      spacing: DEFAULT_SPACING,
+      ...DEFAULT_SHADOWS,
+    },
     swatches: {
       light: {
         background: "#fafafa",
@@ -49,6 +88,19 @@ export const COLOR_THEMES = [
   {
     id: "sakura",
     name: "Sakura",
+    style: {
+      radius: "0.875rem",
+      bodyFont: sans("Nunito Variable"),
+      headingFont: sans("Nunito Variable"),
+      headingWeight: "700",
+      headingTracking: "normal",
+      iconStroke: "2",
+      spacing: ROOMY_SPACING,
+      shadowXs: DEFAULT_SHADOWS.shadowXs,
+      shadowSm: SOFT_SHADOW,
+      shadowMd: SOFT_SHADOW,
+      shadowLg: SOFT_SHADOW,
+    },
     swatches: {
       light: {
         background: "#fbf9fc",
@@ -73,6 +125,16 @@ export const COLOR_THEMES = [
   {
     id: "matcha",
     name: "Matcha",
+    style: {
+      radius: "0.625rem",
+      bodyFont: sans("DM Sans Variable"),
+      headingFont: sans("DM Sans Variable"),
+      headingWeight: "600",
+      headingTracking: "normal",
+      iconStroke: "1.75",
+      spacing: DEFAULT_SPACING,
+      ...DEFAULT_SHADOWS,
+    },
     swatches: {
       light: {
         background: "#fafaf7",
@@ -97,6 +159,18 @@ export const COLOR_THEMES = [
   {
     id: "ember",
     name: "Ember",
+    style: {
+      radius: "0.375rem",
+      bodyFont: sans("Inter Variable"),
+      headingFont: serif("Fraunces Variable"),
+      headingWeight: "600",
+      headingTracking: "-0.01em",
+      iconStroke: "2",
+      spacing: DEFAULT_SPACING,
+      ...DEFAULT_SHADOWS,
+      shadowXs: FLAT_SHADOW,
+      shadowSm: FLAT_SHADOW,
+    },
     swatches: {
       light: {
         background: "#fdf9f8",
@@ -121,6 +195,17 @@ export const COLOR_THEMES = [
   {
     id: "tide",
     name: "Tide",
+    style: {
+      radius: "0.75rem",
+      bodyFont: sans("Geist Variable"),
+      headingFont: sans("Geist Variable"),
+      headingWeight: "600",
+      headingTracking: "-0.015em",
+      iconStroke: "1.5",
+      spacing: ROOMY_SPACING,
+      ...DEFAULT_SHADOWS,
+      shadowSm: "0 1px 2px 0 #0000000d, 0 4px 12px -2px #00000014",
+    },
     swatches: {
       light: {
         background: "#f7fbfc",
@@ -145,6 +230,19 @@ export const COLOR_THEMES = [
   {
     id: "dusk",
     name: "Dusk",
+    style: {
+      radius: "0.125rem",
+      bodyFont: sans("Inter Variable"),
+      headingFont: sans("Space Grotesk Variable"),
+      headingWeight: "500",
+      headingTracking: "-0.02em",
+      iconStroke: "1.75",
+      spacing: DEFAULT_SPACING,
+      shadowXs: FLAT_SHADOW,
+      shadowSm: FLAT_SHADOW,
+      shadowMd: FLAT_SHADOW,
+      shadowLg: FLAT_SHADOW,
+    },
     swatches: {
       light: {
         background: "#fafafd",

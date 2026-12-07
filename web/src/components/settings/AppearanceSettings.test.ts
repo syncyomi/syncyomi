@@ -3,6 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { QueryClient } from "@tanstack/vue-query";
 import { createPinia, setActivePinia } from "pinia";
 import { mountWithProviders } from "@/test/mountWithProviders";
+import { COLOR_THEMES } from "@/store/themeStore";
 import AppearanceSettings from "./AppearanceSettings.vue";
 
 const html = document.documentElement;
@@ -144,6 +145,36 @@ describe("AppearanceSettings", () => {
       expect(checkedTheme()).toBe("Tide");
       expect(html.dataset.theme).toBe("tide");
       expect(themeRadios().filter((radio) => radio.tabIndex === 0).map(nameOf)).toEqual(["Tide"]);
+    });
+
+    it("names each theme in its own heading font", async () => {
+      await mountCard();
+
+      const fonts = themeRadios().map((radio) => {
+        const name = document.getElementById(radio.getAttribute("aria-labelledby") ?? "");
+        return name?.style.fontFamily ?? "";
+      });
+      expect(fonts.map((font) => font.split(",")[0]?.replaceAll('"', ""))).toEqual([
+        "Inter Variable",
+        "Nunito Variable",
+        "DM Sans Variable",
+        "Fraunces Variable",
+        "Geist Variable",
+        "Space Grotesk Variable",
+      ]);
+    });
+
+    it("draws each preview with its theme's corners and surface", async () => {
+      await mountCard();
+
+      const previews = [...themeGroup().querySelectorAll<HTMLElement>("[data-theme-preview]")];
+      expect(previews.map((preview) => preview.style.borderRadius)).toEqual(
+        COLOR_THEMES.map((theme) => theme.style.radius),
+      );
+      const surfaces = previews.map((preview) => preview.querySelector<HTMLElement>("[data-preview-card]"));
+      expect(surfaces.map((surface) => surface?.style.boxShadow)).toEqual(
+        COLOR_THEMES.map((theme) => theme.style.shadowSm),
+      );
     });
 
     it("hides the previews from assistive technology", async () => {

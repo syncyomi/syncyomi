@@ -1,4 +1,15 @@
 :root[data-theme="sakura"] {
+  --radius: 0.875rem;
+  --spacing: 0.265rem;
+  --typeface-body: "Nunito Variable", ui-sans-serif, system-ui, sans-serif;
+  --typeface-heading: "Nunito Variable", ui-sans-serif, system-ui, sans-serif;
+  --heading-weight: 700;
+  --heading-tracking: normal;
+  --icon-stroke: 2;
+  --elevation-xs: 0 1px 2px 0 #0000000d;
+  --elevation-sm: 0 2px 6px -1px #0000000f, 0 12px 32px -8px #0000001f;
+  --elevation-md: 0 2px 6px -1px #0000000f, 0 12px 32px -8px #0000001f;
+  --elevation-lg: 0 2px 6px -1px #0000000f, 0 12px 32px -8px #0000001f;
   --background: #fbf9fc;
   --foreground: #100c10;
   --card: #ffffff;
@@ -59,6 +70,17 @@
 }
 
 :root[data-theme="matcha"] {
+  --radius: 0.625rem;
+  --spacing: 0.25rem;
+  --typeface-body: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --typeface-heading: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --heading-weight: 600;
+  --heading-tracking: normal;
+  --icon-stroke: 1.75;
+  --elevation-xs: 0 1px 2px 0 #0000000d;
+  --elevation-sm: 0 1px 3px 0 #0000001a, 0 1px 2px -1px #0000001a;
+  --elevation-md: 0 4px 6px -1px #0000001a, 0 2px 4px -2px #0000001a;
+  --elevation-lg: 0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a;
   --background: #fafaf7;
   --foreground: #0e0e08;
   --card: #ffffff;
@@ -119,6 +141,17 @@
 }
 
 :root[data-theme="ember"] {
+  --radius: 0.375rem;
+  --spacing: 0.25rem;
+  --typeface-body: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --typeface-heading: "Fraunces Variable", ui-serif, Georgia, serif;
+  --heading-weight: 600;
+  --heading-tracking: -0.01em;
+  --icon-stroke: 2;
+  --elevation-xs: 0 0 #0000;
+  --elevation-sm: 0 0 #0000;
+  --elevation-md: 0 4px 6px -1px #0000001a, 0 2px 4px -2px #0000001a;
+  --elevation-lg: 0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a;
   --background: #fdf9f8;
   --foreground: #120c09;
   --card: #ffffff;
@@ -179,6 +212,17 @@
 }
 
 :root[data-theme="tide"] {
+  --radius: 0.75rem;
+  --spacing: 0.265rem;
+  --typeface-body: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --typeface-heading: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --heading-weight: 600;
+  --heading-tracking: -0.015em;
+  --icon-stroke: 1.5;
+  --elevation-xs: 0 1px 2px 0 #0000000d;
+  --elevation-sm: 0 1px 2px 0 #0000000d, 0 4px 12px -2px #00000014;
+  --elevation-md: 0 4px 6px -1px #0000001a, 0 2px 4px -2px #0000001a;
+  --elevation-lg: 0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a;
   --background: #f7fbfc;
   --foreground: #070f10;
   --card: #ffffff;
@@ -239,6 +283,17 @@
 }
 
 :root[data-theme="dusk"] {
+  --radius: 0.125rem;
+  --spacing: 0.25rem;
+  --typeface-body: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --typeface-heading: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --heading-weight: 500;
+  --heading-tracking: -0.02em;
+  --icon-stroke: 1.75;
+  --elevation-xs: 0 0 #0000;
+  --elevation-sm: 0 0 #0000;
+  --elevation-md: 0 0 #0000;
+  --elevation-lg: 0 0 #0000;
   --background: #fafafd;
   --foreground: #0d0d12;
   --card: #ffffff;

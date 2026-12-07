@@ -1,7 +1,13 @@
 /// <reference types="node" />
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { COLOR_THEMES, type ColorThemeId, type ResolvedTheme, type ThemeSwatch } from "@/store/themeStore";
+import {
+  COLOR_THEMES,
+  type ColorThemeId,
+  type ResolvedTheme,
+  type ThemeStyle,
+  type ThemeSwatch,
+} from "@/store/themeStore";
 
 const readSource = (relativePath: string): string => readFileSync(new URL(relativePath, import.meta.url), "utf8");
 
@@ -78,6 +84,54 @@ const SWATCH_TOKENS = {
   primary: "primary",
 } as const satisfies Record<keyof ThemeSwatch, string>;
 
+const STYLE_TOKENS = {
+  radius: "radius",
+  bodyFont: "typeface-body",
+  headingFont: "typeface-heading",
+  headingWeight: "heading-weight",
+  headingTracking: "heading-tracking",
+  iconStroke: "icon-stroke",
+  spacing: "spacing",
+  shadowXs: "elevation-xs",
+  shadowSm: "elevation-sm",
+  shadowMd: "elevation-md",
+  shadowLg: "elevation-lg",
+} as const satisfies Record<keyof ThemeStyle, string>;
+
+const TODAY_ONLY_TOKENS: readonly string[] = ["spacing", "heading-weight", "heading-tracking"];
+
+const tokenOfStyle = new Map<string, string>(Object.entries(STYLE_TOKENS));
+
+const SANS = "ui-sans-serif, system-ui, sans-serif";
+const SERIF = "ui-serif, Georgia, serif";
+
+const EXPECTED_STYLE = {
+  syncyomi: ["Inter Variable", "Inter Variable", SANS, "0.5rem", "2", "0.25rem", "600", "normal"],
+  sakura: ["Nunito Variable", "Nunito Variable", SANS, "0.875rem", "2", "0.265rem", "700", "normal"],
+  matcha: ["DM Sans Variable", "DM Sans Variable", SANS, "0.625rem", "1.75", "0.25rem", "600", "normal"],
+  ember: ["Inter Variable", "Fraunces Variable", SERIF, "0.375rem", "2", "0.25rem", "600", "-0.01em"],
+  tide: ["Geist Variable", "Geist Variable", SANS, "0.75rem", "1.5", "0.265rem", "600", "-0.015em"],
+  dusk: ["Inter Variable", "Space Grotesk Variable", SANS, "0.125rem", "1.75", "0.25rem", "500", "-0.02em"],
+} as const satisfies Record<ColorThemeId, readonly string[]>;
+
+const TAILWIND_SHADOWS = {
+  shadowXs: "0 1px 2px 0 #0000000d",
+  shadowSm: "0 1px 3px 0 #0000001a, 0 1px 2px -1px #0000001a",
+  shadowMd: "0 4px 6px -1px #0000001a, 0 2px 4px -2px #0000001a",
+  shadowLg: "0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a",
+};
+
+const FLAT = "0 0 #0000";
+
+const styleOf = (id: ColorThemeId): ThemeStyle => {
+  const theme = COLOR_THEMES.find((candidate) => candidate.id === id);
+  if (!theme) throw new Error(`No theme ${id}`);
+  return theme.style;
+};
+
+const styleTokensOf = (tokens: Tokens): Record<string, string | undefined> =>
+  Object.fromEntries(Object.entries(STYLE_TOKENS).map(([styleKey, token]) => [styleKey, tokens[token]]));
+
 const MODES: readonly ResolvedTheme[] = ["light", "dark"];
 
 const cases = COLOR_THEMES.flatMap((theme) => MODES.map((mode) => ({ id: theme.id, mode, theme })));
@@ -100,6 +154,60 @@ describe("colour themes", () => {
       Object.entries(SWATCH_TOKENS).map(([swatchKey, token]) => [swatchKey, tokens[token]]),
     );
     expect(theme.swatches[mode]).toEqual(expected);
+  });
+
+  it.each(COLOR_THEMES.map((theme) => ({ id: theme.id })))(
+    "$id has the fonts, radius, icon stroke, density and headings it was designed with",
+    ({ id }) => {
+      const [body, heading, fallback, radius, iconStroke, spacing, headingWeight, headingTracking] = EXPECTED_STYLE[id];
+      const style = styleOf(id);
+
+      expect(style).toMatchObject({
+        bodyFont: `"${body}", ${SANS}`,
+        headingFont: `"${heading}", ${fallback}`,
+        radius,
+        iconStroke,
+        spacing,
+        headingWeight,
+        headingTracking,
+      });
+    },
+  );
+
+  it.each(COLOR_THEMES.filter((theme) => theme.id !== "syncyomi").map((theme) => ({ id: theme.id, theme })))(
+    "$id sets its style once for both modes",
+    ({ id, theme }) => {
+      const base = block(themeBlocks, `:root[data-theme="${id}"]`);
+      const dark = block(themeBlocks, `.dark[data-theme="${id}"]`);
+
+      expect(styleTokensOf(base)).toEqual(theme.style);
+      expect(Object.values(styleTokensOf(dark)).filter(Boolean)).toEqual([]);
+    },
+  );
+
+  it("keeps the default theme's style exactly as it was", () => {
+    const root = block(indexBlocks, ":root");
+    const declared = Object.fromEntries(
+      Object.entries(styleOf("syncyomi")).filter(
+        ([styleKey]) => !TODAY_ONLY_TOKENS.includes(tokenOfStyle.get(styleKey) ?? ""),
+      ),
+    );
+
+    expect([...themeBlocks.keys()].filter((selector) => selector.includes("syncyomi"))).toEqual([]);
+    expect(styleTokensOf(root)).toEqual(declared);
+    expect(TODAY_ONLY_TOKENS.filter((token) => token in root)).toEqual([]);
+    expect(declared).toMatchObject(TAILWIND_SHADOWS);
+  });
+
+  it("gives each theme its own surface", () => {
+    expect(styleOf("matcha")).toMatchObject(TAILWIND_SHADOWS);
+    expect(styleOf("ember")).toMatchObject({ shadowXs: FLAT, shadowSm: FLAT });
+    expect(styleOf("ember").shadowMd).not.toBe(FLAT);
+    expect(styleOf("dusk")).toMatchObject({ shadowXs: FLAT, shadowSm: FLAT, shadowMd: FLAT, shadowLg: FLAT });
+    const sakura = styleOf("sakura");
+    expect(sakura.shadowSm).not.toBe(TAILWIND_SHADOWS.shadowSm);
+    expect([sakura.shadowMd, sakura.shadowLg]).toEqual([sakura.shadowSm, sakura.shadowSm]);
+    expect(styleOf("tide").shadowSm).not.toBe(TAILWIND_SHADOWS.shadowSm);
   });
 
   it("applies the same themes before first paint", () => {

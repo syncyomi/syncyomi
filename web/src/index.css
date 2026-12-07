@@ -7,6 +7,13 @@
 :root {
   color-scheme: light;
   --radius: 0.5rem;
+  --typeface-body: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --typeface-heading: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --icon-stroke: 2;
+  --elevation-xs: 0 1px 2px 0 #0000000d;
+  --elevation-sm: 0 1px 3px 0 #0000001a, 0 1px 2px -1px #0000001a;
+  --elevation-md: 0 4px 6px -1px #0000001a, 0 2px 4px -2px #0000001a;
+  --elevation-lg: 0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a;
   --background: #fafafa;
   --foreground: #09090b;
   --card: #ffffff;
@@ -261,11 +268,16 @@
 }
 
 @theme {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 @theme inline {
+  --font-sans: var(--typeface-body);
+  --font-heading: var(--typeface-heading);
+  --shadow-xs: var(--elevation-xs);
+  --shadow-sm: var(--elevation-sm);
+  --shadow-md: var(--elevation-md);
+  --shadow-lg: var(--elevation-lg);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -324,6 +336,15 @@
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
+  svg.lucide {
+    stroke-width: var(--icon-stroke);
+  }
+}
+
+:root[data-theme] :is(h1, h2, h3, .font-heading) {
+  font-family: var(--typeface-heading);
+  font-weight: var(--heading-weight);
+  letter-spacing: var(--heading-tracking);
 }
 
 [data-slot="alert"].text-destructive > [data-slot="alert-description"] {
