@@ -106,6 +106,13 @@ describe("AppSidebar", () => {
       expect(accessibleName(brandLink())).toBe("SyncYomi version v1.8.1");
     });
 
+    it("sets the app name in the theme's heading font", async () => {
+      await mountSidebar();
+
+      const name = [...brandLink().querySelectorAll("span")].find((span) => span.textContent === "SyncYomi");
+      expect(name?.classList.contains("font-heading")).toBe(true);
+    });
+
     it("keeps the version under the name when an update is available", async () => {
       api.latest.mockResolvedValue(NEW_RELEASE);
 
