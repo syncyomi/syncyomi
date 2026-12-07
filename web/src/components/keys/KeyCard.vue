@@ -74,9 +74,17 @@
       </CardHeader>
 
       <Separator />
-      <CardFooter class="px-2 py-1 sm:px-4">
+      <CardFooter class="p-0">
         <CollapsibleTrigger as-child>
-          <Button class="min-h-11 w-full justify-between px-2" variant="ghost">
+          <Button
+            :class="
+              cn(
+                'min-h-12 w-full justify-between rounded-none px-4 focus-visible:-outline-offset-2 has-[>svg]:px-4 sm:px-6 sm:has-[>svg]:px-6',
+                !expanded && 'rounded-b-[calc(var(--radius-xl)-1px)]',
+              )
+            "
+            variant="ghost"
+          >
             <span>
               {{ expanded ? "Hide details" : "Show details" }}<span class="sr-only"> for {{ apiKey.name }}</span>
             </span>
