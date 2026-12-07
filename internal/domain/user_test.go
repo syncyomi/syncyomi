@@ -67,3 +67,37 @@ func TestUser_PasswordStampPrefersTheStoredStamp(t *testing.T) {
 		}
 	})
 }
+
+func TestAppearanceUpdate_Validate(t *testing.T) {
+	text := func(s string) *string { return &s }
+
+	tests := []struct {
+		name   string
+		update AppearanceUpdate
+		want   error
+	}{
+		{"accepts a theme alone", AppearanceUpdate{ColorTheme: text("sakura")}, nil},
+		{"accepts a mode alone", AppearanceUpdate{Mode: text("dark")}, nil},
+		{"accepts both", AppearanceUpdate{ColorTheme: text("tokyo-night-2"), Mode: text("system")}, nil},
+		{"accepts a 32 character theme", AppearanceUpdate{ColorTheme: text("abcdefghijklmnopqrstuvwxyz012345")}, nil},
+		{"accepts every mode", AppearanceUpdate{Mode: text("light")}, nil},
+		{"rejects an update with neither field", AppearanceUpdate{}, ErrNoAppearanceChange},
+		{"rejects an empty theme", AppearanceUpdate{ColorTheme: text("")}, ErrInvalidColorTheme},
+		{"rejects a 33 character theme", AppearanceUpdate{ColorTheme: text("abcdefghijklmnopqrstuvwxyz0123456")}, ErrInvalidColorTheme},
+		{"rejects an uppercase theme", AppearanceUpdate{ColorTheme: text("Sakura")}, ErrInvalidColorTheme},
+		{"rejects a theme with a space", AppearanceUpdate{ColorTheme: text("two words")}, ErrInvalidColorTheme},
+		{"rejects a theme with a trailing newline", AppearanceUpdate{ColorTheme: text("sakura\n")}, ErrInvalidColorTheme},
+		{"rejects an unknown mode", AppearanceUpdate{Mode: text("sepia")}, ErrInvalidMode},
+		{"rejects an empty mode", AppearanceUpdate{Mode: text("")}, ErrInvalidMode},
+		{"rejects a mode in another case", AppearanceUpdate{Mode: text("Dark")}, ErrInvalidMode},
+		{"rejects a bad mode next to a good theme", AppearanceUpdate{ColorTheme: text("sakura"), Mode: text("x")}, ErrInvalidMode},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.update.Validate(); got != tt.want {
+				t.Errorf("Validate() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

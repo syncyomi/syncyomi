@@ -9,6 +9,8 @@ CREATE TABLE users
     password_stamp TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    color_theme TEXT NOT NULL DEFAULT '',
+    appearance_mode TEXT NOT NULL DEFAULT '',
     UNIQUE (username)
 );
 
@@ -413,5 +415,9 @@ CREATE INDEX idx_sync_log_key ON sync_log (user_api_key, id DESC);
 `,
 	`
 ALTER TABLE notification ADD COLUMN quiet_routine BOOLEAN NOT NULL DEFAULT FALSE;
+`,
+	`
+ALTER TABLE users ADD COLUMN color_theme TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN appearance_mode TEXT NOT NULL DEFAULT '';
 `,
 }
