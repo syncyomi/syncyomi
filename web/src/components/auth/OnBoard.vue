@@ -116,8 +116,8 @@ const mutation = useMutation({
   mutationFn: (values: { username: string; password: string }) =>
     APIClient.auth.onboard(values.username, values.password),
   onSuccess: async (_, values) => {
-    authStore.login(values.username);
     await APIClient.auth.login(values.username, values.password);
+    authStore.login(values.username);
     void savePasswordToBrowser(values.username, values.password);
     await router.push("/");
   },
