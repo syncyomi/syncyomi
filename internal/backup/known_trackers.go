@@ -33,14 +33,6 @@ func ParseKnownTrackers(header string) (*TrackerSet, error) {
 	return &TrackerSet{ids: ids}, nil
 }
 
-// mergesPerTracker is false for a client that lists its fields without tracking and uploads none: that client says nothing about tracking, so the stored list is kept whole instead of being read as an unlink.
-func mergesPerTracker(upload []byte, fields *FieldSet, trackers *TrackerSet) bool {
-	if trackers == nil {
-		return false
-	}
-	return fields == nil || fields.Has(mangaTrackingField) || carriesField(upload, mangaTrackingField)
-}
-
 type trackingEntry struct {
 	id  int32
 	raw []byte
@@ -88,8 +80,8 @@ func trackerIDOf(field []byte, typ protowire.Type) (int32, bool) {
 	return id, true
 }
 
-func withMergedTracking(upload []byte, up scannedUpload, stored []trackingEntry, trackers *TrackerSet) []byte {
-	tracking := mergeTracking(stored, up, trackers)
+func withMergedTracking(upload []byte, up scannedUpload, stored []trackingEntry) []byte {
+	tracking := mergeTracking(stored, up)
 	if bytes.Equal(tracking, up.trackingBytes()) {
 		return upload
 	}
@@ -104,8 +96,8 @@ func (up scannedUpload) trackingBytes() []byte {
 	return raw
 }
 
-// mergeTracking keeps the stored order and places entries sharing a tracker id together, so sending the same trackers again produces the stored list again.
-func mergeTracking(stored []trackingEntry, up scannedUpload, trackers *TrackerSet) []byte {
+// mergeTracking never drops a stored tracker the upload leaves out, keeps the stored order and places entries sharing a tracker id together, so sending the same trackers again produces the stored list again.
+func mergeTracking(stored []trackingEntry, up scannedUpload) []byte {
 	var merged []byte
 	placed := map[int32]struct{}{}
 	placeUploaded := func(id int32) {
@@ -120,7 +112,7 @@ func mergeTracking(stored []trackingEntry, up scannedUpload, trackers *TrackerSe
 	for _, entry := range stored {
 		if _, carried := up.byTracker[entry.id]; carried {
 			placeUploaded(entry.id)
-		} else if !trackers.Has(entry.id) {
+		} else {
 			merged = append(merged, entry.raw...)
 		}
 	}
