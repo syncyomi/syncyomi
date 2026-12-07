@@ -942,6 +942,8 @@ paths:
             out. The header cannot be empty: a client that stores no trackers, or has tracking sync off, does not
             send it. A malformed or empty value is answered with `400` and nothing is merged. Send it only when
             `features` lists `tracker-unlinks`; an older server ignores it and replaces the tracking whole.
+            Apply the tracking of a manga the server sends back also at an equal version, and list only
+            trackers you store. A cursor ahead of the server counts as 0.
             See docs/sync-protocol-v2.md, "Trackers a client does not know".
         - name: Content-Encoding
           in: header
@@ -1004,7 +1006,9 @@ paths:
         is `{"items": [{"kind", "key"}, ...]}` and accepts all eleven built-in kinds: `manga`, `chapter`,
         `history`, `category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search`,
         `extra` and `tracking` (a tracker unlink, key `<manga key>` + `0x1f` + `<tracker id>`, applied
-        only when the stored manga holds that tracker), and any client-defined kind name (1 to 64 characters of `[a-z0-9._-]`, starting
+        only when the stored manga holds that tracker; its `at` is recorded and delivered but never compared,
+        and a missing, zero or negative one is replaced by the server's clock; report it before the merge and
+        do not merge while it is pending), and any client-defined kind name (1 to 64 characters of `[a-z0-9._-]`, starting
         with a letter, not a built-in name; namespace it with a dot, for example
         `sy.source_category`). Keys are the server's stored keys: manga `<source id>|<manga url>`,
         chapters and history entries `<manga key>` + `0x1f` + `<url>`, categories `uid:<uid>`, and

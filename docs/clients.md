@@ -83,10 +83,15 @@ server-rendered backup — that is the one case where the zero-default warning b
    - When the user unlinks a tracker, remember the manga key and tracker id and report it to
      `POST /api/sync/v2/deletions` as kind `tracking`, key `<manga key>` + `0x1f` +
      `<tracker id>`, with the time as `at`. Keep it pending until a 200, like any deletion.
+     Do not merge while an unlink is pending, or apply your pending unlinks again after you
+     restore an answer: otherwise the restore adds the tracker back and your next upload links
+     it for every device.
    - When an answer lists a deletion of kind `tracking`, remove your local entry for that
-     tracker on that manga, then apply the manga from the same answer.
+     tracker on that manga, then apply the manga from the same answer. Split the key at the
+     last `0x1f`, ignore a manga you do not hold, and do not compare `at` with anything.
    - List a tracker only if you store every entry you receive for it. The server sends a manga
-     back when it holds a listed tracker your upload left out.
+     back when it holds a listed tracker your upload left out. Apply its tracking also when the
+     version equals yours.
    The header cannot be empty. A client that stores no trackers, or has tracking sync off, does
    not send it. This header only concerns tracking. To keep other fields you do not model, also
    send `X-Sync-Known-Fields`.
@@ -95,10 +100,13 @@ server-rendered backup — that is the one case where the zero-default warning b
    `keeps-unstated-lists`: see
    [Lists an upload does not state](sync-protocol-v2.md#lists-an-upload-does-not-state). So a
    device with category or tracking sync turned off simply leaves the list out. To remove a manga
-   from every category, send `X-Sync-Known-Fields` listing 17. To remove a tracker, send
-   `X-Sync-Known-Trackers` and report the unlink. Without the headers neither removal reaches
-   the server, and the server does not say that it kept the list. A server without the feature clears the list
-   instead, so check the feature before you rely on either.
+   from every category, send `X-Sync-Known-Fields` listing 17 and upload the manga without
+   categories. To remove a tracker, send `X-Sync-Known-Trackers` and report an explicit unlink;
+   a client that does not send that header removes all tracking by listing 18 in
+   `X-Sync-Known-Fields` and uploading the manga without tracking. Without these headers
+   neither removal reaches the server, and the server does not say that it kept the list. A
+   server without the feature clears the list instead, so check the feature before you rely on
+   either.
 6. **Apply the response**: if `X-Sync-Changed` is `false`, record success and stop. Otherwise
    apply the `deletions` list (delete the local row for each `kind`/`key` unless it is newer
    than the tombstone's `at`; a manga takes its chapters and history with it), restore the
