@@ -771,7 +771,7 @@ paths:
         `features` and `fullSync` are absent on servers that predate full sync in parts, so a client must
         check `features` before sending `X-Sync-Part`.
         `knownFields` is absent on servers that predate `X-Sync-Known-Fields`.
-        Check `features` for `known-trackers` before relying on `X-Sync-Known-Trackers`.
+        Check `features` for `tracker-unlinks` before sending `X-Sync-Known-Trackers` or a `tracking` deletion.
       operationId: syncV2Capabilities
       security:
         - ApiKeyAuth: []
@@ -799,14 +799,14 @@ paths:
                     type: array
                     items:
                       type: string
-                    example: [parts, items, known-fields, known-trackers, keeps-unstated-lists]
+                    example: [parts, items, known-fields, tracker-unlinks, keeps-unstated-lists]
                     description: |
                       Optional protocol features; `parts` means the server understands `X-Sync-Part`, `items`
                       means it merges client-defined items carried in `Backup.items` (field 11001), `known-fields`
-                      means it honours `X-Sync-Known-Fields`, `known-trackers` means it honours `X-Sync-Known-Trackers`,
+                      means it honours `X-Sync-Known-Fields`, `tracker-unlinks` means it honours `X-Sync-Known-Trackers`
+                      (a tracker an upload leaves out is kept) and applies deletions of kind `tracking`,
                       `keeps-unstated-lists` means a manga uploaded without categories or without tracking keeps the
-                      stored ones unless `X-Sync-Known-Fields` lists field 17 or 18 for `manga`, or the request carries
-                      `X-Sync-Known-Trackers` for tracking
+                      stored ones unless `X-Sync-Known-Fields` lists field 17 or 18 for `manga`
                   fullSync:
                     type: object
                     properties:
@@ -845,8 +845,8 @@ paths:
         a larger one is rejected with `413`.
 
         A manga that wins replaces the stored copy whole, except that one uploaded with no categories or no
-        tracking keeps the stored ones unless `X-Sync-Known-Fields` lists field 17 or 18 for `manga`, or the request
-        carries `X-Sync-Known-Trackers` for tracking. See
+        tracking keeps the stored ones unless `X-Sync-Known-Fields` lists field 17 or 18 for `manga`. With
+        `X-Sync-Known-Trackers` the stored tracking is always kept and only a `tracking` deletion removes a tracker. See
         docs/sync-protocol-v2.md, "Lists an upload does not state".
 
         The response is a backup with everything the client is missing: all live categories
@@ -923,8 +923,8 @@ paths:
             `400` and nothing is merged. Name only the kinds in `knownFields.kinds` of the capabilities. An older
             server ignores the header and replaces each item whole.
             Without this header a manga uploaded with no categories or no tracking keeps the stored ones. To remove
-            a manga from every category, list 17 for `manga` and upload it without categories; to remove its last
-            tracker, list 18.
+            a manga from every category, list 17 for `manga` and upload it without categories; to remove a
+            tracker, send `X-Sync-Known-Trackers` and report a `tracking` deletion.
             See docs/sync-protocol-v2.md, "Fields a client does not model".
         - name: X-Sync-Known-Trackers
           in: header
@@ -933,17 +933,17 @@ paths:
             type: string
             example: 1-5,7,11
           description: |
-            The tracker ids this client can store, as single ids and `first-last` ranges. The tracking of an uploaded
-            manga is then merged one tracker at a time: the upload's entries, plus the stored entries of trackers
-            the client does not list and the upload does not carry. A listed tracker the upload leaves out is
-            unlinked. A manga uploaded without any tracking unlinks the listed trackers only when
-            `X-Sync-Known-Fields` lists 18 for `manga` or does not name `manga`; when it names `manga` without 18,
-            the stored tracking is kept whole. The header cannot be empty: a client that stores no trackers, or has
-            tracking sync off, does not send it and sends `X-Sync-Known-Fields` naming `manga` without 18. Apply the tracking you
-            received for a manga before you upload it, or do not upload it. This header only concerns tracking; to
-            keep other fields you do not model, also send `X-Sync-Known-Fields`. A malformed or empty value is
-            answered with `400` and nothing is merged. An older server ignores the header: it replaces the tracking
-            whole when `X-Sync-Known-Fields` is absent as well, and otherwise follows that header.
+            The tracker ids this client can store, as single ids and `first-last` ranges. With this header the
+            tracking of an uploaded manga is merged additively: the upload's entries add or replace per tracker, and
+            every stored tracker the upload does not carry is kept, so leaving a tracker out never unlinks it. An
+            unlink is reported to `sync/v2/deletions` as kind `tracking`. An uploaded entry for a tracker that was
+            unlinked after the request's `X-Sync-Cursor` is a stale copy: it is dropped and the deletion is listed
+            in the answer. The answer also carries a manga when the server holds a listed tracker the upload left
+            out. The header cannot be empty: a client that stores no trackers, or has tracking sync off, does not
+            send it. A malformed or empty value is answered with `400` and nothing is merged. Send it only when
+            `features` lists `tracker-unlinks`; an older server ignores it and replaces the tracking whole.
+            Apply the tracking of a manga the server sends back also at an equal version, and list only
+            trackers you store. A cursor ahead of the server counts as 0.
             See docs/sync-protocol-v2.md, "Trackers a client does not know".
         - name: Content-Encoding
           in: header
@@ -1003,9 +1003,12 @@ paths:
       description: |
         The client reports items it deleted since its last successful sync, before it merges, so
         the server tombstones them and the other devices stop receiving them. The canonical body
-        is `{"items": [{"kind", "key"}, ...]}` and accepts all ten built-in kinds: `manga`, `chapter`,
-        `history`, `category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search`
-        and `extra`, and any client-defined kind name (1 to 64 characters of `[a-z0-9._-]`, starting
+        is `{"items": [{"kind", "key"}, ...]}` and accepts all eleven built-in kinds: `manga`, `chapter`,
+        `history`, `category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search`,
+        `extra` and `tracking` (a tracker unlink, key `<manga key>` + `0x1f` + `<tracker id>`, applied
+        only when the stored manga holds that tracker; its `at` is recorded and delivered but never compared,
+        and a missing, zero or negative one is replaced by the server's clock; report it before the merge and
+        do not merge while it is pending), and any client-defined kind name (1 to 64 characters of `[a-z0-9._-]`, starting
         with a letter, not a built-in name; namespace it with a dot, for example
         `sy.source_category`). Keys are the server's stored keys: manga `<source id>|<manga url>`,
         chapters and history entries `<manga key>` + `0x1f` + `<url>`, categories `uid:<uid>`, and
@@ -1057,7 +1060,7 @@ paths:
                     properties:
                       kind:
                         type: string
-                        description: One of the ten built-in item kinds, or a client-defined kind name
+                        description: One of the eleven built-in item kinds, or a client-defined kind name
                         example: sy.source_category
                         pattern: '^[a-z][a-z0-9._-]{0,63}$'
                       key:

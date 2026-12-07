@@ -33,7 +33,7 @@ func TestSyncV2_capabilities(t *testing.T) {
 		t.Errorf("routes not advertised: %v", caps)
 	}
 	features, _ := caps["features"].([]any)
-	if want := []any{"parts", "items", "known-fields", "known-trackers", "keeps-unstated-lists"}; !slices.Equal(features, want) {
+	if want := []any{"parts", "items", "known-fields", "tracker-unlinks", "keeps-unstated-lists"}; !slices.Equal(features, want) {
 		t.Errorf("features = %v, want %v", caps["features"], want)
 	}
 	knownFields, _ := caps["knownFields"].(map[string]any)
@@ -268,6 +268,17 @@ func TestSyncV2_deletions(t *testing.T) {
 		wantAt      []int64
 		wantNoCall  bool
 	}{
+		{
+			name:        "a tracker unlink",
+			device:      "d",
+			body:        `{"items":[{"kind":"tracking","key":"1|/m\u001f3","at":1700000000}]}`,
+			applied:     1,
+			wantStatus:  http.StatusOK,
+			wantAck:     1,
+			wantApplied: 1,
+			wantKinds:   []merge.Kind{merge.KindTracking},
+			wantKeys:    []string{"1|/m\x1f3"},
+		},
 		{
 			name:        "canonical items",
 			device:      "d",

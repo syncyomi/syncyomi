@@ -20,7 +20,8 @@ const (
 	KindSourcePref  Kind = "source_pref"
 	KindExtStore    Kind = "ext_store"
 	KindSavedSearch Kind = "saved_search"
-	KindExtra       Kind = "extra" // unknown top-level Backup fields, single item
+	KindExtra       Kind = "extra"    // unknown top-level Backup fields, single item
+	KindTracking    Kind = "tracking" // a tracker unlink: only ever stored as a deletion, the entries live in the manga
 	ExtraItemKey         = "extra"
 )
 
@@ -32,7 +33,7 @@ const (
 
 var BuiltinKinds = []Kind{
 	KindManga, KindChapter, KindCategory, KindHistory, KindSource, KindAppPref,
-	KindSourcePref, KindExtStore, KindSavedSearch, KindExtra,
+	KindSourcePref, KindExtStore, KindSavedSearch, KindExtra, KindTracking,
 }
 
 func IsCustomKind(k Kind) bool {

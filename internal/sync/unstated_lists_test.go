@@ -288,7 +288,7 @@ func TestUnstatedLists_AKeptListIsNotCountedAsACategoryChange(t *testing.T) {
 	}
 }
 
-func TestUnstatedLists_TheKnownTrackersHeaderStillUnlinksWithoutKnownFields(t *testing.T) {
+func TestUnstatedLists_TheKnownTrackersHeaderKeepsBothListsWithoutKnownFields(t *testing.T) {
 	svc, _ := newTestService(t)
 	seed := seedListedManga(t, svc)
 
@@ -297,5 +297,5 @@ func TestUnstatedLists_TheKnownTrackersHeaderStillUnlinksWithoutKnownFields(t *t
 		Backup: library(twoCategories, listedManga(2, nil)),
 	})
 
-	assertLists(t, storedListsOf(t, svc), seededCategories, map[int32]string{9: "kavita by phone"})
+	assertLists(t, storedListsOf(t, svc), seededCategories, seededTracking)
 }

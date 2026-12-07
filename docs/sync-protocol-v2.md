@@ -126,8 +126,8 @@ message Backup {
 
 | Field | Meaning |
 |---|---|
-| `kind` | the sync item kind: `manga`, `chapter`, `history`, `category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search` or `extra`, or the name of a [client-defined kind](#client-defined-items) |
-| `key` | the item's merge key, the same one `/v2/deletions` accepts: `source\|url`, `<manga key>\x1f<url>`, `uid:<uid>`, natural keys for settings |
+| `kind` | the sync item kind: `manga`, `chapter`, `history`, `category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search`, `extra` or `tracking` (a [tracker unlink](#unlinking)), or the name of a [client-defined kind](#client-defined-items) |
+| `key` | the item's merge key, the same one `/v2/deletions` accepts: `source\|url`, `<manga key>\x1f<url>`, `uid:<uid>`, natural keys for settings, and `<manga key>\x1f<tracker id>` for `tracking` |
 | `seq` | the `seq` of the deletion, so a client can tell it from a newer resurrection |
 | `at` | when the deletion happened, in Unix seconds: the action time the client sent, or the server's receipt time when it sent none (`0` for a tombstone stored before the field existed). A client skips a tombstone whose `at` is older than its own copy, which is how a read newer than the deletion survives |
 
@@ -274,9 +274,10 @@ key holds nothing. A client may use another count within 1 to 1024.
 
 `POST /api/sync/v2/deletions` tombstones items a client deleted since its last sync, before
 the client's merge. The canonical body is `{"items": [{"kind": "<kind>", "key": "<key>", "at":
-<unix seconds>}, ...]}` and accepts all ten built-in kinds: `manga`, `chapter`, `history`,
-`category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search` and `extra`, and any
-valid [client-defined kind](#client-defined-items) name. The legacy shapes
+<unix seconds>}, ...]}` and accepts all eleven built-in kinds: `manga`, `chapter`, `history`,
+`category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search`, `extra` and
+`tracking` (a tracker unlink, see [Unlinking](#unlinking)), and any valid
+[client-defined kind](#client-defined-items) name. The legacy shapes
 `{"deletedChapters": [...]}` and `{"deletedCategories": [uid, ...]}` are still accepted and map
 to `chapter` and `category` tombstones. Keys are the server's stored keys: manga
 `<source id>|<manga url>`, chapters and history entries `<manga key>` + `0x1f` + `<url>`,
@@ -290,7 +291,8 @@ write made at t2. The value is divided by 1000 when it is plainly in millisecond
 server clock (a future stamp would block the row's resurrection), and a negative one applies to
 nothing. Only kinds whose live row carries a `modified_at` — manga, chapters, history,
 categories and client-defined items — can supersede a deletion; the six section kinds are stored
-with `modified_at = 0`, so a deletion of one still applies unconditionally.
+with `modified_at = 0`, so a deletion of one still applies unconditionally. A `tracking`
+deletion is not compared with any time either, see [Unlinking](#unlinking).
 
 The submission is one transaction. A `200` means every input entry was processed, so a client
 can clear the whole batch it sent: an entry whose kind is neither built-in nor a valid
@@ -334,7 +336,7 @@ message BackupSyncItem {
 
 | Field | Meaning |
 |---|---|
-| `kind` | the client's name for the record type, 1 to 64 characters of `[a-z0-9._-]`, starting with a letter, and never one of the ten built-in kind names (`manga`, `chapter`, `history`, `category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search`, `extra`) |
+| `kind` | the client's name for the record type, 1 to 64 characters of `[a-z0-9._-]`, starting with a letter, and never one of the eleven built-in kind names (`manga`, `chapter`, `history`, `category`, `source`, `app_pref`, `source_pref`, `ext_store`, `saved_search`, `extra`, `tracking`) |
 | `key` | unique within the kind: not empty, no NUL byte, at most 1024 bytes. It is also what `/v2/deletions` takes |
 | `version` | the client's counter for the record; higher wins |
 | `modified_at` | Unix seconds (a millisecond value is divided by 1000, as everywhere), the tiebreaker for equal versions |
@@ -510,66 +512,127 @@ the poorer form, because the client declared the field as its own.
 ## Trackers a client does not know
 
 The tracking of a manga (field 18) is a list with one entry per tracker, identified by the
-tracker id in `syncId`. An upload that wins replaces the whole list, so a client that supports
-only some trackers would unlink the others for every device. Such a client names the tracker ids
-it can store, and the server merges the list one tracker at a time.
+tracker id in `syncId`. Tracking has no version of its own: it travels inside the manga. From
+a client without `X-Sync-Known-Trackers`, an upload that wins replaces the whole list, so a
+device that has not yet received another device's new link, or that supports only some
+trackers, removes links for everyone. A client that sends the header gets two rules instead:
+leaving a tracker out of an upload never removes it, and an unlink is a deletion the client
+states.
 
 ```
 X-Sync-Known-Trackers: 1-5,7,11
 ```
 
-- Single ids and `first-last` ranges, separated by `,`. Ids run from 1 to 536870911. Spaces
-  around the separators are allowed.
+- The tracker ids this client can store: single ids and `first-last` ranges, separated by `,`.
+  Ids run from 1 to 536870911. Spaces around the separators are allowed.
 - Send the header on every merge request, also on each part of a full sync in parts.
 - List an id only if you store every entry you receive for it, whether or not the user is
-  signed in to that tracker.
+  signed in to that tracker. The server sends a manga back to you when it holds a listed
+  tracker your upload left out, on every such upload. Apply the tracking of a manga the server
+  sends back, also when its version equals yours.
 - The header cannot be empty: an empty value is answered with `400`. A client that stores no
-  trackers, or has tracking sync off, does not send it, and sends `X-Sync-Known-Fields` with a
-  `manga` entry that leaves 18 out, so the server keeps the stored tracking. On a server
-  without `keeps-unstated-lists`, an upload with no tracking and no `X-Sync-Known-Fields`
-  replaces the stored list with nothing.
+  trackers, or has tracking sync off, does not send it.
 - This header only concerns tracking. To keep other fields you do not model, also send
-  `X-Sync-Known-Fields`.
+  `X-Sync-Known-Fields`. Whether that header lists 18 makes no difference once this one is sent.
+
+### Adding and changing
 
 For each uploaded manga that has a stored copy which is not deleted, the tracking of the
 completed manga is:
 
 - every entry the upload carries, and
-- every stored entry whose tracker id the header does not list and the upload does not carry,
-  byte for byte.
+- every stored entry whose tracker the upload does not carry, byte for byte, listed or not.
 
-So the client decides for the trackers it lists. A listed tracker the upload leaves out is
-unlinked. Always send the complete tracking you hold for each manga you upload, and apply the
-tracking you received for a manga before you upload it, or do not upload it.
+So an upload adds a tracker or replaces its entry, and never removes one by leaving it out. A
+manga uploaded without any tracking keeps all of it. A device that uploads a manga before it has
+received another device's link can no longer remove that link.
 
-Entries keep their stored order and new ones follow, so a client that sends back the trackers it
-received, in any order, produces the stored list again. As with known fields, the merge then runs
-as usual on the completed manga: an upload at the stored version that differs only by trackers
-the client did not list, or only by the order of the list, counts as unchanged and is not
-written.
+When the stored copy holds a tracker you list and your upload left it out, the answer carries
+that manga so you receive the entry. Entries keep their stored order and new ones follow, so a
+client that sends back the trackers it received, in any order, produces the stored list again.
+The merge then runs as usual on the completed manga: an upload at the stored version that
+differs only by trackers it left out, or only by the order of the list, counts as unchanged and
+is not written.
 
-How the two headers combine, with `X-Sync-Known-Trackers` present:
+Two devices that change the same tracker's entry are not merged field by field. The manga copy
+that wins the merge carries its entry for each tracker it uploads.
 
-- The upload carries tracking: it is merged per tracker, whatever `X-Sync-Known-Fields` says.
-- The upload carries no tracking, and `X-Sync-Known-Fields` lists 18 for `manga` or does not
-  name `manga` at all: it is merged per tracker. This means "I have none": every listed tracker
-  is removed from the manga and the others are kept.
-- The upload carries no tracking, and `X-Sync-Known-Fields` names `manga` without 18: the stored
-  tracking is kept whole. The client has said tracking is not its field, so nothing is unlinked.
+### Unlinking
 
-So to unlink the last tracker of a manga, list 18 in `X-Sync-Known-Fields`, or send no
-known-fields entry for `manga`. Without `X-Sync-Known-Trackers`, field 18 follows the
-known-fields rule like any other field. Without both headers an uploaded list replaces the stored
-one, and an upload with no tracking keeps it, see
-[Lists an upload does not state](#lists-an-upload-does-not-state).
+A client that unlinks a tracker reports it to `POST /api/sync/v2/deletions`, before its merge,
+like any other deletion. The order matters. If the deletions call fails and the client merges
+anyway, the answer sends the manga back with the tracker and a restore adds it again; the
+unlinking device is exempt from the stale check, so its next upload links the tracker for
+every device. Do not merge while an unlink is pending, or apply your pending unlinks again
+after you restore an answer.
 
-Edge cases:
+```json
+{"items": [{"kind": "tracking", "key": "<manga key>\u001f<tracker id>", "at": 1700000000}]}
+```
+
+The key is the manga key (`<source id>|<manga url>`), the byte `0x1f`, and the tracker id in
+decimal without a sign or leading zeros. `at` is when the user unlinked, in Unix seconds; the
+server uses its own clock when it is missing, zero or negative.
+
+- The server removes that tracker's entries from the stored manga and keeps the deletion.
+- Nothing happens when the manga is not stored or is deleted, when it holds no entry for that
+  tracker, or when the key is not of this form. Such an entry is acknowledged and not applied.
+  A key can only name a manga of the API key the request is made with.
+- Every other device receives the deletion in the `deletions` list of its next answer, with
+  kind `tracking`, the same key and `at`. It removes its local entry for that tracker, then
+  applies the manga from the same answer. A delta lists the deletions made since the cursor. A
+  full sync and a part list the deletion when the upload carried the unlinked entry, which is
+  the only case in which the device still holds it.
+- A deletion is not listed for a tracker the stored manga holds again. The device then gets
+  the manga with the new entry instead.
+- A client splits the key at the last `0x1f`, and ignores a `tracking` deletion for a manga it
+  does not hold.
+- A client that does not know the kind `tracking` must skip it, as it must skip the deletion
+  of a client-defined kind it does not know. It keeps its entry, and if it sends
+  `X-Sync-Known-Trackers` without handling unlinks it will link the tracker again with its next
+  upload. Do not send the header without handling `tracking` deletions.
+
+### Linking again
+
+An unlink does not block the tracker for ever. The server decides by the cursor of the request
+whether an uploaded entry for an unlinked tracker is a stale copy or a new link:
+
+- The upload's `X-Sync-Cursor` is older than the unlink: the device has not received it, so
+  the entry is a stale copy. It is dropped from the upload and the deletion is listed in the
+  answer. A newer manga version or modified time does not change this. A cursor ahead of the
+  server counts as 0.
+- The cursor is at or past the unlink: the device has received it, so the entry is a new link.
+  It is stored and reaches the other devices with the manga.
+- The device that reported the unlink can always link again, whatever its cursor.
+
+### Limits
+
+Tracker entries carry no time, so these cases remain:
+
+- An unlink removes the tracker whatever the age of the link. `at` is stored and delivered but
+  not compared, so a late unlink removes a newer link made on another device. The rule clients
+  use for other kinds, "skip the deletion when the local row is newer than `at`", does not
+  apply to `tracking`.
+- A device that syncs with cursor 0 (a first sync, a reinstall, a full resync) has every
+  tracker that was unlinked and not linked again dropped from its upload, and is told so in
+  the answer. Its user may link again. The same holds once for a device whose user links a
+  tracker that another device unlinked before this device has synced.
+- An unlink that finds nothing leaves no deletion behind. A device that still holds the entry
+  links it for everyone with its next upload.
+- A device past the unlink that still holds the entry, because it failed to apply the deletion
+  or skips the kind, links the tracker again when it uploads the manga at a higher version.
+- The device that unlinked links the tracker again when it is restored from a local backup made
+  before the unlink.
+- A client that does not send `X-Sync-Known-Trackers` is not checked against unlinks. Its
+  uploaded list replaces the stored one, so it can bring an unlinked tracker back.
+
+### Edge cases
 
 - An entry without a tracker id, or with id 0 or a negative id, belongs to a tracker no client
-  can list. A stored one is kept unless the upload carries an entry with the same id.
+  can list or unlink. A stored one is kept unless the upload carries an entry with the same id.
 - Entries that share a tracker id are never merged into one and never multiplied. The upload's
-  are all stored, placed together. Stored ones are all kept when the tracker is kept and all
-  replaced when the upload carries that tracker.
+  are all stored, placed together. Stored ones are all kept when the upload leaves the tracker
+  out and all replaced when it carries that tracker. An unlink removes all of them.
 - A stored or uploaded manga whose tracking cannot be read is not completed: the upload is
   stored as sent. The same holds for a completed manga larger than 1 MiB.
 
@@ -577,16 +640,18 @@ Nothing is kept from a deleted manga, a deletion still deletes, and a new manga 
 uploaded. A header the server cannot read is answered with `400` and a message that names the
 problem, and nothing is merged; this includes the header sent twice.
 
-`GET /api/sync/v2/capabilities` lists `"known-trackers"` in `features` on a server that
-implements this. A server without it ignores the header: it replaces the list whole, or follows
-`X-Sync-Known-Fields` when the client sends that. So a client that supports only some trackers
-checks the feature first, and without it names `manga` without 18 in `X-Sync-Known-Fields` and
-uploads no tracking. That needs a server that lists `known-fields` or `keeps-unstated-lists`; on
-one with none of these features, tracking cannot be protected.
+### Capability
 
-What the header cannot fix: a client that stores a tracker but not every field of its entry
-still writes its poorer entry for that tracker, a stale score for example. The client fixes
-that by adopting the entry it receives before it uploads its own.
+`GET /api/sync/v2/capabilities` lists `"tracker-unlinks"` in `features` on a server that does
+all of the above. Send `X-Sync-Known-Trackers`, upload tracking and report unlinks only when the
+feature is listed. A server without it ignores the header and replaces the list whole, and it
+does not apply a `tracking` deletion. On such a server a client that supports only some
+trackers names `manga` without 18 in `X-Sync-Known-Fields` and uploads no tracking, which needs
+a server that lists `known-fields` or `keeps-unstated-lists`.
+
+What this cannot fix: a client that stores a tracker but not every field of its entry still
+writes its poorer entry for that tracker, a stale score for example. The client fixes that by
+adopting the entry it receives before it uploads its own.
 
 ## Lists an upload does not state
 
@@ -602,13 +667,14 @@ For an uploaded manga that has a stored copy which is not deleted:
 - An upload that carries no categories keeps the stored ones, unless `X-Sync-Known-Fields` lists
   17 for `manga`. Then they are cleared.
 - An upload that carries no tracking keeps the stored tracking, unless `X-Sync-Known-Fields`
-  lists 18 for `manga`, which clears it, or the request carries `X-Sync-Known-Trackers`, which
-  merges it per tracker as described above.
+  lists 18 for `manga` and the request carries no `X-Sync-Known-Trackers`. Then it is cleared.
+  With `X-Sync-Known-Trackers` it is always kept, see
+  [Trackers a client does not know](#trackers-a-client-does-not-know).
 
 So without `X-Sync-Known-Fields`, an upload replaces the stored copy whole, except that a manga
 uploaded with no categories or no tracking keeps the stored ones. To remove a manga from every
-category, send `X-Sync-Known-Fields` listing 17. To remove its last tracker, list 18, or send
-`X-Sync-Known-Trackers`.
+category, send `X-Sync-Known-Fields` listing 17. To remove a tracker, report an unlink, see
+[Unlinking](#unlinking).
 
 A client without the header can therefore no longer remove a manga from every category or
 unlink its last tracker. The server does not tell the uploader that it kept a list: the stored

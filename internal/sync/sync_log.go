@@ -132,9 +132,17 @@ func (s *service) countApplied(ctx context.Context, tx domain.SyncStoreReader, v
 	return countChanges(view, res.Writes, tombstones)
 }
 
+// isCountedWithItsManga is true for a tracker unlink, which the history shows as its one changed manga and not as a second change.
+func isCountedWithItsManga(kind merge.Kind) bool {
+	return kind == merge.KindTracking
+}
+
 func countChanges(view *storeView, writes []*merge.Item, tombstones []merge.Tombstone) domain.SyncChanges {
 	var changes domain.SyncChanges
 	for _, it := range writes {
+		if isCountedWithItsManga(it.Kind) {
+			continue
+		}
 		stored := view.Get(it.Kind, it.Key)
 		isNew := stored == nil || stored.Deleted
 		switch it.Kind {
@@ -158,6 +166,9 @@ func countChanges(view *storeView, writes []*merge.Item, tombstones []merge.Tomb
 	}
 
 	for _, tb := range tombstones {
+		if isCountedWithItsManga(tb.Kind) {
+			continue
+		}
 		switch tb.Kind {
 		case merge.KindManga:
 			changes.MangaRemoved++

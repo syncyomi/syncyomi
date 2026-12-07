@@ -131,16 +131,16 @@ func TestCompletePayload_MergesTrackingOneTrackerAtATime(t *testing.T) {
 			want:   slices.Concat(head, tail, track(1, "new"), track(9, "phone only"), track(2, "added")),
 		},
 		{
-			name:   "a known tracker the upload leaves out is unlinked",
-			upload: slices.Concat(head, track(2, "kept by the client"), tail),
-			stored: slices.Concat(head, track(1, "unlinked"), track(2, "old"), track(9, "phone only")),
-			want:   slices.Concat(head, tail, track(2, "kept by the client"), track(9, "phone only")),
+			name:   "a known tracker the upload leaves out is kept",
+			upload: slices.Concat(head, track(2, "from the upload"), tail),
+			stored: slices.Concat(head, track(1, "left out, kept"), track(2, "old"), track(9, "phone only")),
+			want:   slices.Concat(head, tail, track(1, "left out, kept"), track(2, "from the upload"), track(9, "phone only")),
 		},
 		{
-			name:   "an upload without tracking removes the known trackers and keeps the others",
+			name:   "an upload without tracking keeps every stored tracker",
 			upload: slices.Concat(head, tail),
 			stored: slices.Concat(head, track(1, "a"), track(9, "phone only"), track(3, "b"), track(60, "also unknown")),
-			want:   slices.Concat(head, tail, track(9, "phone only"), track(60, "also unknown")),
+			want:   slices.Concat(head, tail, track(1, "a"), track(9, "phone only"), track(3, "b"), track(60, "also unknown")),
 		},
 		{
 			name:   "the stored order is kept so an unchanged list stays unchanged",
@@ -157,13 +157,13 @@ func TestCompletePayload_MergesTrackingOneTrackerAtATime(t *testing.T) {
 		{
 			name:   "an upload listing the stored trackers in another order takes the stored order",
 			upload: slices.Concat(head, track(2, "b"), tail, track(1, "a")),
-			stored: slices.Concat(head, track(1, "old"), track(2, "old"), track(3, "old")),
-			want:   slices.Concat(head, tail, track(1, "a"), track(2, "b")),
+			stored: slices.Concat(head, track(1, "old"), track(2, "old"), track(3, "left out, kept")),
+			want:   slices.Concat(head, tail, track(1, "a"), track(2, "b"), track(3, "left out, kept")),
 		},
 		{
 			name:   "an upload in the stored order with nothing to keep is left untouched",
 			upload: slices.Concat(head, track(1, "a"), tail, track(2, "b")),
-			stored: slices.Concat(head, track(1, "old"), track(3, "old"), track(2, "old")),
+			stored: slices.Concat(head, track(1, "old"), track(2, "old")),
 			want:   slices.Concat(head, track(1, "a"), tail, track(2, "b")),
 		},
 		{
@@ -278,11 +278,11 @@ func TestCompletePayload_MergesTrackingOneTrackerAtATime(t *testing.T) {
 			want:   slices.Concat(head, tail, track(1, "not unlinked"), track(9, "phone only"), bytesField(110, "notes")),
 		},
 		{
-			name:   "known fields that list tracking and an upload without tracking unlink the known trackers",
+			name:   "known fields that list tracking and an upload without tracking still keep every stored tracker",
 			upload: slices.Concat(head, tail),
-			stored: slices.Concat(head, track(1, "unlinked"), track(9, "phone only"), bytesField(110, "notes")),
+			stored: slices.Concat(head, track(1, "kept"), track(9, "phone only"), bytesField(110, "notes")),
 			fields: "1,2,18,109",
-			want:   slices.Concat(head, tail, track(9, "phone only"), bytesField(110, "notes")),
+			want:   slices.Concat(head, tail, track(1, "kept"), track(9, "phone only"), bytesField(110, "notes")),
 		},
 		{
 			name:   "with known fields and no tracker to keep only the fields are added",

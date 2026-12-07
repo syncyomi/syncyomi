@@ -19,9 +19,9 @@ var unstatedTracking = FieldSet{ranges: []fieldRange{
 }}
 
 // Preserve changes upload in place; kept fields follow the upload's own and merged tracking sits between them, which is valid because none of these messages has a oneof.
-func (k Known) Preserve(upload, stored *merge.Item) {
+func (k Known) Preserve(upload, stored *merge.Item) (lacksListedTracker bool) {
 	if stored == nil || stored.Deleted {
-		return
+		return false
 	}
 	var declared *FieldSet
 	if set, ok := k.Fields[upload.Kind]; ok {
@@ -31,8 +31,9 @@ func (k Known) Preserve(upload, stored *merge.Item) {
 		if declared != nil {
 			upload.Payload = completePayload(upload.Payload, stored.Payload, declared, nil)
 		}
-		return
+		return false
 	}
+	lacksListedTracker = k.Trackers != nil && lacksTracker(upload.Payload, stored.Payload, k.Trackers)
 	fields := declared
 	if declared == nil && k.Trackers == nil {
 		fields = &unstatedTracking
@@ -41,13 +42,11 @@ func (k Known) Preserve(upload, stored *merge.Item) {
 	if len(upload.Refs) == 0 && (declared == nil || !declared.Has(mangaCategoriesField)) {
 		upload.Refs = slices.Clone(stored.Refs)
 	}
+	return lacksListedTracker
 }
 
 // completePayload returns the upload unchanged when either payload is not valid protobuf or the result would pass maxPreservedPayloadBytes.
 func completePayload(upload, stored []byte, fields *FieldSet, trackers *TrackerSet) []byte {
-	if !mergesPerTracker(upload, fields, trackers) {
-		trackers = nil
-	}
 	perTracker := trackers != nil
 	if !hasKeepCandidate(upload, stored, fields, perTracker) {
 		return upload
@@ -63,7 +62,7 @@ func completePayload(upload, stored []byte, fields *FieldSet, trackers *TrackerS
 
 	merged := upload
 	if perTracker {
-		merged = withMergedTracking(upload, up, storedTracking, trackers)
+		merged = withMergedTracking(upload, up, storedTracking)
 	}
 	if len(keptFields) > 0 {
 		merged = slices.Concat(merged, keptFields)
