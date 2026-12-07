@@ -462,3 +462,68 @@ func TestKnownFieldsPreserve(t *testing.T) {
 		}
 	})
 }
+
+func TestPreserveFields_AllocatesNothingWhenNothingIsKept(t *testing.T) {
+	known := fieldSet(t, "1-13")
+	chapter := slices.Concat(bytesField(1, "/c1"), bytesField(2, "Chapter 1"), varintField(4, 1), varintField(11, 2000), varintField(12, 2))
+	stored := slices.Concat(chapter, bytesField(13, "memo"))
+
+	allocs := testing.AllocsPerRun(100, func() { preserveFields(chapter, stored, known) })
+
+	if allocs != 0 {
+		t.Errorf("allocations = %v, want 0 when the stored copy has no field to keep", allocs)
+	}
+}
+
+func BenchmarkPreserveFields_NothingKept(b *testing.B) {
+	known, err := parseFieldSet("1-13")
+	if err != nil {
+		b.Fatal(err)
+	}
+	chapter := slices.Concat(bytesField(1, "/c1"), bytesField(2, "Chapter 1"), varintField(4, 1), varintField(11, 2000), varintField(12, 2))
+	b.ReportAllocs()
+	for b.Loop() {
+		preserveFields(chapter, chapter, known)
+	}
+}
+
+func TestPreserveFields_APayloadPastTheSizeCapKeepsNothing(t *testing.T) {
+	known := fieldSet(t, "1,2")
+	upload := slices.Concat(varintField(1, 7), bytesField(9000, "carried"))
+	tagAndLength := len(bytesField(60, strings.Repeat("x", maxPreservedPayloadBytes))) - maxPreservedPayloadBytes
+	fits := bytesField(60, strings.Repeat("x", maxPreservedPayloadBytes-len(upload)-tagAndLength))
+	tooBig := bytesField(60, strings.Repeat("x", maxPreservedPayloadBytes-len(upload)-tagAndLength+1))
+
+	if got := preserveFields(upload, fits, known); len(got) != maxPreservedPayloadBytes {
+		t.Errorf("merged = %d bytes, want the stored field kept at exactly the cap of %d", len(got), maxPreservedPayloadBytes)
+	}
+	if got := preserveFields(upload, tooBig, known); !bytes.Equal(got, upload) {
+		t.Errorf("merged = %d bytes, want the upload unchanged (%d bytes) one byte past the cap", len(got), len(upload))
+	}
+}
+
+func TestKnownFieldKinds_AreTheKindsTheParserAccepts(t *testing.T) {
+	kinds := KnownFieldKinds()
+	if !slices.Equal(kinds, []string{"manga", "chapter", "history"}) {
+		t.Fatalf("kinds = %v, want [manga chapter history]", kinds)
+	}
+	if len(kinds) != len(requiredFields) {
+		t.Errorf("%d kinds advertised, %d accepted", len(kinds), len(requiredFields))
+	}
+	for _, kind := range kinds {
+		if _, ok := requiredFields[merge.Kind(kind)]; !ok {
+			t.Errorf("kind %s is advertised but the parser rejects it", kind)
+		}
+	}
+	kinds[0] = "changed"
+	if KnownFieldKinds()[0] != "manga" {
+		t.Error("the returned slice shares its backing array with the next caller")
+	}
+}
+
+func TestParseFieldSet_DoesNotShareItsRangesBetweenSets(t *testing.T) {
+	set := fieldSet(t, "5-6,1-2,2-3,9")
+	if want := []fieldRange{{1, 3}, {5, 6}, {9, 9}}; !slices.Equal(set.ranges, want) {
+		t.Errorf("ranges = %v, want %v", set.ranges, want)
+	}
+}

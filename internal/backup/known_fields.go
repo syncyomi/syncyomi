@@ -28,12 +28,27 @@ func (s FieldSet) Has(num protowire.Number) bool {
 
 type KnownFields map[merge.Kind]FieldSet
 
+// mangaCategoriesField is handled apart from the payload because a manga's categories are stored as refs, not in it.
 const mangaCategoriesField protowire.Number = 17
 
+var knownFieldKinds = []merge.Kind{merge.KindManga, merge.KindChapter, merge.KindHistory}
+
+// requiredFields are the ones the server keys an item by and picks the winner from; left undeclared, a kept stored value would make an edit carry the old version.
 var requiredFields = map[merge.Kind][]protowire.Number{
 	merge.KindManga:   {1, 2, 106, 109},
 	merge.KindChapter: {1, 11, 12},
 	merge.KindHistory: {1, 2},
+}
+
+// maxPreservedPayloadBytes stops one item growing without bound when uploads keep carrying new undeclared fields.
+const maxPreservedPayloadBytes = 1 << 20
+
+func KnownFieldKinds() []string {
+	kinds := make([]string, len(knownFieldKinds))
+	for i, kind := range knownFieldKinds {
+		kinds[i] = string(kind)
+	}
+	return kinds
 }
 
 const headerSpace = " \t"
@@ -89,11 +104,10 @@ func parseFieldSet(list string) (FieldSet, error) {
 		ranges = append(ranges, r)
 	}
 	slices.SortFunc(ranges, func(a, b fieldRange) int { return cmp.Compare(a.first, b.first) })
-	merged := ranges[:1]
-	for _, r := range ranges[1:] {
-		tail := &merged[len(merged)-1]
-		if r.first <= tail.last {
-			tail.last = max(tail.last, r.last)
+	merged := make([]fieldRange, 0, len(ranges))
+	for _, r := range ranges {
+		if n := len(merged); n > 0 && r.first <= merged[n-1].last {
+			merged[n-1].last = max(merged[n-1].last, r.last)
 			continue
 		}
 		merged = append(merged, r)
@@ -137,6 +151,7 @@ func quoted(s string) string {
 	return strconv.Quote(s)
 }
 
+// Preserve changes upload in place; kept bytes are appended after the upload's own, which is valid because none of these messages has a oneof.
 func (k KnownFields) Preserve(upload, stored *merge.Item) {
 	known, declared := k[upload.Kind]
 	if !declared || stored == nil || stored.Deleted {
@@ -148,7 +163,11 @@ func (k KnownFields) Preserve(upload, stored *merge.Item) {
 	}
 }
 
+// preserveFields returns the upload unchanged when either payload is not valid protobuf or the result would pass maxPreservedPayloadBytes.
 func preserveFields(upload, stored []byte, known FieldSet) []byte {
+	if !hasUndeclaredField(stored, known) {
+		return upload
+	}
 	carried, ok := fieldNumbers(upload)
 	if !ok {
 		return upload
@@ -164,10 +183,24 @@ func preserveFields(upload, stored []byte, known FieldSet) []byte {
 		}
 		rest = rest[n:]
 	}
-	if len(kept) == 0 {
+	if len(kept) == 0 || len(upload)+len(kept) > maxPreservedPayloadBytes {
 		return upload
 	}
 	return slices.Concat(upload, kept)
+}
+
+func hasUndeclaredField(payload []byte, known FieldSet) bool {
+	for rest := payload; len(rest) > 0; {
+		num, _, n := protowire.ConsumeField(rest)
+		if n < 0 {
+			return false
+		}
+		if !known.Has(num) {
+			return true
+		}
+		rest = rest[n:]
+	}
+	return false
 }
 
 func fieldNumbers(payload []byte) (map[protowire.Number]struct{}, bool) {
