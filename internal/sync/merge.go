@@ -726,6 +726,7 @@ func (s *service) mergeWithView(ctx context.Context, tx domain.SyncStoreReader, 
 	if err != nil {
 		return nil, nil, err
 	}
+	// Preserve rewrites items in place: safe because a recomputed merge splits the backup afresh and ReadTx never runs its callback twice.
 	for _, it := range items {
 		known.Preserve(it, view.Get(it.Kind, it.Key))
 	}

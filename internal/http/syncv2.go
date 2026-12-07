@@ -122,12 +122,13 @@ func (h syncHandler) capabilities(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render.JSON(w, r, map[string]any{
-		"version":   2,
-		"merge":     "/api/sync/v2/merge",
-		"snapshot":  "/api/sync/v2/snapshot",
-		"deletions": "/api/sync/v2/deletions",
-		"features":  []string{sync.FeatureParts, sync.FeatureItems, sync.FeatureKnownFields},
-		"fullSync":  map[string]int{"parts": parts},
+		"version":     2,
+		"merge":       "/api/sync/v2/merge",
+		"snapshot":    "/api/sync/v2/snapshot",
+		"deletions":   "/api/sync/v2/deletions",
+		"features":    []string{sync.FeatureParts, sync.FeatureItems, sync.FeatureKnownFields},
+		"fullSync":    map[string]int{"parts": parts},
+		"knownFields": map[string][]string{"kinds": backup.KnownFieldKinds()},
 	})
 }
 
@@ -399,7 +400,7 @@ func parseKnownFields(header http.Header) (backup.KnownFields, error) {
 		return nil, nil
 	}
 	if len(values) != 1 {
-		return nil, errors.New("invalid " + headerKnownFields + ": send the header once")
+		return nil, fmt.Errorf("invalid %s: send the header once", headerKnownFields)
 	}
 	known, err := backup.ParseKnownFields(values[0])
 	if err != nil {

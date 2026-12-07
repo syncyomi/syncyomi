@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,11 +33,35 @@ func TestSyncV2_capabilities(t *testing.T) {
 		t.Errorf("routes not advertised: %v", caps)
 	}
 	features, _ := caps["features"].([]any)
-	if len(features) != 3 || features[0] != sync.FeatureParts || features[1] != sync.FeatureItems || sync.FeatureItems != "items" {
-		t.Errorf("features = %v, want [parts items known-fields]", caps["features"])
+	if want := []any{"parts", "items", "known-fields"}; !slices.Equal(features, want) {
+		t.Errorf("features = %v, want %v", caps["features"], want)
 	}
-	if len(features) != 3 || features[2] != "known-fields" {
-		t.Errorf("features = %v, want known-fields advertised last", caps["features"])
+	knownFields, _ := caps["knownFields"].(map[string]any)
+	kinds, _ := knownFields["kinds"].([]any)
+	if want := []any{"manga", "chapter", "history"}; !slices.Equal(kinds, want) {
+		t.Errorf("knownFields = %v, want kinds %v", caps["knownFields"], want)
+	}
+}
+
+type unreadBody struct{ t *testing.T }
+
+func (b unreadBody) Read([]byte) (int, error) {
+	b.t.Error("the body was read although the header is malformed")
+	return 0, io.EOF
+}
+
+func TestSyncV2_mergeRejectsAMalformedKnownFieldsHeaderBeforeReadingTheBody(t *testing.T) {
+	mock := &mockSyncService{mergeResp: &sync.MergeResponse{Backup: &pb.Backup{}}}
+	req := httptest.NewRequest(http.MethodPost, "/v2/merge", unreadBody{t})
+	req.Header.Set("X-API-Token", "key1")
+	req.Header.Set("X-Device-ID", "d")
+	req.Header.Set("X-Sync-Known-Fields", "manga=1-9")
+	rec := httptest.NewRecorder()
+
+	newRouter(mock, 0).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest || mock.mergeReq != nil {
+		t.Errorf("status = %d merge ran = %v, want 400 and no merge", rec.Code, mock.mergeReq != nil)
 	}
 }
 
