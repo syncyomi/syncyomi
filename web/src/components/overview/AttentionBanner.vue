@@ -5,7 +5,7 @@
         <h2 :id="titleId" class="font-semibold">{{ attentionTitle(attentionKeyCount(items)) }}</h2>
       </AlertTitle>
       <AlertDescription>
-        <ul class="flex flex-col gap-1" role="list">
+        <ul class="flex flex-col divide-y divide-callout-attention-border/60" role="list">
           <li
             v-for="item in items"
             :key="`${item.kind}:${item.apiKey.key}`"

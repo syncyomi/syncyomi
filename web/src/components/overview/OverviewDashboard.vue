@@ -83,9 +83,7 @@
     </section>
   </div>
 
-  <div class="grid gap-4 @5xl:grid-cols-2">
-    <ServerRow />
-  </div>
+  <ServerRow />
 </template>
 
 <script lang="ts" setup>

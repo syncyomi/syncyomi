@@ -15,6 +15,15 @@ export const latestReleaseQuery = (serverVersion: MaybeRefOrGetter<string | unde
     refetchOnWindowFocus: false,
   });
 
+export const updateStatusQuery = (serverVersion: MaybeRefOrGetter<string | undefined>) =>
+  queryOptions({
+    queryKey: [...UPDATES_KEY, "status"] as const,
+    queryFn: () => APIClient.updates.getStatus(),
+    enabled: computed(() => checksForUpdates(toValue(serverVersion))),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+
 export const useAvailableRelease = () => {
   const { data: config } = useQuery(configQuery);
   const serverVersion = computed(() => config.value?.version);

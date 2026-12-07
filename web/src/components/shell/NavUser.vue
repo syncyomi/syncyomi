@@ -2,25 +2,29 @@
   <SidebarMenu>
     <SidebarMenuItem>
       <DropdownMenu>
-        <DropdownMenuTrigger as-child>
-          <SidebarMenuButton
-            :aria-label="username ? undefined : ACCOUNT_LABEL"
-            class="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-            size="lg"
-            :tooltip="state === 'collapsed' && !isMobile ? username || ACCOUNT_LABEL : undefined"
-          >
-            <Avatar aria-hidden="true" class="rounded-lg">
-              <AvatarFallback :class="AVATAR_FALLBACK_CLASS">
-                <template v-if="initial">{{ initial }}</template><User v-else class="size-4" />
-              </AvatarFallback>
-            </Avatar>
-            <span class="grid min-w-0 flex-1 text-left leading-tight">
-              <span class="truncate font-medium">{{ username }}</span>
-              <span class="truncate text-xs text-muted-foreground"> Signed in</span>
-            </span>
-            <ChevronsUpDown aria-hidden="true" class="ml-auto size-4 text-muted-foreground" />
-          </SidebarMenuButton>
-        </DropdownMenuTrigger>
+        <Tooltip :disabled="state !== 'collapsed' || isMobile">
+          <TooltipTrigger as-child>
+            <DropdownMenuTrigger as-child>
+              <SidebarMenuButton
+                :aria-label="username ? undefined : ACCOUNT_LABEL"
+                class="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                size="lg"
+              >
+                <Avatar aria-hidden="true" class="rounded-lg">
+                  <AvatarFallback :class="AVATAR_FALLBACK_CLASS">
+                    <template v-if="initial">{{ initial }}</template><User v-else class="size-4" />
+                  </AvatarFallback>
+                </Avatar>
+                <span class="grid min-w-0 flex-1 text-left leading-tight">
+                  <span class="truncate font-medium">{{ username }}</span>
+                  <span class="truncate text-xs text-muted-foreground"> Signed in</span>
+                </span>
+                <ChevronsUpDown aria-hidden="true" class="ml-auto size-4 text-muted-foreground" />
+              </SidebarMenuButton>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent align="center" side="right">{{ username || ACCOUNT_LABEL }}</TooltipContent>
+        </Tooltip>
         <DropdownMenuContent
           align="end"
           class="w-56 rounded-lg"
@@ -88,6 +92,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const AVATAR_FALLBACK_CLASS = "rounded-lg bg-sidebar-accent text-sm font-semibold text-sidebar-accent-foreground";
 const ACCOUNT_LABEL = "Account, signed in";
