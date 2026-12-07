@@ -135,8 +135,8 @@ func TestSyncV2_capabilitiesAdvertisePartsAndTheSuggestedCount(t *testing.T) {
 			}
 			features, _ := caps["features"].([]any)
 			fullSync, _ := caps["fullSync"].(map[string]any)
-			if !slices.Equal(features, []any{sync.FeatureParts, sync.FeatureItems, sync.FeatureKnownFields}) || fullSync["parts"] != float64(parts) {
-				t.Errorf("features = %v fullSync = %v, want [%s %s %s] and parts = %d", caps["features"], caps["fullSync"], sync.FeatureParts, sync.FeatureItems, sync.FeatureKnownFields, parts)
+			if !slices.Equal(features, []any{sync.FeatureParts, sync.FeatureItems, sync.FeatureKnownFields, sync.FeatureKnownTrackers}) || fullSync["parts"] != float64(parts) {
+				t.Errorf("features = %v fullSync = %v, want [%s %s %s %s] and parts = %d", caps["features"], caps["fullSync"], sync.FeatureParts, sync.FeatureItems, sync.FeatureKnownFields, sync.FeatureKnownTrackers, parts)
 			}
 			if caps["version"] != float64(2) || caps["merge"] != "/api/sync/v2/merge" || caps["snapshot"] != "/api/sync/v2/snapshot" || caps["deletions"] != "/api/sync/v2/deletions" {
 				t.Errorf("existing capabilities lost: %v", caps)

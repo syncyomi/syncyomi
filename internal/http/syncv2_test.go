@@ -33,7 +33,7 @@ func TestSyncV2_capabilities(t *testing.T) {
 		t.Errorf("routes not advertised: %v", caps)
 	}
 	features, _ := caps["features"].([]any)
-	if want := []any{"parts", "items", "known-fields"}; !slices.Equal(features, want) {
+	if want := []any{"parts", "items", "known-fields", "known-trackers"}; !slices.Equal(features, want) {
 		t.Errorf("features = %v, want %v", caps["features"], want)
 	}
 	knownFields, _ := caps["knownFields"].(map[string]any)
@@ -735,6 +735,87 @@ func TestSyncV2_snapshot(t *testing.T) {
 			}
 			if tt.wantStatus == http.StatusOK && (rec.Body.String() != "full" || rec.Header().Get("X-Sync-Cursor") != "5") {
 				t.Errorf("body = %q headers = %v", rec.Body.String(), rec.Header())
+			}
+		})
+	}
+}
+
+func TestSyncV2_mergePassesTheKnownTrackersOn(t *testing.T) {
+	tests := []struct {
+		name       string
+		headers    map[string][]string
+		wantFields bool
+	}{
+		{name: "on a plain merge", headers: map[string][]string{"X-Sync-Known-Trackers": {"1-5,7,11"}}},
+		{name: "next to known fields", headers: map[string][]string{"X-Sync-Known-Trackers": {"1-5,7,11"}, "X-Sync-Known-Fields": {"history=1,2"}}, wantFields: true},
+		{name: "on a merge in parts", headers: map[string][]string{"X-Sync-Known-Trackers": {"1-5,7,11"}, "X-Sync-Full": {"true"}, "X-Sync-Part": {"0/1"}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := &mockSyncService{mergeResp: &sync.MergeResponse{Backup: &pb.Backup{}}}
+			rec := httptest.NewRecorder()
+
+			newRouter(mock, 0).ServeHTTP(rec, knownFieldsRequest(t, tc.headers))
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d (%s), want 200", rec.Code, rec.Body.String())
+			}
+			known := mock.mergeReq.KnownTrackers
+			if known == nil || !known.Has(5) || known.Has(6) || !known.Has(7) || !known.Has(11) || known.Has(9) {
+				t.Errorf("known trackers = %+v, want 1-5, 7 and 11", known)
+			}
+			if got := mock.mergeReq.KnownFields != nil; got != tc.wantFields {
+				t.Errorf("known fields passed = %v, want %v", got, tc.wantFields)
+			}
+		})
+	}
+}
+
+func TestSyncV2_mergeWithoutKnownTrackersHeaderDeclaresNone(t *testing.T) {
+	mock := &mockSyncService{mergeResp: &sync.MergeResponse{Backup: &pb.Backup{}}}
+	rec := httptest.NewRecorder()
+
+	newRouter(mock, 0).ServeHTTP(rec, knownFieldsRequest(t, map[string][]string{"X-Sync-Known-Fields": {"history=1,2"}}))
+
+	if rec.Code != http.StatusOK || mock.mergeReq.KnownTrackers != nil {
+		t.Errorf("status = %d known trackers = %+v, want 200 and none", rec.Code, mock.mergeReq.KnownTrackers)
+	}
+}
+
+func TestSyncV2_mergeRejectsAMalformedKnownTrackersHeaderWithoutMerging(t *testing.T) {
+	tests := []struct {
+		name    string
+		headers map[string][]string
+		want    string
+	}{
+		{name: "garbage", headers: map[string][]string{"X-Sync-Known-Trackers": {"all"}}, want: "all"},
+		{name: "an empty value", headers: map[string][]string{"X-Sync-Known-Trackers": {""}}, want: "empty"},
+		{name: "tracker id zero", headers: map[string][]string{"X-Sync-Known-Trackers": {"0"}}, want: "tracker id"},
+		{name: "the header sent twice", headers: map[string][]string{"X-Sync-Known-Trackers": {"1-5", "7"}}, want: "once"},
+		{name: "a malformed header on a merge in parts", headers: map[string][]string{"X-Sync-Known-Trackers": {"1-"}, "X-Sync-Full": {"true"}, "X-Sync-Part": {"0/1"}}, want: "1-"},
+		{name: "a malformed header next to valid known fields", headers: map[string][]string{"X-Sync-Known-Trackers": {"5-1"}, "X-Sync-Known-Fields": {"history=1,2"}}, want: "5-1"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := &mockSyncService{mergeResp: &sync.MergeResponse{Backup: &pb.Backup{}}}
+			req := knownFieldsRequest(t, tc.headers)
+			req.Body = io.NopCloser(unreadBody{t})
+			rec := httptest.NewRecorder()
+
+			newRouter(mock, 0).ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400", rec.Code)
+			}
+			var body map[string]string
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("body %q: %v", rec.Body.String(), err)
+			}
+			if !strings.HasPrefix(body["message"], "invalid X-Sync-Known-Trackers: ") || !strings.Contains(body["message"], tc.want) {
+				t.Errorf("message = %q, want it to name the header and %q", body["message"], tc.want)
+			}
+			if mock.mergeReq != nil {
+				t.Error("the merge ran although the header was rejected")
 			}
 		})
 	}

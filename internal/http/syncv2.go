@@ -29,6 +29,7 @@ const (
 	headerPart              = "X-Sync-Part"
 	headerDeletedCategories = "X-Sync-Deleted-Categories"
 	headerKnownFields       = "X-Sync-Known-Fields"
+	headerKnownTrackers     = "X-Sync-Known-Trackers"
 	maxDeviceIDLen          = 128
 )
 
@@ -126,7 +127,7 @@ func (h syncHandler) capabilities(w http.ResponseWriter, r *http.Request) {
 		"merge":       "/api/sync/v2/merge",
 		"snapshot":    "/api/sync/v2/snapshot",
 		"deletions":   "/api/sync/v2/deletions",
-		"features":    []string{sync.FeatureParts, sync.FeatureItems, sync.FeatureKnownFields},
+		"features":    []string{sync.FeatureParts, sync.FeatureItems, sync.FeatureKnownFields, sync.FeatureKnownTrackers},
 		"fullSync":    map[string]int{"parts": parts},
 		"knownFields": map[string][]string{"kinds": backup.KnownFieldKinds()},
 	})
@@ -172,6 +173,12 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	knownTrackers, err := parseKnownTrackers(r.Header)
+	if err != nil {
+		bad(err.Error())
+		return
+	}
+
 	progress.Receiving(sync.UploadInfo{Full: full, Part: part, ExpectedBytes: r.ContentLength})
 	received := newCountingBody(r.Body, time.Now, progress.Received)
 	r.Body = received
@@ -199,6 +206,7 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		Backup:            b,
 		DeletedCategories: deleted,
 		KnownFields:       known,
+		KnownTrackers:     knownTrackers,
 		BodyBytes:         received.n,
 	})
 	if err != nil {
@@ -405,6 +413,21 @@ func parseKnownFields(header http.Header) (backup.KnownFields, error) {
 	known, err := backup.ParseKnownFields(values[0])
 	if err != nil {
 		return nil, fmt.Errorf("invalid %s: %v", headerKnownFields, err)
+	}
+	return known, nil
+}
+
+func parseKnownTrackers(header http.Header) (*backup.TrackerSet, error) {
+	values, present := header[headerKnownTrackers]
+	if !present {
+		return nil, nil
+	}
+	if len(values) != 1 {
+		return nil, fmt.Errorf("invalid %s: send the header once", headerKnownTrackers)
+	}
+	known, err := backup.ParseKnownTrackers(values[0])
+	if err != nil {
+		return nil, fmt.Errorf("invalid %s: %v", headerKnownTrackers, err)
 	}
 	return known, nil
 }
