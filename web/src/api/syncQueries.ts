@@ -77,9 +77,16 @@ export const syncLogQuery = (key: string, filter: SyncLogFilter) =>
     refetchOnWindowFocus: false,
   });
 
-export const reloadNewestSyncLogPage = (queryClient: QueryClient, key: string): Promise<void> => {
+const MAX_RELOADED_LOG_PAGES = 5;
+
+export const reloadSyncLog = (queryClient: QueryClient, key: string): Promise<void> => {
   queryClient.setQueriesData<InfiniteData<SyncLogPage, number>>({ queryKey: syncKeys.log(key) }, (loaded) =>
-    loaded ? { pages: loaded.pages.slice(0, 1), pageParams: loaded.pageParams.slice(0, 1) } : loaded,
+    loaded
+      ? {
+          pages: loaded.pages.slice(0, MAX_RELOADED_LOG_PAGES),
+          pageParams: loaded.pageParams.slice(0, MAX_RELOADED_LOG_PAGES),
+        }
+      : loaded,
   );
   return queryClient.invalidateQueries({ queryKey: syncKeys.log(key) });
 };

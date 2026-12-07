@@ -172,7 +172,6 @@ func (s *service) Merge(ctx context.Context, req MergeRequest) (resp *MergeRespo
 		return nil, err
 	}
 	applied, changes, storeMoved, err := s.writeMerge(ctx, req, prepared)
-	prepared.view = nil
 	trace.lap(&trace.write)
 	if storeMoved {
 		s.scheduleSnapshot(req.APIKey)
@@ -272,6 +271,7 @@ func (s *service) prepareMerge(ctx context.Context, req MergeRequest, items []*m
 }
 
 func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *preparedMerge) (applied *merge.Result, changes domain.SyncChanges, storeMoved bool, err error) {
+	defer func() { prepared.view = nil }()
 	err = s.store.Tx(ctx, req.APIKey, func(tx domain.SyncStoreTx) error {
 		seqBefore := tx.Seq()
 		view := prepared.view
@@ -289,7 +289,7 @@ func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *pr
 		if err != nil {
 			return err
 		}
-		changes = countChanges(view, applied.Writes, s.appliedTombstones(ctx, tx, applied, appliedTombstones))
+		changes = s.countApplied(ctx, tx, view, applied, appliedTombstones)
 		storeMoved = newSeq != seqBefore
 		return tx.SetDeviceCursor(ctx, domain.DeviceCursor{Device: req.Device, Cursor: newSeq, Protocol: ProtocolV2})
 	})
@@ -745,7 +745,7 @@ func (s *service) DeleteItems(ctx context.Context, apiKey string, dev domain.Dev
 			return err
 		}
 		applied = appliedTombstones
-		changes = countChanges(view, res.Writes, s.appliedTombstones(ctx, tx, res, appliedTombstones))
+		changes = s.countApplied(ctx, tx, view, res, appliedTombstones)
 		return nil
 	})
 	if err != nil {

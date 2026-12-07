@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import sharedCases from "./syncHistory.cases.json";
 import {
   formatSyncDuration,
+  hasNewSyncHistory,
   hasOlderMethodDevice,
   hasOnlyOlderMethodDevices,
   isSyncLogFilter,
@@ -74,9 +76,9 @@ describe("syncSentence", () => {
       want: "sent 1 change",
     },
     {
-      name: "reads an unreported full sync that merged like a finished one",
+      name: "does not claim the whole library for a full sync that never reported its end",
       entry: entry({ status: "unreported", kind: "full", uploaded_items: 3 }, { manga_added: 1 }),
-      want: "uploaded its whole library",
+      want: "uploaded part of its library",
     },
     {
       name: "reads an unreported sync that only received like a finished one",
@@ -165,6 +167,16 @@ describe("syncDetail", () => {
     { name: "keeps the counts of a sync that did not finish", entry: entry({ status: "unreported" }, { chapters_read: 2 }), want: "2 chapters read" },
   ])("$name", ({ entry: row, want }) => {
     expect(syncDetail(row)).toBe(want);
+  });
+});
+
+describe("the cases shared with the server's notifications", () => {
+  it.each(sharedCases.changes)("lists the changes: $name", ({ changes, line }) => {
+    expect(syncDetail(entry({}, changes))).toBe(line);
+  });
+
+  it.each(sharedCases.durations)("formats $ms ms as $text", ({ ms, text }) => {
+    expect(formatSyncDuration(ms)).toBe(text);
   });
 });
 
@@ -269,5 +281,33 @@ describe("syncActivityStamp", () => {
     expect(syncActivityStamp(status({ last_synced_at: "2026-12-07T14:26:00Z" }))).not.toBe(before);
     expect(syncActivityStamp(status({ seq: 5 }))).not.toBe(before);
     expect(syncActivityStamp(null)).not.toBe(before);
+  });
+});
+
+describe("hasNewSyncHistory", () => {
+  const status = (overrides: Partial<SyncStatus> = {}): SyncStatus => ({
+    last_synced_at: "2026-12-07T14:25:00Z",
+    last_event_at: "2026-12-07T14:25:00Z",
+    last_event: "SYNC_SUCCESS",
+    last_status: "success",
+    last_device: "Pixel",
+    last_message: "",
+    data_size: 1,
+    data_updated_at: null,
+    seq: 4,
+    ...overrides,
+  });
+
+  it.each([
+    { name: "the first status to arrive", previous: undefined, current: status(), want: false },
+    { name: "an unchanged status", previous: status(), current: status(), want: false },
+    { name: "activity while nothing is syncing", previous: status(), current: status({ seq: 5 }), want: true },
+    { name: "a status that disappears", previous: status(), current: null, want: true },
+    { name: "a sync starting", previous: status(), current: status({ syncing: 1, seq: 5 }), want: false },
+    { name: "activity while a sync runs", previous: status({ syncing: 1 }), current: status({ syncing: 1, seq: 5 }), want: false },
+    { name: "the last sync ending", previous: status({ syncing: 1 }), current: status({ syncing: 0 }), want: true },
+    { name: "one of two syncs ending", previous: status({ syncing: 2 }), current: status({ syncing: 1 }), want: true },
+  ])("$name: $want", ({ previous, current, want }) => {
+    expect(hasNewSyncHistory(previous, current)).toBe(want);
   });
 });

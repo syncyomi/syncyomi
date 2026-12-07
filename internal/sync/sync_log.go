@@ -46,19 +46,29 @@ func (s *service) ListSyncLog(ctx context.Context, apiKey string, query domain.S
 	return s.repo.ListSyncLog(ctx, apiKey, query)
 }
 
-func (s *service) observeSyncEvent(apiKey string, ev domain.NotificationEvent, dev domain.DeviceInfo, message string) {
+func (s *service) observeSyncEvent(apiKey string, ev domain.NotificationEvent, dev domain.DeviceInfo, message string) *domain.NotificationSync {
+	var status domain.SyncLogStatus
 	switch ev {
 	case domain.NotificationEventSyncStarted:
 		s.sessions.started(apiKey, dev)
+		return nil
 	case domain.NotificationEventSyncSuccess:
-		s.sessions.finish(apiKey, dev, domain.SyncLogStatusSuccess, message)
+		status = domain.SyncLogStatusSuccess
 	case domain.NotificationEventSyncFailed:
-		s.sessions.finish(apiKey, dev, domain.SyncLogStatusFailed, message)
+		status = domain.SyncLogStatusFailed
 	case domain.NotificationEventSyncError:
-		s.sessions.finish(apiKey, dev, domain.SyncLogStatusError, message)
+		status = domain.SyncLogStatusError
 	case domain.NotificationEventSyncCancelled:
-		s.sessions.finish(apiKey, dev, domain.SyncLogStatusCancelled, message)
+		status = domain.SyncLogStatusCancelled
+	default:
+		return nil
 	}
+
+	closed, wasOpen := s.sessions.finish(apiKey, dev, status, message)
+	if !wasOpen {
+		return nil
+	}
+	return notifiedSync(closed)
 }
 
 func (s *service) recordClosedSync(closed closedSync) {
@@ -90,12 +100,12 @@ func (s *service) writeSyncLog(ctx context.Context, closed closedSync) {
 	}
 }
 
-func (s *service) appliedTombstones(ctx context.Context, tx domain.SyncStoreReader, res *merge.Result, applied int) []merge.Tombstone {
+func (s *service) appliedTombstones(ctx context.Context, tx domain.SyncStoreReader, res *merge.Result, applied int) ([]merge.Tombstone, error) {
 	if applied == len(res.Tombstones) {
-		return res.Tombstones
+		return res.Tombstones, nil
 	}
 	if applied == 0 {
-		return nil
+		return nil, nil
 	}
 	keys := map[merge.Kind][]string{}
 	for _, tb := range res.Tombstones {
@@ -103,8 +113,7 @@ func (s *service) appliedTombstones(ctx context.Context, tx domain.SyncStoreRead
 	}
 	stored, err := tx.ItemsByKeys(ctx, keys)
 	if err != nil {
-		s.log.Debug().Err(err).Msg("could not tell which deletions were applied; the sync history leaves them out")
-		return nil
+		return nil, err
 	}
 	deletedNow := make(map[itemID]bool, len(stored))
 	for _, it := range stored {
@@ -112,7 +121,15 @@ func (s *service) appliedTombstones(ctx context.Context, tx domain.SyncStoreRead
 	}
 	return slices.DeleteFunc(slices.Clone(res.Tombstones), func(tb merge.Tombstone) bool {
 		return !deletedNow[itemID{tb.Kind, tb.Key}]
-	})
+	}), nil
+}
+
+func (s *service) countApplied(ctx context.Context, tx domain.SyncStoreReader, view *storeView, res *merge.Result, appliedTombstones int) domain.SyncChanges {
+	tombstones, err := s.appliedTombstones(ctx, tx, res, appliedTombstones)
+	if err != nil {
+		s.log.Debug().Err(err).Msg("could not tell which deletions were applied; the sync history leaves them out")
+	}
+	return countChanges(view, res.Writes, tombstones)
 }
 
 func countChanges(view *storeView, writes []*merge.Item, tombstones []merge.Tombstone) domain.SyncChanges {

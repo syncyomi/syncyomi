@@ -47,7 +47,7 @@ func (s *ntfySender) Send(ctx context.Context, payload domain.NotificationPayloa
 		headers["X-Click"] = ntfyHeader(payload.Link)
 	}
 
-	body := cutBytes(joinLines(payload.Summary, cause(payload), detail(payload)), ntfyBodyLimit)
+	body := cutBytes(joinLines(payload.Summary, cause(payload), changesLine(payload), detail(payload)), ntfyBodyLimit)
 
 	return s.post(ctx, d, outgoing{url: s.Settings.Webhook, headers: headers, body: []byte(body), delivered: onlyOK})
 }
@@ -65,11 +65,13 @@ func controlToSpace(r rune) rune {
 	return r
 }
 
+// ntfyPriority gives routine syncs ntfy's low priority, which already arrives without sound or vibration, so quiet delivery changes nothing here.
 func ntfyPriority(event domain.NotificationEvent) int {
 	switch event {
 	case domain.NotificationEventSyncFailed, domain.NotificationEventSyncError, domain.NotificationEventLoginBlocked:
 		return ntfyPriorityHigh
-	case domain.NotificationEventSyncStarted, domain.NotificationEventSyncSuccess, domain.NotificationEventSyncCancelled:
+	}
+	if isRoutine(event) {
 		return ntfyPriorityLow
 	}
 

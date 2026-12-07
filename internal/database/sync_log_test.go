@@ -252,8 +252,9 @@ func TestAPIRepo_DeleteRemovesTheSyncLog(t *testing.T) {
 func TestPostgresMigrationAddsTheSyncLog(t *testing.T) {
 	db := newTestPostgresDB(t)
 	insertTestAPIKey(t, db, "key1")
+	dropQuietRoutineColumn(t, db)
 	mustExec(t, db, `DROP TABLE sync_log`)
-	mustExec(t, db, fmt.Sprintf("UPDATE schema_migrations SET version = %d", len(postgresMigrations)-1))
+	mustExec(t, db, fmt.Sprintf("UPDATE schema_migrations SET version = %d", len(postgresMigrations)-2))
 
 	if err := db.migratePostgres(); err != nil {
 		t.Fatalf("migrate: %v", err)
@@ -339,8 +340,9 @@ func sqliteObjectSQL(t *testing.T, db *DB, table string) []string {
 func TestSQLiteMigratedSyncLogMatchesTheFreshSchema(t *testing.T) {
 	fresh := sqliteObjectSQL(t, newTestDB(t), "sync_log")
 	migrated := newTestDB(t)
+	dropQuietRoutineColumn(t, migrated)
 	mustExec(t, migrated, `DROP TABLE sync_log`)
-	mustExec(t, migrated, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-1))
+	mustExec(t, migrated, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-2))
 
 	if err := migrated.migrateSQLite(); err != nil {
 		t.Fatalf("migrate: %v", err)

@@ -15,21 +15,28 @@ type fakeNotificationService struct {
 	storeErr  error
 	updateErr error
 	deleteErr error
+	saved     []domain.Notification
 }
 
 func (f *fakeNotificationService) Find(context.Context, domain.NotificationQueryParams) ([]domain.Notification, int, error) {
-	return nil, 0, nil
+	return f.saved, len(f.saved), nil
 }
 
 func (f *fakeNotificationService) FindByID(context.Context, int) (*domain.Notification, error) {
 	return nil, nil
 }
 
-func (f *fakeNotificationService) Store(context.Context, domain.Notification) (*domain.Notification, error) {
+func (f *fakeNotificationService) Store(_ context.Context, n domain.Notification) (*domain.Notification, error) {
+	if f.storeErr == nil {
+		f.saved = append(f.saved, n)
+	}
 	return nil, f.storeErr
 }
 
-func (f *fakeNotificationService) Update(context.Context, domain.Notification) (*domain.Notification, error) {
+func (f *fakeNotificationService) Update(_ context.Context, n domain.Notification) (*domain.Notification, error) {
+	if f.updateErr == nil {
+		f.saved = []domain.Notification{n}
+	}
 	return nil, f.updateErr
 }
 
@@ -85,4 +92,37 @@ func TestNotificationHandler_deleteReturnsServiceError(t *testing.T) {
 	h.delete(rec, req)
 
 	assertErrorResponse(t, rec)
+}
+
+func listedQuietRoutine(t *testing.T, h *notificationHandler) []any {
+	t.Helper()
+	rec := httptest.NewRecorder()
+
+	h.list(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	var listed []map[string]any
+	if err := json.NewDecoder(rec.Body).Decode(&listed); err != nil {
+		t.Fatalf("decode list %q: %v", rec.Body.String(), err)
+	}
+	quiet := make([]any, 0, len(listed))
+	for _, target := range listed {
+		quiet = append(quiet, target["quiet_routine"])
+	}
+	return quiet
+}
+
+func TestNotificationHandler_QuietRoutineRoundTrips(t *testing.T) {
+	h := newNotificationHandler(encoder{}, &fakeNotificationService{})
+
+	h.store(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"name":"n","type":"WEBHOOK","quiet_routine":true}`)))
+
+	if got := listedQuietRoutine(t, h); len(got) != 1 || got[0] != true {
+		t.Errorf("quiet_routine after storing it on = %v, want [true]", got)
+	}
+
+	h.update(httptest.NewRecorder(), httptest.NewRequest(http.MethodPut, "/1", strings.NewReader(`{"id":1,"name":"n","type":"WEBHOOK"}`)))
+
+	if got := listedQuietRoutine(t, h); len(got) != 1 || got[0] != false {
+		t.Errorf("quiet_routine after an update that leaves it out = %v, want [false]", got)
+	}
 }

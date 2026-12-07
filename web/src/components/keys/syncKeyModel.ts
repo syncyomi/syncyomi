@@ -86,6 +86,7 @@ const isStaleRun = (status: SyncStatus, now: number): boolean => {
 export const keyHealth = (status: SyncStatus | null | undefined, now: number): KeyHealth => {
   if (status === undefined) return "unavailable";
   if (status === null) return "not-used";
+  if ((status.syncing ?? 0) > 0) return "syncing";
   switch (status.last_status) {
     case "running":
       return isStaleRun(status, now) ? "stalled" : "syncing";
@@ -133,6 +134,7 @@ export const statusSummary = (
     case "not-used":
       return sentence("Connect a device to start syncing.");
     case "syncing":
+      if (status.last_status !== "running") return sentence("Syncing now");
       return status.last_event_at
         ? { before: "Sync started ", time: status.last_event_at, after: fromDevice(device) }
         : sentence(`Syncing now${fromDevice(device)}`);

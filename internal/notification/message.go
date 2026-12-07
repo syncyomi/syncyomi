@@ -79,13 +79,14 @@ func pageFor(event domain.NotificationEvent) string {
 }
 
 func (o Options) samples(now time.Time) []domain.NotificationPayload {
-	sample := func(event domain.NotificationEvent, failure *domain.NotificationFailure) domain.NotificationPayload {
+	sample := func(event domain.NotificationEvent, failure *domain.NotificationFailure, sync *domain.NotificationSync) domain.NotificationPayload {
 		payload := o.prepare(event, domain.NotificationPayload{
 			Timestamp: now,
 			Key:       &domain.NotificationKey{Name: "phone"},
 			Device:    &domain.NotificationDevice{Name: "Pixel 9", AppName: "TachiyomiSY", AppVersion: "1.12.0"},
 			Protocol:  "v2",
 			Failure:   failure,
+			Sync:      sync,
 		})
 		payload.Title = testPrefix + payload.Title
 
@@ -93,8 +94,13 @@ func (o Options) samples(now time.Time) []domain.NotificationPayload {
 	}
 
 	return []domain.NotificationPayload{
-		sample(domain.NotificationEventSyncSuccess, nil),
-		sample(domain.NotificationEventSyncFailed, &domain.NotificationFailure{Detail: "Failed to sync: 502 Bad Gateway"}),
+		sample(domain.NotificationEventSyncSuccess, nil, &domain.NotificationSync{
+			Kind:          domain.SyncLogKindDelta,
+			DurationMS:    3200,
+			UploadedItems: 15,
+			Changes:       domain.SyncChanges{ChaptersChanged: 12, ChaptersRead: 12, MangaAdded: 2, CategoriesChanged: 1, CategoriesRenamed: 1},
+		}),
+		sample(domain.NotificationEventSyncFailed, &domain.NotificationFailure{Detail: "Failed to sync: 502 Bad Gateway"}, nil),
 	}
 }
 
@@ -114,15 +120,15 @@ func asIs(text string) string {
 func compose(payload domain.NotificationPayload, style wording) (title string, summary string) {
 	switch payload.Event {
 	case domain.NotificationEventSyncStarted:
-		return "Sync started", syncSentence(payload, "started syncing", style)
+		return "Sync started", syncSentence(payload, "started syncing", style, "")
 	case domain.NotificationEventSyncSuccess:
-		return "Sync completed", syncSentence(payload, "finished syncing", style)
+		return "Sync completed", syncSentence(payload, "finished syncing", style, timeTaken(payload.Sync))
 	case domain.NotificationEventSyncFailed:
-		return "Sync failed", syncSentence(payload, "could not sync", style)
+		return "Sync failed", syncSentence(payload, "could not sync", style, "")
 	case domain.NotificationEventSyncError:
-		return "Sync error", syncSentence(payload, "ran into an error while syncing", style)
+		return "Sync error", syncSentence(payload, "ran into an error while syncing", style, "")
 	case domain.NotificationEventSyncCancelled:
-		return "Sync cancelled", syncSentence(payload, "cancelled the sync", style)
+		return "Sync cancelled", syncSentence(payload, "cancelled the sync", style, "")
 	case domain.NotificationEventAppUpdateAvailable:
 		return "Update available", updateSentence(payload.Update, style)
 	case domain.NotificationEventPasswordChanged:
@@ -166,16 +172,24 @@ func canBecomeMentionOrLink(name string) bool {
 	return strings.ContainsAny(name, "@#/:.$<")
 }
 
-func syncSentence(payload domain.NotificationPayload, did string, style wording) string {
+func syncSentence(payload domain.NotificationPayload, did string, style wording, ending string) string {
 	device := unnamedDevice
 	if name := deviceName(payload); name != "" {
 		device = style.name(name)
 	}
 	if key := keyName(payload); key != "" {
-		return fmt.Sprintf("%s %s to %s.", device, did, style.name(key))
+		return fmt.Sprintf("%s %s to %s%s.", device, did, style.name(key), ending)
 	}
 
-	return fmt.Sprintf("%s %s.", device, did)
+	return fmt.Sprintf("%s %s%s.", device, did, ending)
+}
+
+func timeTaken(sync *domain.NotificationSync) string {
+	if sync == nil {
+		return ""
+	}
+
+	return " in " + formatDuration(sync.DurationMS)
 }
 
 func updateSentence(update *domain.NotificationUpdate, style wording) string {
@@ -325,6 +339,7 @@ type structuredParts struct {
 	Key        *domain.NotificationKey     `json:"key,omitempty"`
 	Device     *domain.NotificationDevice  `json:"device,omitempty"`
 	Failure    *domain.NotificationFailure `json:"failure,omitempty"`
+	Sync       *domain.NotificationSync    `json:"sync,omitempty"`
 	Update     *domain.NotificationUpdate  `json:"update,omitempty"`
 	LoginBlock *loginBlockPart             `json:"login_block,omitempty"`
 	Passkey    *domain.NotificationPasskey `json:"passkey,omitempty"`
@@ -342,6 +357,7 @@ func structured(payload domain.NotificationPayload) structuredParts {
 		Key:      payload.Key,
 		Device:   payload.Device,
 		Failure:  payload.Failure,
+		Sync:     payload.Sync,
 		Update:   payload.Update,
 		Passkey:  payload.Passkey,
 		Link:     payload.Link,

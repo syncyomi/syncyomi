@@ -77,6 +77,8 @@ func (m *mockSyncService) TrackSyncRequest(apiKey string, dev domain.DeviceInfo)
 	return sync.UntrackedRequest(m.ObserveSyncRequest(apiKey, dev))
 }
 
+func (m *mockSyncService) ForgetKey(string) {}
+
 func (m *mockSyncService) SyncProgress(ctx context.Context, apiKey string) ([]domain.SyncProgress, error) {
 	m.progressKey = apiKey
 	if m.adminErr != nil {

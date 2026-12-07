@@ -25,4 +25,5 @@ interface Notification {
   token?: string;
   api_key?: string;
   channel?: string;
+  quiet_routine?: boolean;
 }

@@ -187,7 +187,7 @@ func (s Server) Handler() http.Handler {
 
 			r.Route("/sync/admin", syncHandler.AdminRoutes)
 			r.Route("/config", newConfigHandler(encoder, s, s.config).Routes)
-			r.Route("/keys", newAPIKeyHandler(encoder, s.apiService).Routes)
+			r.Route("/keys", newAPIKeyHandler(encoder, s.apiService, s.syncService).Routes)
 			r.Route("/logs", newLogsHandler(s.config).Routes)
 			r.Route("/notification", newNotificationHandler(encoder, s.notificationService).Routes)
 			r.Route("/updates", newUpdateHandler(encoder, s.updateService).Routes)

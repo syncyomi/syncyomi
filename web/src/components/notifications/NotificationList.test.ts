@@ -105,6 +105,20 @@ describe("NotificationList", () => {
     expect(document.querySelectorAll("[data-type-option]")).toHaveLength(5);
   });
 
+  it("marks a quiet destination after its type, next to off", async () => {
+    notifications.getAll.mockResolvedValue([
+      destination({ id: 1, name: "Sync alerts", quiet_routine: true }),
+      destination({ id: 2, name: "Phone push", type: "NTFY", enabled: false, quiet_routine: true }),
+      destination({ id: 3, name: "Loud hook", type: "WEBHOOK", quiet_routine: false }),
+    ]);
+
+    await mountList();
+
+    expect(cardFor("Sync alerts").textContent).toContain("Discord · quiet");
+    expect(cardFor("Phone push").textContent).toContain("ntfy · quiet · off");
+    expect(cardFor("Loud hook").textContent).not.toContain("quiet");
+  });
+
   it("turns a destination off at once and back on when saving fails", async () => {
     notifications.getAll.mockResolvedValue([destination()]);
     let reject: (error: Error) => void = () => {};

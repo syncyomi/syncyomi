@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { progressQuery, reloadNewestSyncLogPage, syncKeys } from "@/api/syncQueries";
-import { syncActivityStamp } from "./syncHistoryModel";
+import { progressQuery, reloadSyncLog, syncKeys } from "@/api/syncQueries";
+import { hasNewSyncHistory } from "./syncHistoryModel";
 import {
   progressPollInterval,
   syncAnnouncement,
@@ -9,6 +9,8 @@ import {
   trackWork,
   type EstimateState,
 } from "./syncProgressModel";
+
+const MAX_FAILED_POLLS = 3;
 
 export interface KeySyncProgress {
   readonly syncs: ComputedRef<readonly SyncProgress[]>;
@@ -25,6 +27,7 @@ export const useSyncProgress = (
   const listed = shallowRef<readonly SyncProgress[]>([]);
   const estimates = shallowRef<ReadonlyMap<string, EstimateState>>(new Map());
   const announcement = ref("");
+  let failedPolls = 0;
 
   const query = useQuery({
     ...progressQuery(key),
@@ -33,17 +36,32 @@ export const useSyncProgress = (
   });
 
   const refreshAfterSync = async () => {
-    const before = syncActivityStamp(status.value);
+    const before = status.value;
     void queryClient.invalidateQueries({ queryKey: syncKeys.devices(key) });
     await queryClient.invalidateQueries({ queryKey: syncKeys.status(key) });
-    if (syncActivityStamp(status.value) === before) void reloadNewestSyncLogPage(queryClient, key);
+    if (!hasNewSyncHistory(before, status.value)) void reloadSyncLog(queryClient, key);
   };
 
   watch(
-    [() => query.data.value, () => query.isError.value, () => query.dataUpdatedAt.value] as const,
+    [
+      () => query.data.value,
+      () => query.isError.value,
+      () => query.dataUpdatedAt.value,
+      () => query.errorUpdateCount.value,
+    ] as const,
     ([data, failed, at]) => {
+      if (failed) {
+        failedPolls += 1;
+        if (failedPolls >= MAX_FAILED_POLLS && listed.value.length > 0) {
+          listed.value = [];
+          estimates.value = new Map();
+          void queryClient.invalidateQueries({ queryKey: syncKeys.status(key) });
+        }
+        return;
+      }
+      failedPolls = 0;
       const previous = listed.value;
-      const current = failed ? [] : (data?.syncs ?? []);
+      const current = data?.syncs ?? [];
       listed.value = current;
 
       const next = new Map<string, EstimateState>();

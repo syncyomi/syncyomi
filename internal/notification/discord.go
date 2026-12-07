@@ -28,10 +28,14 @@ const (
 	discordYellow = 0xffff00
 )
 
+// discordSilent is the SUPPRESS_NOTIFICATIONS message flag, which posts without a push or desktop notification.
+const discordSilent = 1 << 12
+
 type discordMessage struct {
 	Username        string                 `json:"username"`
 	Embeds          []discordEmbed         `json:"embeds"`
 	AllowedMentions discordAllowedMentions `json:"allowed_mentions"`
+	Flags           int                    `json:"flags,omitempty"`
 }
 
 type discordAllowedMentions struct {
@@ -77,11 +81,16 @@ func NewDiscordSender(log zerolog.Logger, settings domain.Notification, version 
 func (a *discordSender) Send(ctx context.Context, payload domain.NotificationPayload) error {
 	d := newDelivery(a.log, payload.Event, urlSecrets(a.Settings.Webhook)...)
 
-	body, err := json.Marshal(discordMessage{
+	message := discordMessage{
 		Username:        discordUsername,
 		Embeds:          []discordEmbed{a.buildEmbed(payload)},
 		AllowedMentions: discordAllowedMentions{Parse: []string{}},
-	})
+	}
+	if isQuiet(a.Settings, payload.Event) {
+		message.Flags = discordSilent
+	}
+
+	body, err := json.Marshal(message)
 	if err != nil {
 		return d.fail("could not marshal data", err, "")
 	}
@@ -139,6 +148,9 @@ func discordFields(payload domain.NotificationPayload) []discordField {
 		inline("Key", discordName(key))
 	}
 	inline("App", discordText(appLabel(payload.Device), discordFieldLimit))
+	if changes := changesLine(payload); changes != "" {
+		fields = append(fields, discordField{Name: "Changes", Value: discordText(changes, discordFieldLimit)})
+	}
 
 	if raw := detail(payload); raw != "" {
 		room := discordFieldLimit - utf8.RuneCountInString(discordCodeOpen+discordCodeClose)

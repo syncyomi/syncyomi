@@ -36,6 +36,24 @@ func (s *service) syncNotification(ctx context.Context, apiKey string, event dom
 	return payload
 }
 
+func notifiedSync(closed closedSync) *domain.NotificationSync {
+	if !closed.sawRequest {
+		return nil
+	}
+
+	sync := &domain.NotificationSync{
+		DurationMS:    closed.entry.DurationMS,
+		UploadedItems: closed.entry.UploadedItems,
+		SentItems:     closed.entry.SentItems,
+		Changes:       closed.entry.Changes,
+	}
+	if closed.hasMerged {
+		sync.Kind = closed.entry.Kind
+	}
+
+	return sync
+}
+
 func endedWithoutSyncing(event domain.NotificationEvent) bool {
 	switch event {
 	case domain.NotificationEventSyncFailed, domain.NotificationEventSyncError, domain.NotificationEventSyncCancelled:

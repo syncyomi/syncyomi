@@ -30,6 +30,7 @@ jobs:
     outputs:
       app: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' || steps.filter.outputs.go == 'true' || steps.filter.outputs.packaging == 'true' }}
       binaries: ${{ github.event_name != 'pull_request' || steps.filter.outputs.go == 'true' || steps.filter.outputs.packaging == 'true' }}
+      go_tests: ${{ github.event_name != 'pull_request' || steps.filter.outputs.go == 'true' || steps.filter.outputs.packaging == 'true' || steps.filter.outputs.shared_fixtures == 'true' }}
       all_platforms: ${{ github.event_name != 'pull_request' || steps.filter.outputs.packaging == 'true' }}
     steps:
       - name: Sort the changed files
@@ -47,6 +48,8 @@ jobs:
               - "internal/**"
               - "pkg/**"
               - "proto/**"
+            shared_fixtures:
+              - "web/src/**/*.cases.json"
             packaging:
               - ".goreleaser.yml"
               - "ci.Dockerfile"
@@ -181,7 +184,7 @@ jobs:
     name: Test
     runs-on: ubuntu-26.04
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.binaries != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.go_tests != 'false' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7

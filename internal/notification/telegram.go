@@ -23,10 +23,11 @@ const (
 )
 
 type telegramMessage struct {
-	ChatID             string              `json:"chat_id"`
-	Text               string              `json:"text"`
-	ParseMode          string              `json:"parse_mode"`
-	LinkPreviewOptions telegramLinkPreview `json:"link_preview_options"`
+	ChatID              string              `json:"chat_id"`
+	Text                string              `json:"text"`
+	ParseMode           string              `json:"parse_mode"`
+	LinkPreviewOptions  telegramLinkPreview `json:"link_preview_options"`
+	DisableNotification bool                `json:"disable_notification,omitempty"`
 }
 
 type telegramLinkPreview struct {
@@ -53,10 +54,11 @@ func (s *telegramSender) Send(ctx context.Context, payload domain.NotificationPa
 	d := newDelivery(s.log, payload.Event, tokenSecrets(s.Settings.Token)...)
 
 	body, err := json.Marshal(telegramMessage{
-		ChatID:             s.Settings.Channel,
-		Text:               telegramText(payload),
-		ParseMode:          "HTML",
-		LinkPreviewOptions: telegramLinkPreview{IsDisabled: true},
+		ChatID:              s.Settings.Channel,
+		Text:                telegramText(payload),
+		ParseMode:           "HTML",
+		LinkPreviewOptions:  telegramLinkPreview{IsDisabled: true},
+		DisableNotification: isQuiet(s.Settings, payload.Event),
 	})
 	if err != nil {
 		return d.fail("could not marshal data", err, "")
@@ -81,6 +83,7 @@ func telegramText(payload domain.NotificationPayload) string {
 		styledSummary(payload, style),
 		telegramEscape(cause(payload), telegramCauseLimit),
 		telegramNames(payload),
+		telegramChanges(payload),
 	)
 
 	link := ""
@@ -108,6 +111,15 @@ func telegramNames(payload domain.NotificationPayload) string {
 	}
 
 	return strings.Join(names, " · ")
+}
+
+func telegramChanges(payload domain.NotificationPayload) string {
+	line := changesLine(payload)
+	if line == "" {
+		return ""
+	}
+
+	return "Changes: " + telegramEscape(line, telegramSummaryLimit)
 }
 
 // telegramName shows a name as code when Telegram would otherwise turn it into a mention, hashtag, command or link.

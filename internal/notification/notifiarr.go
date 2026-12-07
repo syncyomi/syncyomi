@@ -19,6 +19,7 @@ type notifiarrMessageData struct {
 	Message   string                   `json:"message"`
 	Event     domain.NotificationEvent `json:"event"`
 	Timestamp time.Time                `json:"timestamp"`
+	Quiet     bool                     `json:"quiet,omitempty"`
 	structuredParts
 }
 
@@ -48,6 +49,7 @@ func (s *notifiarrSender) Send(ctx context.Context, payload domain.NotificationP
 			Message:         summaryWithCause(payload),
 			Event:           payload.Event,
 			Timestamp:       payload.Timestamp.UTC(),
+			Quiet:           isQuiet(s.Settings, payload.Event),
 			structuredParts: structured(payload),
 		},
 	})

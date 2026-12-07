@@ -270,7 +270,7 @@ describe("KeySyncHistory", () => {
     expect(section().querySelector("ul")?.getAttribute("aria-busy")).toBe("false");
   });
 
-  it("reloads only the newest page when the key's status changes", async () => {
+  it("keeps the earlier pages the person loaded when the key's status changes", async () => {
     sync.log.mockImplementation((_key: string, { before }: { before?: number }) =>
       Promise.resolve(before === 2 ? page([entry(1)]) : page([entry(3), entry(2)], 2)),
     );
@@ -279,12 +279,39 @@ describe("KeySyncHistory", () => {
     await flushPromises();
     expect(rows()).toHaveLength(3);
     sync.log.mockClear();
+    sync.log.mockImplementation((_key: string, { before }: { before?: number }) =>
+      Promise.resolve(before === 3 ? page([entry(2), entry(1)]) : page([entry(4), entry(3)], 3)),
+    );
 
     props.status = status({ last_event_at: "2026-12-07T14:59:00Z", seq: 5 });
     await flushPromises();
 
-    expect(sync.log).toHaveBeenCalledExactlyOnceWith("key1", { filter: "all" });
-    expect(rows()).toHaveLength(2);
+    expect(sync.log.mock.calls).toEqual([
+      ["key1", { filter: "all" }],
+      ["key1", { filter: "all", before: 3 }],
+    ]);
+    expect(rows()).toHaveLength(4);
+  });
+
+  it("reloads at most five pages when the key's status changes", async () => {
+    const PAGES = 7;
+    sync.log.mockImplementation((_key: string, { before }: { before?: number }) => {
+      const id = before === undefined ? PAGES : before - 1;
+      return Promise.resolve(page([entry(id)], id > 1 ? id : null));
+    });
+    const props = await mountHistory();
+    for (let loaded = 1; loaded < PAGES; loaded += 1) {
+      findButton("Show earlier syncs", section()).click();
+      await flushPromises();
+    }
+    expect(rows()).toHaveLength(PAGES);
+    sync.log.mockClear();
+
+    props.status = status({ last_event_at: "2026-12-07T14:59:00Z", seq: 5 });
+    await flushPromises();
+
+    expect(sync.log).toHaveBeenCalledTimes(5);
+    expect(rows()).toHaveLength(5);
     expect(buttonLabels()).toContain("Show earlier syncs");
   });
 
@@ -385,6 +412,48 @@ describe("KeySyncHistory", () => {
 
     expect(sync.log).toHaveBeenCalledTimes(2);
     expect(rows()).toHaveLength(2);
+  });
+
+  it("waits for a running sync to end before loading the history again", async () => {
+    sync.log.mockResolvedValue(page([entry(1)]));
+    const props = await mountHistory({ status: status({ syncing: 1, last_event: "SYNC_STARTED", last_status: "running" }) });
+    sync.log.mockClear();
+
+    for (const seq of [5, 6, 7]) {
+      props.status = status({ syncing: 1, last_synced_at: `2026-12-07T14:5${seq}:00Z`, seq });
+      await flushPromises();
+    }
+    expect(sync.log).not.toHaveBeenCalled();
+
+    sync.log.mockResolvedValue(page([entry(2), entry(1)]));
+    props.status = status({ syncing: 0, last_event_at: "2026-12-07T14:59:00Z", seq: 7 });
+    await flushPromises();
+
+    expect(sync.log).toHaveBeenCalledTimes(1);
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("loads the history again when a running sync ends without another event", async () => {
+    sync.log.mockResolvedValue(page([entry(1)]));
+    const running = status({ syncing: 1 });
+    const props = await mountHistory({ status: running });
+    sync.log.mockClear();
+
+    props.status = { ...running, syncing: 0 };
+    await flushPromises();
+
+    expect(sync.log).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads the history again when one of two running syncs ends", async () => {
+    sync.log.mockResolvedValue(page([entry(1)]));
+    const props = await mountHistory({ status: status({ syncing: 2 }) });
+    sync.log.mockClear();
+
+    props.status = status({ syncing: 1, last_event_at: "2026-12-07T14:59:00Z", seq: 5 });
+    await flushPromises();
+
+    expect(sync.log).toHaveBeenCalledTimes(1);
   });
 
   it("does not load twice when the status arrives after the history", async () => {

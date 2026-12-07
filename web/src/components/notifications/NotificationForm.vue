@@ -74,6 +74,19 @@
         </Field>
         <FieldError v-if="errors.events" :id="errorId('events')" role="none">{{ errors.events }}</FieldError>
       </FieldSet>
+
+      <Field class="has-[>[data-slot=field-content]]:items-center" orientation="horizontal">
+        <FieldContent>
+          <FieldLabel :for="quietId">Deliver routine syncs quietly</FieldLabel>
+          <FieldDescription :id="quietHintId">Started, completed and cancelled syncs make no sound.</FieldDescription>
+        </FieldContent>
+        <Switch
+          :id="quietId"
+          :aria-describedby="quietHintId"
+          :model-value="draft.quiet_routine"
+          @update:model-value="draft.quiet_routine = Boolean($event)"
+        />
+      </Field>
     </div>
 
     <div class="flex shrink-0 flex-col gap-3 border-t px-4 py-4 sm:px-6">
@@ -144,8 +157,17 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import SecretInput from "@/components/common/SecretInput.vue";
 import { describeDeliveryError } from "./deliveryError";
@@ -188,6 +210,8 @@ const helpId = (key: InputKey) => `${idPrefix}-${key}-help`;
 const eventId = (event: NotificationEvent) => `${idPrefix}-event-${event}`;
 
 const allEventsId = `${idPrefix}-event-all`;
+const quietId = `${idPrefix}-quiet`;
+const quietHintId = `${idPrefix}-quiet-help`;
 
 const allEvents = computed(() => {
   if (draft.events.length === 0) return false;

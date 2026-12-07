@@ -140,10 +140,11 @@ func TestService_TestSendsTwoStructuredSamples(t *testing.T) {
 		"version": 2,
 		"event": "SYNC_SUCCESS",
 		"subject": "Test: Sync completed",
-		"message": "Pixel 9 finished syncing to phone.",
+		"message": "Pixel 9 finished syncing to phone in 3.2 s.",
 		"protocol": "v2",
 		"key": {"name": "phone"},
 		"device": {"name": "Pixel 9", "app_name": "TachiyomiSY", "app_version": "1.12.0"},
+		"sync": {"kind": "delta", "duration_ms": 3200, "uploaded_items": 15, "sent_items": 0, "changes": `+sampleChangesJSON+`},
 		"link": "https://sync.example.com/keys"
 	}`)
 	assertJSON(t, []byte(withoutTimestamp(t, bodies["SYNC_FAILED"])), `{
@@ -393,4 +394,34 @@ func TestService_SendIsSafeWhileTargetsChange(t *testing.T) {
 		}
 	}
 	closeWithin(t, s)
+}
+
+func TestService_TestSendsOnlyTheCompletedSampleQuietly(t *testing.T) {
+	var (
+		mu    sync.Mutex
+		quiet = map[string]any{}
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode: %v", err)
+		}
+		event, _ := body["event"].(string)
+		mu.Lock()
+		quiet[event] = body["quiet"]
+		mu.Unlock()
+	}))
+	t.Cleanup(srv.Close)
+	s := newTestService(&fakeNotificationRepo{})
+
+	err := s.Test(t.Context(), domain.Notification{Name: "hook", Type: domain.NotificationTypeWebhook, Webhook: srv.URL, QuietRoutine: true})
+
+	if err != nil {
+		t.Fatalf("Test: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(quiet) != 2 || quiet["SYNC_SUCCESS"] != true || quiet["SYNC_FAILED"] != nil {
+		t.Errorf("quiet by sample = %v, want only the completed sync delivered quietly", quiet)
+	}
 }

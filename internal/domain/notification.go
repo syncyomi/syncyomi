@@ -20,25 +20,26 @@ type NotificationSender interface {
 }
 
 type Notification struct {
-	ID        int              `json:"id"`
-	Name      string           `json:"name"`
-	Type      NotificationType `json:"type"`
-	Enabled   bool             `json:"enabled"`
-	Events    []string         `json:"events"`
-	Token     string           `json:"token"`
-	APIKey    string           `json:"api_key"`
-	Webhook   string           `json:"webhook"`
-	Title     string           `json:"title"`
-	Icon      string           `json:"icon"`
-	Username  string           `json:"username"`
-	Host      string           `json:"host"`
-	Password  string           `json:"password"`
-	Channel   string           `json:"channel"`
-	Rooms     string           `json:"rooms"`
-	Targets   string           `json:"targets"`
-	Devices   string           `json:"devices"`
-	CreatedAt time.Time        `json:"created_at"`
-	UpdatedAt time.Time        `json:"updated_at"`
+	ID           int              `json:"id"`
+	Name         string           `json:"name"`
+	Type         NotificationType `json:"type"`
+	Enabled      bool             `json:"enabled"`
+	Events       []string         `json:"events"`
+	Token        string           `json:"token"`
+	APIKey       string           `json:"api_key"`
+	Webhook      string           `json:"webhook"`
+	Title        string           `json:"title"`
+	Icon         string           `json:"icon"`
+	Username     string           `json:"username"`
+	Host         string           `json:"host"`
+	Password     string           `json:"password"`
+	Channel      string           `json:"channel"`
+	Rooms        string           `json:"rooms"`
+	Targets      string           `json:"targets"`
+	Devices      string           `json:"devices"`
+	QuietRoutine bool             `json:"quiet_routine"`
+	CreatedAt    time.Time        `json:"created_at"`
+	UpdatedAt    time.Time        `json:"updated_at"`
 }
 
 type NotificationPayload struct {
@@ -50,6 +51,7 @@ type NotificationPayload struct {
 	Device     *NotificationDevice
 	Protocol   string
 	Failure    *NotificationFailure
+	Sync       *NotificationSync
 	Update     *NotificationUpdate
 	LoginBlock *NotificationLoginBlock
 	Passkey    *NotificationPasskey
@@ -70,6 +72,14 @@ type NotificationDevice struct {
 type NotificationFailure struct {
 	Cause  string `json:"cause,omitempty"`
 	Detail string `json:"detail,omitempty"`
+}
+
+type NotificationSync struct {
+	Kind          SyncLogKind `json:"kind,omitempty"`
+	DurationMS    int64       `json:"duration_ms"`
+	UploadedItems int         `json:"uploaded_items"`
+	SentItems     int         `json:"sent_items"`
+	Changes       SyncChanges `json:"changes"`
 }
 
 type NotificationUpdate struct {

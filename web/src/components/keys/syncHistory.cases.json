@@ -1,0 +1,78 @@
+{
+  "changes": [
+    {
+      "name": "lists what changed in a fixed order",
+      "changes": { "categories_renamed": 1, "manga_added": 2, "chapters_read": 12 },
+      "line": "12 chapters read · 2 manga added · 1 category renamed",
+      "short": "12 chapters read · 2 manga added · 1 category renamed"
+    },
+    {
+      "name": "uses the singular for one",
+      "changes": { "chapters_read": 1, "chapters_added": 1, "categories_added": 1, "categories_removed": 1 },
+      "line": "1 chapter read · 1 chapter added · 1 category added · 1 category removed",
+      "short": "1 chapter read · 1 chapter added · 1 category added · 1 category removed"
+    },
+    {
+      "name": "uses the plural for several",
+      "changes": { "manga_removed": 3, "chapters_added": 40, "categories_added": 2, "categories_removed": 2 },
+      "line": "3 manga removed · 40 chapters added · 2 categories added · 2 categories removed",
+      "short": "3 manga removed · 40 chapters added · 2 categories added · 2 categories removed"
+    },
+    {
+      "name": "keeps manga the same for one and several",
+      "changes": { "manga_added": 1, "manga_removed": 1 },
+      "line": "1 manga added · 1 manga removed",
+      "short": "1 manga added · 1 manga removed"
+    },
+    {
+      "name": "a notification stops after four kinds",
+      "changes": { "chapters_read": 5, "manga_added": 1, "manga_removed": 2, "chapters_added": 9, "categories_added": 1 },
+      "line": "5 chapters read · 1 manga added · 2 manga removed · 9 chapters added · 1 category added",
+      "short": "5 chapters read · 1 manga added · 2 manga removed · 9 chapters added and more"
+    },
+    {
+      "name": "groups large numbers",
+      "changes": { "chapters_added": 12345, "chapters_read": 1000 },
+      "line": "1,000 chapters read · 12,345 chapters added",
+      "short": "1,000 chapters read · 12,345 chapters added"
+    },
+    {
+      "name": "a notification stops after four kinds when every kind changed",
+      "changes": { "chapters_read": 1, "manga_added": 1, "manga_removed": 1, "chapters_added": 1, "categories_added": 1, "categories_renamed": 1, "categories_removed": 1 },
+      "line": "1 chapter read · 1 manga added · 1 manga removed · 1 chapter added · 1 category added · 1 category renamed · 1 category removed",
+      "short": "1 chapter read · 1 manga added · 1 manga removed · 1 chapter added and more"
+    },
+    {
+      "name": "leaves out the kinds it does not list",
+      "changes": { "manga_changed": 4, "chapters_changed": 7, "chapters_removed": 1, "categories_changed": 2, "history_changed": 9, "other_changed": 3 },
+      "line": "",
+      "short": ""
+    },
+    {
+      "name": "leaves out a kind whose count is zero",
+      "changes": { "chapters_read": 0, "manga_added": 3, "manga_removed": 0, "chapters_added": 0, "categories_added": 0, "categories_renamed": 0, "categories_removed": 1 },
+      "line": "3 manga added · 1 category removed",
+      "short": "3 manga added · 1 category removed"
+    },
+    {
+      "name": "is empty when nothing changed",
+      "changes": {},
+      "line": "",
+      "short": ""
+    }
+  ],
+  "durations": [
+    { "ms": 0, "text": "0 ms" },
+    { "ms": 8, "text": "8 ms" },
+    { "ms": 999, "text": "999 ms" },
+    { "ms": 1000, "text": "1.0 s" },
+    { "ms": 3200, "text": "3.2 s" },
+    { "ms": 3299, "text": "3.2 s" },
+    { "ms": 59999, "text": "59.9 s" },
+    { "ms": 60000, "text": "1 min" },
+    { "ms": 65000, "text": "1 min 5 s" },
+    { "ms": 65999, "text": "1 min 5 s" },
+    { "ms": 3725000, "text": "62 min 5 s" },
+    { "ms": -5, "text": "0 ms" }
+  ]
+}

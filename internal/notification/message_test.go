@@ -31,6 +31,36 @@ func TestCompose(t *testing.T) {
 			wantSummary: "Pixel 9 finished syncing to phone.",
 		},
 		{
+			name:        "sync completed in a known time",
+			payload:     domain.NotificationPayload{Event: domain.NotificationEventSyncSuccess, Device: pixel, Key: phone, Sync: &domain.NotificationSync{DurationMS: 3200}},
+			wantTitle:   "Sync completed",
+			wantSummary: "Pixel 9 finished syncing to phone in 3.2 s.",
+		},
+		{
+			name:        "sync completed in a known time without a key name",
+			payload:     domain.NotificationPayload{Event: domain.NotificationEventSyncSuccess, Device: pixel, Sync: &domain.NotificationSync{DurationMS: 65000}},
+			wantTitle:   "Sync completed",
+			wantSummary: "Pixel 9 finished syncing in 1 min 5 s.",
+		},
+		{
+			name:        "sync failed after a known time",
+			payload:     domain.NotificationPayload{Event: domain.NotificationEventSyncFailed, Device: pixel, Key: phone, Sync: &domain.NotificationSync{DurationMS: 3200}},
+			wantTitle:   "Sync failed",
+			wantSummary: "Pixel 9 could not sync to phone.",
+		},
+		{
+			name:        "sync error after a known time",
+			payload:     domain.NotificationPayload{Event: domain.NotificationEventSyncError, Device: pixel, Key: phone, Sync: &domain.NotificationSync{DurationMS: 3200}},
+			wantTitle:   "Sync error",
+			wantSummary: "Pixel 9 ran into an error while syncing to phone.",
+		},
+		{
+			name:        "sync cancelled after a known time",
+			payload:     domain.NotificationPayload{Event: domain.NotificationEventSyncCancelled, Device: pixel, Key: phone, Sync: &domain.NotificationSync{DurationMS: 3200}},
+			wantTitle:   "Sync cancelled",
+			wantSummary: "Pixel 9 cancelled the sync to phone.",
+		},
+		{
 			name:        "sync failed",
 			payload:     domain.NotificationPayload{Event: domain.NotificationEventSyncFailed, Device: pixel, Key: phone},
 			wantTitle:   "Sync failed",

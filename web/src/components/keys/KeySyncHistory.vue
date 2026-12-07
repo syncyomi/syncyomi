@@ -84,7 +84,7 @@ import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { focusElement } from "@/lib/focus";
-import { reloadNewestSyncLogPage, syncLogQuery } from "@/api/syncQueries";
+import { reloadSyncLog, syncLogQuery } from "@/api/syncQueries";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
@@ -96,9 +96,9 @@ import {
   SYNC_LOG_FILTERS,
   formatSyncDuration,
   hasOlderMethodDevice,
+  hasNewSyncHistory,
   hasOnlyOlderMethodDevices,
   isSyncLogFilter,
-  syncActivityStamp,
   syncDetail,
   syncDeviceLabel,
   syncHistoryEmptyText,
@@ -151,9 +151,9 @@ const showEarlier = async () => {
 };
 
 watch(
-  () => syncActivityStamp(props.status),
-  (_stamp, previous) => {
-    if (previous !== undefined) void reloadNewestSyncLogPage(queryClient, props.keyValue);
+  () => props.status,
+  (current, previous) => {
+    if (hasNewSyncHistory(previous, current)) void reloadSyncLog(queryClient, props.keyValue);
   },
 );
 </script>

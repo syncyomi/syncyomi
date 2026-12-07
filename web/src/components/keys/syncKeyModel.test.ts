@@ -71,6 +71,10 @@ describe("keyHealth", () => {
     [status({ last_status: "error" }), "failed"],
     [status({ last_status: "cancelled" }), "cancelled"],
     [status({ last_status: "", last_synced_at: null, last_event_at: null }), "not-used"],
+    [status({ last_status: "", last_synced_at: null, last_event_at: null, syncing: 0 }), "not-used"],
+    [status({ last_status: "", last_synced_at: null, last_event_at: null, syncing: 1 }), "syncing"],
+    [status({ last_status: "error", syncing: 1 }), "syncing"],
+    [status({ last_status: "running", last_event_at: minutesAgo(31), syncing: 1 }), "syncing"],
   ] as const)("maps %o to %s", (input, health) => {
     expect(keyHealth(input, NOW)).toBe(health);
   });
@@ -151,6 +155,12 @@ describe("statusSummary", () => {
       time: minutesAgo(2),
       after: " from Pixel 9",
     });
+  });
+
+  it("does not date a sync by the previous one before its start is reported", () => {
+    const finished = status({ last_status: "success", last_event_at: minutesAgo(30), syncing: 1 });
+
+    expect(statusSummary(finished, "syncing", [])).toEqual({ before: "Syncing now", time: null, after: "" });
   });
 
   it("says an unfinished sync did not finish", () => {

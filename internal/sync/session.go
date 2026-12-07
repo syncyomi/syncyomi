@@ -40,6 +40,7 @@ type closedSync struct {
 	apiKey     string
 	entry      domain.SyncLogEntry
 	sawRequest bool
+	hasMerged  bool
 }
 
 type syncSession struct {
@@ -95,6 +96,7 @@ func (s *syncSession) close(apiKey string, status domain.SyncLogStatus, message 
 	return closedSync{
 		apiKey:     apiKey,
 		sawRequest: s.sawRequest,
+		hasMerged:  s.hasMerged,
 		entry: domain.SyncLogEntry{
 			DeviceID:      s.deviceID,
 			DeviceName:    s.deviceName,
@@ -155,16 +157,30 @@ func (t *sessionTracker) makeRoomLocked(apiKey string) []closedSync {
 	sessions := t.open[apiKey]
 	var evicted []closedSync
 	for len(sessions) >= maxOpenSessionsPerKey {
-		oldest := ""
+		victim := ""
 		for key, s := range sessions {
-			if oldest == "" || s.startedAt.Before(sessions[oldest].startedAt) {
-				oldest = key
+			if victim == "" || s.evictsBefore(sessions[victim]) {
+				victim = key
 			}
 		}
-		evicted = append(evicted, sessions[oldest].abandon(apiKey)...)
-		delete(sessions, oldest)
+		evicted = append(evicted, sessions[victim].abandon(apiKey)...)
+		delete(sessions, victim)
 	}
 	return evicted
+}
+
+func (s *syncSession) evictionRank() int {
+	switch {
+	case s.inFlight > 0:
+		return 2
+	case s.hasMerged || s.startReported:
+		return 1
+	}
+	return 0
+}
+
+func (s *syncSession) evictsBefore(o *syncSession) bool {
+	return cmp.Or(cmp.Compare(s.evictionRank(), o.evictionRank()), s.lastActiveAt.Compare(o.lastActiveAt)) < 0
 }
 
 func (t *sessionTracker) observe(apiKey string, dev domain.DeviceInfo, update func(*syncSession)) {
@@ -204,15 +220,20 @@ func (t *sessionTracker) openRequest(apiKey string, dev domain.DeviceInfo) (sess
 }
 
 func (t *sessionTracker) merged(apiKey string, dev domain.DeviceInfo, o mergeObservation) {
-	t.observe(apiKey, dev, func(s *syncSession) {
-		s.sawRequest = true
-		s.hasMerged = true
-		s.full = s.full || o.full
-		s.uploadedItems += o.uploadedItems
-		s.sentItems += o.sentItems
-		s.bytesReceived += o.bytesReceived
-		s.changes = s.changes.Plus(o.changes)
-	})
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s := t.open[apiKey][sessionDeviceKey(dev)]
+	if s == nil {
+		return
+	}
+	s.lastActiveAt = t.now()
+	s.sawRequest = true
+	s.hasMerged = true
+	s.full = s.full || o.full
+	s.uploadedItems += o.uploadedItems
+	s.sentItems += o.sentItems
+	s.bytesReceived += o.bytesReceived
+	s.changes = s.changes.Plus(o.changes)
 }
 
 // started treats a second start report as a new sync, because a client that crashed never reports the end of the first.
@@ -234,24 +255,26 @@ func (t *sessionTracker) started(apiKey string, dev domain.DeviceInfo) {
 	t.emit(append(closed, evicted...))
 }
 
-func (t *sessionTracker) finish(apiKey string, dev domain.DeviceInfo, status domain.SyncLogStatus, message string) {
+func (t *sessionTracker) finish(apiKey string, dev domain.DeviceInfo, status domain.SyncLogStatus, message string) (closed closedSync, wasOpen bool) {
 	if !isTrackable(apiKey, dev) {
-		return
+		return closedSync{}, false
 	}
 	t.mu.Lock()
 	now := t.now()
 	device := sessionDeviceKey(dev)
 	session := t.open[apiKey][device]
-	if session == nil {
+	wasOpen = session != nil
+	if !wasOpen {
 		session = &syncSession{deviceID: device, startedAt: now}
 	}
 	if name := domain.CleanDeviceLabel(dev.Name); name != "" {
 		session.deviceName = name
 	}
 	t.removeLocked(apiKey, device)
-	closed := session.close(apiKey, status, failureMessage(status, message), now)
+	closed = session.close(apiKey, status, failureMessage(status, message), now)
 	t.mu.Unlock()
 	t.onClosed(closed)
+	return closed, wasOpen
 }
 
 func (t *sessionTracker) removeLocked(apiKey, device string) {
