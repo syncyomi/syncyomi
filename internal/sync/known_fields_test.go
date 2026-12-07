@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/SyncYomi/SyncYomi/internal/backup"
@@ -437,4 +438,102 @@ func TestKnownFields_TheSyncHistoryCountsTheSameChanges(t *testing.T) {
 			}
 		})
 	}
+}
+
+func fullClientMangaAt(url string) *pb.BackupManga {
+	manga := fullClientLibrary().BackupManga[0]
+	manga.Url, manga.Title = url, url
+	return manga
+}
+
+func limitedClientEditAt(url string) *pb.BackupManga {
+	manga := limitedClientEdit().BackupManga[0]
+	manga.Url = url
+	return manga
+}
+
+func oneMangaPerPart(t *testing.T, count int) []*pb.BackupManga {
+	t.Helper()
+	byPart := make([]*pb.BackupManga, count)
+	found := 0
+	for i := 0; found < count; i++ {
+		if i > 1000 {
+			t.Fatalf("no manga url landed in every one of %d parts", count)
+		}
+		manga := fullClientMangaAt("/m" + strconv.Itoa(i))
+		if index := partOf(manga, count).Index; byPart[index] == nil {
+			byPart[index] = manga
+			found++
+		}
+	}
+	return byPart
+}
+
+func TestKnownFields_EachPartOfOneSyncFollowsItsOwnHeader(t *testing.T) {
+	const count = 3
+	seeded := oneMangaPerPart(t, count)
+	svc, _ := newTestService(t)
+	seed := sync2(t, svc, "phone", 0, true, library(nil, seeded...))
+	before := make([][]byte, count)
+	for index, manga := range seeded {
+		before[index] = storedPayload(t, svc, merge.KindManga, mangaKeyOf(manga))
+	}
+	headers := []string{
+		limitedHeader,
+		"manga=1-9,13,14,16-18,100,101,103-106,109-112",
+		"",
+	}
+
+	for index, manga := range seeded {
+		req := MergeRequest{
+			Device: device(limitedDevice), Cursor: seed.Cursor, Full: true, Part: &Part{Index: index, Count: count},
+			Backup: library(nil, limitedClientEditAt(manga.Url)),
+		}
+		if headers[index] != "" {
+			req.KnownFields = knownFields(t, headers[index])
+		}
+		mergeAs(t, svc, req)
+	}
+
+	after := make([][]byte, count)
+	for index, manga := range seeded {
+		after[index] = storedPayload(t, svc, merge.KindManga, mangaKeyOf(manga))
+	}
+	assertFieldsKept(t, "part 0 manga", before[0], after[0], mangaOnlyFullClientsModel)
+	assertFieldsGone(t, "part 1 manga", after[1], []protowire.Number{110})
+	assertFieldsKept(t, "part 1 manga", before[1], after[1], []protowire.Number{107, 108, 113, 600, 602, 800, 805, 9100})
+	assertFieldsGone(t, "part 2 manga", after[2], mangaOnlyFullClientsModel)
+}
+
+func TestKnownFields_AlternatingReuploadsSettleWithoutGrowingOrWriting(t *testing.T) {
+	svc, _ := newTestService(t)
+	lib := fullClientLibrary()
+	lib.BackupSources = []*pb.BackupSource{{Name: "A named source", SourceId: 1}}
+	seed := sync2(t, svc, "phone", 0, true, lib)
+	edited := limitedDelta(t, svc, seed.Cursor, limitedHeader, limitedClientEdit())
+	settled := storedFullFamily(t, svc)
+	phoneCursor := seed.Cursor
+
+	for round := range int64(4) {
+		limitedEcho := limitedClientEdit()
+		limitedEcho.BackupManga[0].LastModifiedAt = 3000 + round
+		limitedEcho.BackupManga[0].Chapters[0].LastModifiedAt = 3000 + round
+		limitedDelta(t, svc, edited.Cursor, limitedHeader, limitedEcho)
+
+		received := sync2(t, svc, "phone", phoneCursor, true, &pb.Backup{})
+		fullEcho := proto.Clone(received.Backup).(*pb.Backup)
+		fullEcho.BackupManga[0].LastModifiedAt = 4000 + round
+		fullEcho.BackupManga[0].Chapters[0].LastModifiedAt = 4000 + round
+		phoneCursor = sync2(t, svc, "phone", received.Cursor, true, fullEcho).Cursor
+
+		now := storedFullFamily(t, svc)
+		if !bytes.Equal(now.manga, settled.manga) || !bytes.Equal(now.chapter, settled.chapter) || !bytes.Equal(now.history, settled.history) {
+			t.Fatalf("round %d: stored payloads changed: manga %d to %d bytes, chapter %d to %d, history %d to %d", round,
+				len(settled.manga), len(now.manga), len(settled.chapter), len(now.chapter), len(settled.history), len(now.history))
+		}
+		if seq := currentSeq(t, svc); seq != edited.Cursor {
+			t.Fatalf("round %d: store moved from %d to %d, want no write once settled", round, edited.Cursor, seq)
+		}
+	}
+	assertCarriesFullClientFields(t, "a new full client", sync2(t, svc, "tablet", 0, true, &pb.Backup{}).Backup)
 }
