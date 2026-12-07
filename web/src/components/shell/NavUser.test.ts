@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { defineComponent, h } from "vue";
 import { mountWithProviders } from "@/test/mountWithProviders";
 import { createTestRouter } from "@/test/testRouter";
-import { SidebarProvider } from "@/components/ui/sidebar";
+import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useAuthStore } from "@/store/auth/authStore";
 
 const { api } = vi.hoisted(() => ({ api: { logout: vi.fn() } }));
@@ -16,10 +16,15 @@ vi.mock("@/api/APIClient", () => ({
 
 import NavUser from "./NavUser.vue";
 
+const SidebarToggle = () => h("button", { "data-test": "toggle-sidebar", onClick: useSidebar().toggleSidebar });
+
 const InProvider = defineComponent({
   props: { open: { type: Boolean, default: true } },
-  setup: (props) => () => h(SidebarProvider, { defaultOpen: props.open }, () => h(NavUser)),
+  setup: (props) => () =>
+    h(SidebarProvider, { defaultOpen: props.open }, () => [h(NavUser), h(SidebarToggle)]),
 });
+
+const mountedMenus: { unmount: () => void }[] = [];
 
 const mountMenu = async (path = "/keys", { blockStorage = false, username = "kaiser", open = true } = {}) => {
   const pinia = createPinia();
@@ -28,6 +33,7 @@ const mountMenu = async (path = "/keys", { blockStorage = false, username = "kai
   if (blockStorage) vi.stubGlobal("localStorage", blockedStorage);
   const router = await createTestRouter(path);
   const mounted = mountWithProviders(InProvider, { open }, new QueryClient(), pinia, [router]);
+  mountedMenus.push(mounted.wrapper);
   await flushPromises();
   return { ...mounted, router };
 };
@@ -103,6 +109,7 @@ describe("NavUser", () => {
   });
 
   afterEach(() => {
+    mountedMenus.splice(0).forEach((menu) => menu.unmount());
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -138,6 +145,18 @@ describe("NavUser", () => {
     trigger().focus();
     await flushPromises();
 
+    await vi.waitFor(() => expect(textOf(document.querySelector("[role='tooltip']"))).toBe("kaiser"));
+  });
+
+  it("keeps the same menu button when the sidebar collapses, so the menu still opens beside it", async () => {
+    await mountMenu();
+    const expandedButton = trigger();
+
+    document.querySelector<HTMLButtonElement>("[data-test='toggle-sidebar']")?.click();
+    await flushPromises();
+
+    expect(trigger()).toBe(expandedButton);
+    trigger().focus();
     await vi.waitFor(() => expect(textOf(document.querySelector("[role='tooltip']"))).toBe("kaiser"));
   });
 
