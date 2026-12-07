@@ -5,27 +5,198 @@ export const THEME_PREFERENCES = ["light", "dark", "system"] as const;
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 export type ResolvedTheme = Exclude<ThemePreference, "system">;
 
+export interface ThemeSwatch {
+  readonly background: string;
+  readonly sidebar: string;
+  readonly card: string;
+  readonly border: string;
+  readonly foreground: string;
+  readonly mutedForeground: string;
+  readonly primary: string;
+}
+
+interface ColorThemeDefinition {
+  readonly id: string;
+  readonly name: string;
+  readonly swatches: Readonly<Record<ResolvedTheme, ThemeSwatch>>;
+}
+
+export const COLOR_THEMES = [
+  {
+    id: "syncyomi",
+    name: "SyncYomi",
+    swatches: {
+      light: {
+        background: "#fafafa",
+        sidebar: "#f4f4f5",
+        card: "#ffffff",
+        border: "#e4e4e7",
+        foreground: "#09090b",
+        mutedForeground: "#52525b",
+        primary: "#2563eb",
+      },
+      dark: {
+        background: "#0a0a0a",
+        sidebar: "#0f0f10",
+        card: "#171717",
+        border: "#27272a",
+        foreground: "#fafafa",
+        mutedForeground: "#a1a1aa",
+        primary: "#2563eb",
+      },
+    },
+  },
+  {
+    id: "sakura",
+    name: "Sakura",
+    swatches: {
+      light: {
+        background: "#fbf9fc",
+        sidebar: "#f4f1f5",
+        card: "#ffffff",
+        border: "#e5e1e6",
+        foreground: "#100c10",
+        mutedForeground: "#766678",
+        primary: "#c1003a",
+      },
+      dark: {
+        background: "#0c090c",
+        sidebar: "#120f12",
+        card: "#1d161e",
+        border: "#2d252e",
+        foreground: "#fbf9fb",
+        mutedForeground: "#a89ea9",
+        primary: "#a30037",
+      },
+    },
+  },
+  {
+    id: "matcha",
+    name: "Matcha",
+    swatches: {
+      light: {
+        background: "#fafaf7",
+        sidebar: "#f3f3ee",
+        card: "#ffffff",
+        border: "#e3e3dd",
+        foreground: "#0e0e08",
+        mutedForeground: "#6d6d59",
+        primary: "#007857",
+      },
+      dark: {
+        background: "#0c0c09",
+        sidebar: "#12120f",
+        card: "#1d1d16",
+        border: "#2d2d25",
+        foreground: "#fafaf8",
+        mutedForeground: "#abab9c",
+        primary: "#005f46",
+      },
+    },
+  },
+  {
+    id: "ember",
+    name: "Ember",
+    swatches: {
+      light: {
+        background: "#fdf9f8",
+        sidebar: "#f6f1ef",
+        card: "#ffffff",
+        border: "#e8e1df",
+        foreground: "#120c09",
+        mutedForeground: "#786963",
+        primary: "#c43e01",
+      },
+      dark: {
+        background: "#0c0a09",
+        sidebar: "#12100f",
+        card: "#1d1816",
+        border: "#2d2725",
+        foreground: "#fcf9f8",
+        mutedForeground: "#aba09c",
+        primary: "#9f2d00",
+      },
+    },
+  },
+  {
+    id: "tide",
+    name: "Tide",
+    swatches: {
+      light: {
+        background: "#f7fbfc",
+        sidebar: "#eef4f5",
+        card: "#ffffff",
+        border: "#dde4e6",
+        foreground: "#070f10",
+        mutedForeground: "#5e6f73",
+        primary: "#007491",
+      },
+      dark: {
+        background: "#090b0c",
+        sidebar: "#0f1113",
+        card: "#161b1d",
+        border: "#262b2d",
+        foreground: "#f8fbfb",
+        mutedForeground: "#9ca8ab",
+        primary: "#005f78",
+      },
+    },
+  },
+  {
+    id: "dusk",
+    name: "Dusk",
+    swatches: {
+      light: {
+        background: "#fafafd",
+        sidebar: "#f2f2f6",
+        card: "#ffffff",
+        border: "#e2e2e8",
+        foreground: "#0d0d12",
+        mutedForeground: "#6b6b76",
+        primary: "#7008e7",
+      },
+      dark: {
+        background: "#09090b",
+        sidebar: "#0f0f12",
+        card: "#18181b",
+        border: "#27272b",
+        foreground: "#fafafc",
+        mutedForeground: "#9f9fa9",
+        primary: "#5d0ec0",
+      },
+    },
+  },
+] as const satisfies readonly ColorThemeDefinition[];
+
+export type ColorTheme = (typeof COLOR_THEMES)[number];
+export type ColorThemeId = ColorTheme["id"];
+
 const STORAGE_KEY = "theme";
+const COLOR_THEME_STORAGE_KEY = "color-theme";
 const DEFAULT_PREFERENCE: ThemePreference = "dark";
+const DEFAULT_COLOR_THEME: ColorThemeId = "syncyomi";
 const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 
 const isThemePreference = (value: unknown): value is ThemePreference =>
   THEME_PREFERENCES.some((preference) => preference === value);
 
-/** Browsers throw from localStorage when site data is blocked, so the theme then falls back to the default. */
-const readStoredPreference = (): ThemePreference => {
+export const isColorThemeId = (value: unknown): value is ColorThemeId =>
+  COLOR_THEMES.some((theme) => theme.id === value);
+
+/** Browsers throw from localStorage when site data is blocked, so the stored choice then falls back to the default. */
+const readStored = <T extends string>(key: string, isValid: (value: unknown) => value is T, fallback: T): T => {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return isThemePreference(stored) ? stored : DEFAULT_PREFERENCE;
+    const stored = localStorage.getItem(key);
+    return isValid(stored) ? stored : fallback;
   } catch {
-    return DEFAULT_PREFERENCE;
+    return fallback;
   }
 };
 
 /** Browsers throw from localStorage when site data is blocked, so the choice then lasts only for this page load. */
-const persistPreference = (preference: ThemePreference): boolean => {
+const persist = (key: string, value: string): boolean => {
   try {
-    localStorage.setItem(STORAGE_KEY, preference);
+    localStorage.setItem(key, value);
     return true;
   } catch {
     return false;
@@ -33,7 +204,8 @@ const persistPreference = (preference: ThemePreference): boolean => {
 };
 
 export const useThemeStore = defineStore("theme", () => {
-  const preference = ref<ThemePreference>(readStoredPreference());
+  const preference = ref<ThemePreference>(readStored(STORAGE_KEY, isThemePreference, DEFAULT_PREFERENCE));
+  const colorTheme = ref<ColorThemeId>(readStored(COLOR_THEME_STORAGE_KEY, isColorThemeId, DEFAULT_COLOR_THEME));
 
   const darkSchemeQuery = window.matchMedia(DARK_SCHEME_QUERY);
   const systemPrefersDark = ref(darkSchemeQuery.matches);
@@ -54,10 +226,24 @@ export const useThemeStore = defineStore("theme", () => {
     { immediate: true },
   );
 
+  watch(
+    colorTheme,
+    (theme) => {
+      if (theme === DEFAULT_COLOR_THEME) delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = theme;
+    },
+    { immediate: true },
+  );
+
   const setPreference = (next: ThemePreference): void => {
     preference.value = next;
-    persistPreference(next);
+    persist(STORAGE_KEY, next);
   };
 
-  return { preference, resolved, setPreference };
+  const setColorTheme = (next: ColorThemeId): void => {
+    colorTheme.value = next;
+    persist(COLOR_THEME_STORAGE_KEY, next);
+  };
+
+  return { preference, resolved, setPreference, colorTheme, setColorTheme };
 });
