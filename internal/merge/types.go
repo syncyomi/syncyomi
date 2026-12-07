@@ -21,6 +21,7 @@ const (
 	KindExtStore    Kind = "ext_store"
 	KindSavedSearch Kind = "saved_search"
 	KindExtra       Kind = "extra" // unknown top-level Backup fields, single item
+	KindTracking    Kind = "tracking"
 	ExtraItemKey         = "extra"
 )
 
@@ -32,7 +33,7 @@ const (
 
 var BuiltinKinds = []Kind{
 	KindManga, KindChapter, KindCategory, KindHistory, KindSource, KindAppPref,
-	KindSourcePref, KindExtStore, KindSavedSearch, KindExtra,
+	KindSourcePref, KindExtStore, KindSavedSearch, KindExtra, KindTracking,
 }
 
 func IsCustomKind(k Kind) bool {

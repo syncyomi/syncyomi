@@ -106,7 +106,7 @@ func rawTracker(t *testing.T, payload []byte, id int32) []byte {
 	return nil
 }
 
-func TestKnownTrackers_ALimitedClientOwnsOnlyTheTrackersItKnows(t *testing.T) {
+func TestKnownTrackers_ALimitedClientAddsAndReplacesButNeverRemovesByLeavingOut(t *testing.T) {
 	limited := trackerClient{trackers: limitedTrackers}
 	svc, _ := newTestService(t)
 	seed := sync2(t, svc, "phone", 0, true, library(nil, trackedManga(1, trackOf(1, "mal by phone"), trackOf(9, "kavita by phone"))))
@@ -121,18 +121,17 @@ func TestKnownTrackers_ALimitedClientOwnsOnlyTheTrackersItKnows(t *testing.T) {
 	tablet := sync2(t, svc, "tablet", 0, true, &pb.Backup{})
 	assertTracking(t, "a new full client's", urls(tablet.Backup)["/m"].GetTracking(), map[int32]string{1: "mal by limited", 2: "anilist by limited", 9: "kavita by phone"})
 
-	unlinked := limited.delta(t, svc, edited.Cursor, trackedManga(3, trackOf(2, "anilist by limited")))
+	leftOut := limited.delta(t, svc, edited.Cursor, trackedManga(3, trackOf(2, "anilist by limited")))
 
-	assertTracking(t, "after the limited unlink, stored", storedTracking(t, svc), map[int32]string{2: "anilist by limited", 9: "kavita by phone"})
+	assertTracking(t, "after the limited client left tracker 1 out, stored", storedTracking(t, svc), map[int32]string{1: "mal by limited", 2: "anilist by limited", 9: "kavita by phone"})
 
-	removed := sync2(t, svc, "phone", unlinked.Cursor, false, library(nil, trackedManga(4, trackOf(2, "anilist by limited"))))
+	removed := sync2(t, svc, "phone", leftOut.Cursor, false, library(nil, trackedManga(4, trackOf(2, "anilist by limited"))))
 
-	assertTracking(t, "after the full client removed tracker 9, stored", storedTracking(t, svc), map[int32]string{2: "anilist by limited"})
+	assertTracking(t, "after a client without the header replaced the list, stored", storedTracking(t, svc), map[int32]string{2: "anilist by limited"})
 
-	sync2(t, svc, "phone", removed.Cursor, false, library(nil, trackedManga(5, trackOf(2, "anilist by limited"), trackOf(8, "komga by phone"))))
-	limited.delta(t, svc, removed.Cursor, trackedManga(6))
+	limited.delta(t, svc, removed.Cursor, trackedManga(5))
 
-	assertTracking(t, "after the limited client sent no tracking, stored", storedTracking(t, svc), map[int32]string{8: "komga by phone"})
+	assertTracking(t, "after the limited client sent no tracking, stored", storedTracking(t, svc), map[int32]string{2: "anilist by limited"})
 }
 
 func TestKnownTrackers_WithoutTheTrackersHeaderTrackingFollowsTheFieldsRule(t *testing.T) {
@@ -181,7 +180,7 @@ func TestKnownTrackers_CombineWithKnownFieldsInEverySyncMode(t *testing.T) {
 		{name: "known fields listing tracking", client: trackerClient{trackers: limitedTrackers, fields: fieldsWithTracking}, wantNotes: "phone notes"},
 		{name: "known fields leaving tracking out", client: trackerClient{trackers: limitedTrackers, fields: fieldsWithNoTracking}, wantNotes: "phone notes"},
 	}
-	want := map[int32]string{2: "anilist by limited", 3: "kitsu by limited", 9: "kavita by phone"}
+	want := map[int32]string{1: "mal by phone", 2: "anilist by limited", 3: "kitsu by limited", 9: "kavita by phone"}
 	for _, mode := range modes {
 		for _, c := range clients {
 			t.Run(mode.name+", "+c.name, func(t *testing.T) {
@@ -349,7 +348,7 @@ func TestKnownTrackers_TheSyncHistoryCountsTheSameChanges(t *testing.T) {
 	}
 }
 
-func TestKnownTrackers_AnUploadWithoutTrackingUnlinksOnlyWhenTheClientClaimsTheTrackingField(t *testing.T) {
+func TestKnownTrackers_AnUploadWithoutTrackingKeepsTheStoredTrackingWhateverKnownFieldsSays(t *testing.T) {
 	tests := []struct {
 		name   string
 		client trackerClient
@@ -361,19 +360,19 @@ func TestKnownTrackers_AnUploadWithoutTrackingUnlinksOnlyWhenTheClientClaimsTheT
 			want:   map[int32]string{1: "mal by phone", 9: "kavita by phone"},
 		},
 		{
-			name:   "known fields list tracking: the known trackers are unlinked",
+			name:   "known fields list tracking: the stored tracking is kept whole",
 			client: trackerClient{trackers: limitedTrackers, fields: fieldsWithTracking},
-			want:   map[int32]string{9: "kavita by phone"},
+			want:   map[int32]string{1: "mal by phone", 9: "kavita by phone"},
 		},
 		{
-			name:   "no known fields: the known trackers are unlinked",
+			name:   "no known fields: the stored tracking is kept whole",
 			client: trackerClient{trackers: limitedTrackers},
-			want:   map[int32]string{9: "kavita by phone"},
+			want:   map[int32]string{1: "mal by phone", 9: "kavita by phone"},
 		},
 		{
-			name:   "known fields for another kind only: the known trackers are unlinked",
+			name:   "known fields for another kind only: the stored tracking is kept whole",
 			client: trackerClient{trackers: limitedTrackers, fields: "history=1,2"},
-			want:   map[int32]string{9: "kavita by phone"},
+			want:   map[int32]string{1: "mal by phone", 9: "kavita by phone"},
 		},
 	}
 	for _, tc := range tests {

@@ -135,6 +135,9 @@ func (s *service) countApplied(ctx context.Context, tx domain.SyncStoreReader, v
 func countChanges(view *storeView, writes []*merge.Item, tombstones []merge.Tombstone) domain.SyncChanges {
 	var changes domain.SyncChanges
 	for _, it := range writes {
+		if it.Kind == merge.KindTracking {
+			continue
+		}
 		stored := view.Get(it.Kind, it.Key)
 		isNew := stored == nil || stored.Deleted
 		switch it.Kind {
@@ -159,6 +162,7 @@ func countChanges(view *storeView, writes []*merge.Item, tombstones []merge.Tomb
 
 	for _, tb := range tombstones {
 		switch tb.Kind {
+		case merge.KindTracking:
 		case merge.KindManga:
 			changes.MangaRemoved++
 		case merge.KindChapter:

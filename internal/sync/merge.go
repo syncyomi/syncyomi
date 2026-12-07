@@ -43,8 +43,14 @@ type MergeRequest struct {
 	BodyBytes         int64
 }
 
-func (r MergeRequest) known() backup.Known {
-	return backup.Known{Fields: r.KnownFields, Trackers: r.KnownTrackers}
+type uploader struct {
+	device string
+	cursor int64
+	known  backup.Known
+}
+
+func (r MergeRequest) uploader() uploader {
+	return uploader{device: r.Device.Key(), cursor: r.Cursor, known: backup.Known{Fields: r.KnownFields, Trackers: r.KnownTrackers}}
 }
 
 type MergeResponse struct {
@@ -266,7 +272,7 @@ type preparedMerge struct {
 func (s *service) prepareMerge(ctx context.Context, req MergeRequest, items []*merge.Item) (*preparedMerge, error) {
 	var prepared *preparedMerge
 	err := s.store.ReadTx(ctx, req.APIKey, func(tx domain.SyncStoreReader) error {
-		res, view, err := s.mergeWithView(ctx, tx, items, req.Device.Key(), req.DeletedCategories, req.known())
+		res, view, err := s.mergeWithView(ctx, tx, items, req.DeletedCategories, req.uploader())
 		if err != nil {
 			return err
 		}
@@ -287,7 +293,7 @@ func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *pr
 			if err != nil {
 				return err
 			}
-			if applied, view, err = s.mergeWithView(ctx, tx, fresh, req.Device.Key(), req.DeletedCategories, req.known()); err != nil {
+			if applied, view, err = s.mergeWithView(ctx, tx, fresh, req.DeletedCategories, req.uploader()); err != nil {
 				return err
 			}
 		}
@@ -717,11 +723,11 @@ func splitBackup(b *pb.Backup) ([]*merge.Item, error) {
 }
 
 func (s *service) mergeBackup(ctx context.Context, tx domain.SyncStoreReader, items []*merge.Item, device string, deletedCategories []int64) (*merge.Result, error) {
-	res, _, err := s.mergeWithView(ctx, tx, items, device, deletedCategories, backup.Known{})
+	res, _, err := s.mergeWithView(ctx, tx, items, deletedCategories, uploader{device: device})
 	return res, err
 }
 
-func (s *service) mergeWithView(ctx context.Context, tx domain.SyncStoreReader, items []*merge.Item, device string, deletedCategories []int64, known backup.Known) (*merge.Result, *storeView, error) {
+func (s *service) mergeWithView(ctx context.Context, tx domain.SyncStoreReader, items []*merge.Item, deletedCategories []int64, up uploader) (*merge.Result, *storeView, error) {
 	tombstones := make([]merge.Tombstone, 0, len(deletedCategories))
 	for _, uid := range deletedCategories {
 		tombstones = append(tombstones, merge.Tombstone{Kind: merge.KindCategory, Key: "uid:" + strconv.FormatInt(uid, 10)})
@@ -731,12 +737,30 @@ func (s *service) mergeWithView(ctx context.Context, tx domain.SyncStoreReader, 
 	if err != nil {
 		return nil, nil, err
 	}
+	unlinked, err := dropUnlinkedTrackers(ctx, tx, items, up)
+	if err != nil {
+		return nil, nil, err
+	}
 	// Preserve rewrites items in place: safe because a recomputed merge splits the backup afresh and ReadTx never runs its callback twice.
+	var lackingTrackers []string
 	for _, it := range items {
-		known.Preserve(it, view.Get(it.Kind, it.Key))
+		if up.known.Preserve(it, view.Get(it.Kind, it.Key)) {
+			lackingTrackers = append(lackingTrackers, it.Key)
+		}
 	}
 
-	return merge.Merge(view, merge.Request{DeviceID: device, Items: withoutUnnamedSources(items), Tombstones: tombstones}), view, nil
+	res := merge.Merge(view, merge.Request{DeviceID: up.device, Items: withoutUnnamedSources(items), Tombstones: tombstones})
+	alsoReturn(res, merge.KindTracking, unlinked)
+	alsoReturn(res, merge.KindManga, lackingTrackers)
+	return res, view, nil
+}
+
+func alsoReturn(res *merge.Result, kind merge.Kind, keys []string) {
+	if len(keys) == 0 {
+		return
+	}
+	res.ReturnKeys[kind] = append(res.ReturnKeys[kind], keys...)
+	res.ChangedForClient = true
 }
 
 func withoutUnnamedSources(items []*merge.Item) []*merge.Item {
@@ -758,11 +782,10 @@ func (s *service) DeleteItems(ctx context.Context, apiKey string, dev domain.Dev
 		changes domain.SyncChanges
 	)
 	err := s.writeTx(ctx, apiKey, func(ctx context.Context, tx domain.SyncStoreTx) error {
-		view, err := loadStoreView(ctx, tx, nil, tombstones)
+		res, view, err := s.deletionResult(ctx, tx, tombstones, dev.Key())
 		if err != nil {
 			return err
 		}
-		res := merge.Merge(view, merge.Request{DeviceID: dev.Key(), Tombstones: tombstones})
 		_, appliedTombstones, err := tx.Apply(ctx, res, dev.Key())
 		if err != nil {
 			return err
@@ -776,6 +799,19 @@ func (s *service) DeleteItems(ctx context.Context, apiKey string, dev domain.Dev
 	}
 	s.sessions.merged(apiKey, dev, mergeObservation{changes: changes})
 	return applied, nil
+}
+
+func (s *service) deletionResult(ctx context.Context, tx domain.SyncStoreReader, tombstones []merge.Tombstone, device string) (*merge.Result, *storeView, error) {
+	unlinks, others := splitUnlinks(tombstones)
+	view, err := loadStoreView(ctx, tx, nil, others)
+	if err != nil {
+		return nil, nil, err
+	}
+	res := merge.Merge(view, merge.Request{DeviceID: device, Tombstones: others})
+	if err := applyUnlinks(ctx, tx, view, res, unlinks); err != nil {
+		return nil, nil, err
+	}
+	return res, view, nil
 }
 
 type storeView struct {
