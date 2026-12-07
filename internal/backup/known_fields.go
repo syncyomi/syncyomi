@@ -91,15 +91,19 @@ func ParseKnownFields(header string) (KnownFields, error) {
 }
 
 func parseFieldSet(list string) (FieldSet, error) {
+	return parseNumberSet(list, "field number")
+}
+
+func parseNumberSet(list, noun string) (FieldSet, error) {
 	var ranges []fieldRange
 	for entry := range strings.SplitSeq(list, ",") {
 		entry = strings.Trim(entry, headerSpace)
 		if entry == "" {
-			return FieldSet{}, fmt.Errorf("a field entry is empty")
+			return FieldSet{}, fmt.Errorf("a %s entry is empty", noun)
 		}
 		r, ok := parseFieldRange(entry)
 		if !ok {
-			return FieldSet{}, fmt.Errorf("%s is not a field number or range between 1 and %d", quoted(entry), protowire.MaxValidNumber)
+			return FieldSet{}, fmt.Errorf("%s is not a %s or range between 1 and %d", quoted(entry), noun, protowire.MaxValidNumber)
 		}
 		ranges = append(ranges, r)
 	}
@@ -149,69 +153,4 @@ func quoted(s string) string {
 		return strconv.Quote(s[:maxQuotedLen]) + "..."
 	}
 	return strconv.Quote(s)
-}
-
-// Preserve changes upload in place; kept bytes are appended after the upload's own, which is valid because none of these messages has a oneof.
-func (k KnownFields) Preserve(upload, stored *merge.Item) {
-	known, declared := k[upload.Kind]
-	if !declared || stored == nil || stored.Deleted {
-		return
-	}
-	upload.Payload = preserveFields(upload.Payload, stored.Payload, known)
-	if upload.Kind == merge.KindManga && len(upload.Refs) == 0 && !known.Has(mangaCategoriesField) {
-		upload.Refs = slices.Clone(stored.Refs)
-	}
-}
-
-// preserveFields returns the upload unchanged when either payload is not valid protobuf or the result would pass maxPreservedPayloadBytes.
-func preserveFields(upload, stored []byte, known FieldSet) []byte {
-	if !hasUndeclaredField(stored, known) {
-		return upload
-	}
-	carried, ok := fieldNumbers(upload)
-	if !ok {
-		return upload
-	}
-	var kept []byte
-	for rest := stored; len(rest) > 0; {
-		num, _, n := protowire.ConsumeField(rest)
-		if n < 0 {
-			return upload
-		}
-		if _, inUpload := carried[num]; !inUpload && !known.Has(num) {
-			kept = append(kept, rest[:n]...)
-		}
-		rest = rest[n:]
-	}
-	if len(kept) == 0 || len(upload)+len(kept) > maxPreservedPayloadBytes {
-		return upload
-	}
-	return slices.Concat(upload, kept)
-}
-
-func hasUndeclaredField(payload []byte, known FieldSet) bool {
-	for rest := payload; len(rest) > 0; {
-		num, _, n := protowire.ConsumeField(rest)
-		if n < 0 {
-			return false
-		}
-		if !known.Has(num) {
-			return true
-		}
-		rest = rest[n:]
-	}
-	return false
-}
-
-func fieldNumbers(payload []byte) (map[protowire.Number]struct{}, bool) {
-	numbers := map[protowire.Number]struct{}{}
-	for rest := payload; len(rest) > 0; {
-		num, _, n := protowire.ConsumeField(rest)
-		if n < 0 {
-			return nil, false
-		}
-		numbers[num] = struct{}{}
-		rest = rest[n:]
-	}
-	return numbers, true
 }

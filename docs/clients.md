@@ -73,6 +73,22 @@ server-rendered backup — that is the one case where the zero-default warning b
    `knownFields.kinds`: another kind is answered with `400`. List a field only if you keep it
    complete. The header is not needed by a client that reads and writes every field of these
    messages, and returns the ones it does not recognise unchanged.
+   A client that supports only some trackers also sends `X-Sync-Known-Trackers` with the tracker
+   ids it can store, once the capabilities list `known-trackers`. The server then keeps the
+   other trackers of a manga, see
+   [Trackers a client does not know](sync-protocol-v2.md#trackers-a-client-does-not-know). With
+   this header, send the complete tracking you hold for every manga you upload: a listed tracker
+   you leave out is unlinked for all devices. Apply the tracking you received for a manga before
+   you upload it, or do not upload it. List a tracker only if you store every entry you receive
+   for it.
+   A manga uploaded without any tracking unlinks your listed trackers only when you list 18 in
+   `X-Sync-Known-Fields` or send no known-fields entry for `manga`. So to unlink the last tracker
+   of a manga, list 18. When you name `manga` without 18 and upload no tracking, the server keeps
+   the stored tracking whole.
+   The header cannot be empty. A client that stores no trackers, or has tracking sync off, does
+   not send it, and sends `X-Sync-Known-Fields` with a `manga` entry that leaves 18 out, so the
+   server keeps the stored tracking. This header only concerns tracking. To keep other fields you do not model, also send
+   `X-Sync-Known-Fields`.
 6. **Apply the response**: if `X-Sync-Changed` is `false`, record success and stop. Otherwise
    apply the `deletions` list (delete the local row for each `kind`/`key` unless it is newer
    than the tombstone's `at`; a manga takes its chapters and history with it), restore the

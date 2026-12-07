@@ -58,6 +58,7 @@ sequenceDiagram
 | `X-Sync-Part` | `<index>/<count>`, only with `X-Sync-Full: true`: the body holds the complete content of one part of the library, see [Full sync in parts](#full-sync-in-parts) |
 | `X-Sync-Deleted-Categories` | comma-separated category uids deleted on the client since the last sync |
 | `X-Sync-Known-Fields` | the fields of a manga, chapter and history entry this client models, see [Fields a client does not model](#fields-a-client-does-not-model) |
+| `X-Sync-Known-Trackers` | the tracker ids this client can store, see [Trackers a client does not know](#trackers-a-client-does-not-know) |
 | `Content-Encoding: gzip` | optional |
 
 Body: a Tachiyomi backup (protobuf), the same bytes the client already produces for v1.
@@ -499,6 +500,85 @@ first.
 What the header cannot fix: a field the client lists but models only in part. A repeated field
 from which it drops entries, or a timestamp it stores with less precision, is still written in
 the poorer form, because the client declared the field as its own.
+
+## Trackers a client does not know
+
+The tracking of a manga (field 18) is a list with one entry per tracker, identified by the
+tracker id in `syncId`. An upload that wins replaces the whole list, so a client that supports
+only some trackers would unlink the others for every device. Such a client names the tracker ids
+it can store, and the server merges the list one tracker at a time.
+
+```
+X-Sync-Known-Trackers: 1-5,7,11
+```
+
+- Single ids and `first-last` ranges, separated by `,`. Ids run from 1 to 536870911. Spaces
+  around the separators are allowed.
+- Send the header on every merge request, also on each part of a full sync in parts.
+- List an id only if you store every entry you receive for it, whether or not the user is
+  signed in to that tracker.
+- The header cannot be empty: an empty value is answered with `400`. A client that stores no
+  trackers, or has tracking sync off, does not send it, and sends `X-Sync-Known-Fields` with a
+  `manga` entry that leaves 18 out, so the server keeps the stored tracking. Without
+  `X-Sync-Known-Fields` an upload with no tracking replaces the stored list with nothing.
+- This header only concerns tracking. To keep other fields you do not model, also send
+  `X-Sync-Known-Fields`.
+
+For each uploaded manga that has a stored copy which is not deleted, the tracking of the
+completed manga is:
+
+- every entry the upload carries, and
+- every stored entry whose tracker id the header does not list and the upload does not carry,
+  byte for byte.
+
+So the client decides for the trackers it lists. A listed tracker the upload leaves out is
+unlinked. Always send the complete tracking you hold for each manga you upload, and apply the
+tracking you received for a manga before you upload it, or do not upload it.
+
+Entries keep their stored order and new ones follow, so a client that sends back the trackers it
+received, in any order, produces the stored list again. As with known fields, the merge then runs
+as usual on the completed manga: an upload at the stored version that differs only by trackers
+the client did not list, or only by the order of the list, counts as unchanged and is not
+written.
+
+How the two headers combine, with `X-Sync-Known-Trackers` present:
+
+- The upload carries tracking: it is merged per tracker, whatever `X-Sync-Known-Fields` says.
+- The upload carries no tracking, and `X-Sync-Known-Fields` lists 18 for `manga` or does not
+  name `manga` at all: it is merged per tracker. This means "I have none": every listed tracker
+  is removed from the manga and the others are kept.
+- The upload carries no tracking, and `X-Sync-Known-Fields` names `manga` without 18: the stored
+  tracking is kept whole. The client has said tracking is not its field, so nothing is unlinked.
+
+So to unlink the last tracker of a manga, list 18 in `X-Sync-Known-Fields`, or send no
+known-fields entry for `manga`. Without `X-Sync-Known-Trackers`, field 18 follows the
+known-fields rule like any other field, and without both headers the uploaded list replaces the
+stored one.
+
+Edge cases:
+
+- An entry without a tracker id, or with id 0 or a negative id, belongs to a tracker no client
+  can list. A stored one is kept unless the upload carries an entry with the same id.
+- Entries that share a tracker id are never merged into one and never multiplied. The upload's
+  are all stored, placed together. Stored ones are all kept when the tracker is kept and all
+  replaced when the upload carries that tracker.
+- A stored or uploaded manga whose tracking cannot be read is not completed: the upload is
+  stored as sent. The same holds for a completed manga larger than 1 MiB.
+
+Nothing is kept from a deleted manga, a deletion still deletes, and a new manga is stored as
+uploaded. A header the server cannot read is answered with `400` and a message that names the
+problem, and nothing is merged; this includes the header sent twice.
+
+`GET /api/sync/v2/capabilities` lists `"known-trackers"` in `features` on a server that
+implements this. A server without it ignores the header: it replaces the list whole, or follows
+`X-Sync-Known-Fields` when the client sends that. So a client that supports only some trackers
+checks the feature first, and without it names `manga` without 18 in `X-Sync-Known-Fields` and
+uploads no tracking. That needs a server that lists `known-fields`; on one with neither feature,
+tracking cannot be protected.
+
+What the header cannot fix: a client that stores a tracker but not every field of its entry
+still writes its poorer entry for that tracker, a stale score for example. The client fixes
+that by adopting the entry it receives before it uploads its own.
 
 ## Merge rules
 

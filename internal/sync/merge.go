@@ -39,7 +39,12 @@ type MergeRequest struct {
 	Backup            *pb.Backup
 	DeletedCategories []int64
 	KnownFields       backup.KnownFields
+	KnownTrackers     *backup.TrackerSet
 	BodyBytes         int64
+}
+
+func (r MergeRequest) known() backup.Known {
+	return backup.Known{Fields: r.KnownFields, Trackers: r.KnownTrackers}
 }
 
 type MergeResponse struct {
@@ -261,7 +266,7 @@ type preparedMerge struct {
 func (s *service) prepareMerge(ctx context.Context, req MergeRequest, items []*merge.Item) (*preparedMerge, error) {
 	var prepared *preparedMerge
 	err := s.store.ReadTx(ctx, req.APIKey, func(tx domain.SyncStoreReader) error {
-		res, view, err := s.mergeWithView(ctx, tx, items, req.Device.Key(), req.DeletedCategories, req.KnownFields)
+		res, view, err := s.mergeWithView(ctx, tx, items, req.Device.Key(), req.DeletedCategories, req.known())
 		if err != nil {
 			return err
 		}
@@ -282,7 +287,7 @@ func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *pr
 			if err != nil {
 				return err
 			}
-			if applied, view, err = s.mergeWithView(ctx, tx, fresh, req.Device.Key(), req.DeletedCategories, req.KnownFields); err != nil {
+			if applied, view, err = s.mergeWithView(ctx, tx, fresh, req.Device.Key(), req.DeletedCategories, req.known()); err != nil {
 				return err
 			}
 		}
@@ -712,11 +717,11 @@ func splitBackup(b *pb.Backup) ([]*merge.Item, error) {
 }
 
 func (s *service) mergeBackup(ctx context.Context, tx domain.SyncStoreReader, items []*merge.Item, device string, deletedCategories []int64) (*merge.Result, error) {
-	res, _, err := s.mergeWithView(ctx, tx, items, device, deletedCategories, nil)
+	res, _, err := s.mergeWithView(ctx, tx, items, device, deletedCategories, backup.Known{})
 	return res, err
 }
 
-func (s *service) mergeWithView(ctx context.Context, tx domain.SyncStoreReader, items []*merge.Item, device string, deletedCategories []int64, known backup.KnownFields) (*merge.Result, *storeView, error) {
+func (s *service) mergeWithView(ctx context.Context, tx domain.SyncStoreReader, items []*merge.Item, device string, deletedCategories []int64, known backup.Known) (*merge.Result, *storeView, error) {
 	tombstones := make([]merge.Tombstone, 0, len(deletedCategories))
 	for _, uid := range deletedCategories {
 		tombstones = append(tombstones, merge.Tombstone{Kind: merge.KindCategory, Key: "uid:" + strconv.FormatInt(uid, 10)})
