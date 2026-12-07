@@ -2,7 +2,10 @@
   <section :aria-labelledby="headingId" class="flex flex-col border-t border-border">
     <div class="flex flex-col px-4 pt-4 pb-1 sm:px-6">
       <div class="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 :id="headingId" class="text-sm leading-snug font-semibold">Sync history</h3>
+        <div class="flex min-w-0 flex-col gap-1">
+          <h3 :id="headingId" class="text-sm leading-snug font-semibold">Sync history</h3>
+          <p class="text-sm text-muted-foreground">What each sync changed, newest first.</p>
+        </div>
         <ToggleGroup
           aria-label="Syncs to show"
           :model-value="filter"
@@ -44,15 +47,18 @@
           v-for="row in rows"
           :key="row.id"
           as="li"
-          class="gap-x-4 gap-y-1 rounded-none px-0 not-first:border-t-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          class="items-start gap-x-4 gap-y-1 rounded-none px-0 not-first:border-t-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           size="sm"
           tabindex="-1"
         >
+          <time
+            class="basis-full text-sm text-muted-foreground tabular-nums sm:basis-44"
+            :datetime="row.startedAt"
+            :title="row.fullTime"
+            >{{ row.time }}</time
+          >
           <ItemContent class="min-w-0 basis-60">
-            <ItemTitle class="w-full flex-wrap gap-x-2 gap-y-0 font-normal wrap-anywhere">
-              <time class="text-muted-foreground tabular-nums" :datetime="row.startedAt" :title="row.fullTime">{{
-                row.time
-              }}</time>
+            <ItemTitle class="w-full font-normal wrap-anywhere">
               <span><span class="font-medium">{{ row.device }}</span> {{ row.sentence }}</span>
             </ItemTitle>
             <ItemDescription v-if="row.detail" class="line-clamp-none">{{ row.detail }}</ItemDescription>
