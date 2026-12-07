@@ -95,8 +95,9 @@ server-rendered backup — that is the one case where the zero-default warning b
    [Lists an upload does not state](sync-protocol-v2.md#lists-an-upload-does-not-state). So a
    device with category or tracking sync turned off simply leaves the list out. To remove a manga
    from every category, send `X-Sync-Known-Fields` listing 17. To remove its last tracker, list
-   18. A server without the feature clears the list instead, so check the feature before you
-   rely on either.
+   18 or send `X-Sync-Known-Trackers`. Without the header neither removal reaches the server, and
+   the server does not say that it kept the list. A server without the feature clears the list
+   instead, so check the feature before you rely on either.
 6. **Apply the response**: if `X-Sync-Changed` is `false`, record success and stop. Otherwise
    apply the `deletions` list (delete the local row for each `kind`/`key` unless it is newer
    than the tombstone's `at`; a manga takes its chapters and history with it), restore the

@@ -805,7 +805,8 @@ paths:
                       means it merges client-defined items carried in `Backup.items` (field 11001), `known-fields`
                       means it honours `X-Sync-Known-Fields`, `known-trackers` means it honours `X-Sync-Known-Trackers`,
                       `keeps-unstated-lists` means a manga uploaded without categories or without tracking keeps the
-                      stored ones unless `X-Sync-Known-Fields` lists field 17 or 18 for `manga`
+                      stored ones unless `X-Sync-Known-Fields` lists field 17 or 18 for `manga`, or the request carries
+                      `X-Sync-Known-Trackers` for tracking
                   fullSync:
                     type: object
                     properties:
@@ -844,7 +845,8 @@ paths:
         a larger one is rejected with `413`.
 
         A manga that wins replaces the stored copy whole, except that one uploaded with no categories or no
-        tracking keeps the stored ones unless `X-Sync-Known-Fields` lists field 17 or 18 for `manga`. See
+        tracking keeps the stored ones unless `X-Sync-Known-Fields` lists field 17 or 18 for `manga`, or the request
+        carries `X-Sync-Known-Trackers` for tracking. See
         docs/sync-protocol-v2.md, "Lists an upload does not state".
 
         The response is a backup with everything the client is missing: all live categories

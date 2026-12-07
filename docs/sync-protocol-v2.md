@@ -525,8 +525,9 @@ X-Sync-Known-Trackers: 1-5,7,11
   signed in to that tracker.
 - The header cannot be empty: an empty value is answered with `400`. A client that stores no
   trackers, or has tracking sync off, does not send it, and sends `X-Sync-Known-Fields` with a
-  `manga` entry that leaves 18 out, so the server keeps the stored tracking. Without
-  `X-Sync-Known-Fields` an upload with no tracking replaces the stored list with nothing.
+  `manga` entry that leaves 18 out, so the server keeps the stored tracking. On a server
+  without `keeps-unstated-lists`, an upload with no tracking and no `X-Sync-Known-Fields`
+  replaces the stored list with nothing.
 - This header only concerns tracking. To keep other fields you do not model, also send
   `X-Sync-Known-Fields`.
 
@@ -606,7 +607,13 @@ For an uploaded manga that has a stored copy which is not deleted:
 
 So without `X-Sync-Known-Fields`, an upload replaces the stored copy whole, except that a manga
 uploaded with no categories or no tracking keeps the stored ones. To remove a manga from every
-category, send `X-Sync-Known-Fields` listing 17. To remove its last tracker, list 18.
+category, send `X-Sync-Known-Fields` listing 17. To remove its last tracker, list 18, or send
+`X-Sync-Known-Trackers`.
+
+A client without the header can therefore no longer remove a manga from every category or
+unlink its last tracker. The server does not tell the uploader that it kept a list: the stored
+list comes back with the next full sync, or when another device changes that manga. A completed
+manga larger than 1 MiB, or one whose stored copy cannot be read, is stored as sent.
 
 Every other field is unaffected: a scalar the upload leaves out is cleared, as it must be for a
 client that models everything. A new manga and one that replaces a deleted copy are stored as
