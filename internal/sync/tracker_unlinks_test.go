@@ -304,3 +304,140 @@ func TestTrackerUnlinks_TheSyncHistoryCountsAnUnlinkAsOneChangedManga(t *testing
 		t.Errorf("changes = %+v, want %+v", got, want)
 	}
 }
+
+func TestTrackerUnlinks_AnUnlinkWithoutAUsableTimeIsStampedByTheServer(t *testing.T) {
+	for name, at := range map[string]int64{"a negative time": -1, "no time": 0, "the earliest time": 1} {
+		t.Run(name, func(t *testing.T) {
+			svc, _ := newTestService(t)
+			seed := trackerDelta(t, svc, "A", 0, trackedManga(1, trackOf(1, "mal"), trackOf(2, "anilist")))
+			key := backup.TrackingKey(fullMangaKey, 1)
+
+			applied := deleteClientItems(t, svc, "B", merge.Tombstone{Kind: merge.KindTracking, Key: key, At: at})
+
+			unlinked := storedItem(t, svc, merge.KindTracking, key)
+			if applied != 1 || unlinked == nil || !unlinked.Deleted || unlinked.ModifiedAt <= 0 {
+				t.Fatalf("applied = %d, stored unlink = %+v, want it applied, deleted and stamped", applied, unlinked)
+			}
+			assertTracking(t, "stored", storedTracking(t, svc), map[int32]string{2: "anilist"})
+			resp := trackerDelta(t, svc, "A", seed.Cursor, trackedManga(2, trackOf(1, "mal, stale"), trackOf(2, "anilist")))
+			if !slices.Contains(deletionKeys(resp.Backup), trackingDeletion(1)) {
+				t.Errorf("A's deletions = %v, want the unlink", deletionKeys(resp.Backup))
+			}
+			assertTracking(t, "after A's old copy, stored", storedTracking(t, svc), map[int32]string{2: "anilist"})
+		})
+	}
+}
+
+func TestTrackerUnlinks_TheCursorDecidesWhetherAnUploadedEntryIsStale(t *testing.T) {
+	tests := []struct {
+		name       string
+		cursor     func(unlinkSeq int64) int64
+		wantStored map[int32]string
+		wantTold   bool
+	}{
+		{name: "a first sync with cursor 0", cursor: func(int64) int64 { return 0 }, wantStored: map[int32]string{2: "anilist"}, wantTold: true},
+		{name: "a cursor just before the unlink", cursor: func(seq int64) int64 { return seq - 1 }, wantStored: map[int32]string{2: "anilist"}, wantTold: true},
+		{name: "a cursor at the unlink", cursor: func(seq int64) int64 { return seq }, wantStored: map[int32]string{1: "mal from C", 2: "anilist"}},
+		{name: "a cursor ahead of the server", cursor: func(int64) int64 { return 999999 }, wantStored: map[int32]string{2: "anilist"}, wantTold: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _ := newTestService(t)
+			trackerDelta(t, svc, "A", 0, trackedManga(1, trackOf(1, "mal"), trackOf(2, "anilist")))
+			unlink(t, svc, "B", 1)
+			unlinkSeq := currentSeq(t, svc)
+
+			resp := trackerDelta(t, svc, "C", tc.cursor(unlinkSeq), trackedManga(2, trackOf(1, "mal from C"), trackOf(2, "anilist")))
+
+			assertTracking(t, "stored", storedTracking(t, svc), tc.wantStored)
+			if told := slices.Contains(deletionKeys(resp.Backup), trackingDeletion(1)); told != tc.wantTold {
+				t.Errorf("deletion listed = %v (%v), want %v", told, deletionKeys(resp.Backup), tc.wantTold)
+			}
+		})
+	}
+}
+
+func TestTrackerUnlinks_AStaleEntryForATrackerLinkedAgainIsReplacedNotDeleted(t *testing.T) {
+	onePart := Part{Index: 0, Count: 1}
+	tests := []struct {
+		name   string
+		upload func(cursor int64) MergeRequest
+	}{
+		{name: "in a delta sync", upload: func(cursor int64) MergeRequest { return MergeRequest{Cursor: cursor} }},
+		{name: "in a full sync", upload: func(cursor int64) MergeRequest { return MergeRequest{Cursor: cursor, Full: true} }},
+		{name: "in a sync in parts", upload: func(cursor int64) MergeRequest {
+			return MergeRequest{Cursor: cursor, Full: true, Part: &onePart}
+		}},
+		{name: "in a first sync with cursor 0", upload: func(int64) MergeRequest { return MergeRequest{Full: true} }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _ := newTestService(t)
+			seed := trackerDelta(t, svc, "A", 0, trackedManga(1, trackOf(1, "mal")))
+			cSynced := trackerDelta(t, svc, "C", seed.Cursor)
+			unlink(t, svc, "B", 1)
+			aSynced := trackerDelta(t, svc, "A", seed.Cursor)
+			trackerDelta(t, svc, "A", aSynced.Cursor, trackedManga(2, trackOf(1, "mal linked again on A")))
+
+			resp := trackerSync(t, svc, "C", tc.upload(cSynced.Cursor), trackedManga(3, trackOf(1, "mal, C's old entry")))
+
+			want := map[int32]string{1: "mal linked again on A"}
+			assertTracking(t, "stored", storedTracking(t, svc), want)
+			assertTracking(t, "C's answer", urls(resp.Backup)["/m"].GetTracking(), want)
+			if slices.Contains(deletionKeys(resp.Backup), trackingDeletion(1)) {
+				t.Errorf("C's deletions = %v, want no unlink for a tracker that is linked", deletionKeys(resp.Backup))
+			}
+		})
+	}
+}
+
+func TestTrackerUnlinks_AnUnlinkDoesNotBringADeletedMangaBack(t *testing.T) {
+	svc, _ := newTestService(t)
+	trackerDelta(t, svc, "A", 0, trackedManga(1, trackOf(1, "mal")))
+	deleteClientItems(t, svc, "A", merge.Tombstone{Kind: merge.KindManga, Key: fullMangaKey})
+	before := currentSeq(t, svc)
+
+	applied := unlink(t, svc, "B", 1)
+
+	if applied != 0 || currentSeq(t, svc) != before || !storedItem(t, svc, merge.KindManga, fullMangaKey).Deleted {
+		t.Errorf("applied = %d, store moved from %d to %d, want the manga left deleted", applied, before, currentSeq(t, svc))
+	}
+}
+
+func TestTrackerUnlinks_ATrackingRowThatIsNotADeletionFiltersNothing(t *testing.T) {
+	svc, _ := newTestService(t)
+	seed := trackerDelta(t, svc, "A", 0, trackedManga(1, trackOf(1, "mal")))
+	ctx := context.Background()
+	err := svc.store.Tx(ctx, "key1", func(tx domain.SyncStoreTx) error {
+		_, _, err := tx.Apply(ctx, &merge.Result{Writes: []*merge.Item{{
+			Kind: merge.KindTracking, Key: backup.TrackingKey(fullMangaKey, 1), Payload: []byte{},
+		}}}, "B")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp := trackerDelta(t, svc, "A", seed.Cursor, trackedManga(2, trackOf(1, "mal edited")))
+
+	assertTracking(t, "stored", storedTracking(t, svc), map[int32]string{1: "mal edited"})
+	if len(resp.Backup.Deletions) != 0 {
+		t.Errorf("deletions = %v, want none", deletionKeys(resp.Backup))
+	}
+}
+
+func TestTrackerUnlinks_ARepeatedUnlinkInOneRequestKeepsItsLatestTime(t *testing.T) {
+	svc, _ := newTestService(t)
+	trackerDelta(t, svc, "A", 0, trackedManga(1, trackOf(1, "mal")))
+	key := backup.TrackingKey(fullMangaKey, 1)
+
+	applied := deleteClientItems(t, svc, "B",
+		merge.Tombstone{Kind: merge.KindTracking, Key: key, At: 5000},
+		merge.Tombstone{Kind: merge.KindTracking, Key: key, At: 7000},
+		merge.Tombstone{Kind: merge.KindTracking, Key: key, At: 6000},
+	)
+
+	if unlinked := storedItem(t, svc, merge.KindTracking, key); applied != 1 || unlinked == nil || unlinked.ModifiedAt != 7000 {
+		t.Errorf("applied = %d, stored unlink = %+v, want one unlink at 7000", applied, unlinked)
+	}
+}

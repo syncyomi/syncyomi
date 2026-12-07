@@ -48,6 +48,7 @@ func TrackerIDs(mangaPayload []byte) []int32 {
 	return ids
 }
 
+// WithoutTrackers changes nothing when the manga or one of its tracking entries is not valid protobuf, so an unlink of such a manga is acknowledged and not applied.
 func WithoutTrackers(mangaPayload []byte, drop func(tracker int32) bool) ([]byte, bool) {
 	var kept []byte
 	dropped := false

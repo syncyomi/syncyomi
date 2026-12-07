@@ -49,7 +49,7 @@ type uploader struct {
 	known  backup.Known
 }
 
-func (r MergeRequest) uploader() uploader {
+func (r MergeRequest) sender() uploader {
 	return uploader{device: r.Device.Key(), cursor: r.Cursor, known: backup.Known{Fields: r.KnownFields, Trackers: r.KnownTrackers}}
 }
 
@@ -272,7 +272,7 @@ type preparedMerge struct {
 func (s *service) prepareMerge(ctx context.Context, req MergeRequest, items []*merge.Item) (*preparedMerge, error) {
 	var prepared *preparedMerge
 	err := s.store.ReadTx(ctx, req.APIKey, func(tx domain.SyncStoreReader) error {
-		res, view, err := s.mergeWithView(ctx, tx, items, req.DeletedCategories, req.uploader())
+		res, view, err := s.mergeWithView(ctx, tx, items, req.DeletedCategories, req.sender())
 		if err != nil {
 			return err
 		}
@@ -293,7 +293,7 @@ func (s *service) writeMerge(ctx context.Context, req MergeRequest, prepared *pr
 			if err != nil {
 				return err
 			}
-			if applied, view, err = s.mergeWithView(ctx, tx, fresh, req.DeletedCategories, req.uploader()); err != nil {
+			if applied, view, err = s.mergeWithView(ctx, tx, fresh, req.DeletedCategories, req.sender()); err != nil {
 				return err
 			}
 		}
@@ -737,11 +737,11 @@ func (s *service) mergeWithView(ctx context.Context, tx domain.SyncStoreReader, 
 	if err != nil {
 		return nil, nil, err
 	}
-	unlinked, err := dropUnlinkedTrackers(ctx, tx, items, up)
+	// The two steps below rewrite items in place: safe because a recomputed merge splits the backup afresh and ReadTx never runs its callback twice.
+	unlinked, err := dropStaleTrackers(ctx, tx, view, items, up)
 	if err != nil {
 		return nil, nil, err
 	}
-	// Preserve rewrites items in place: safe because a recomputed merge splits the backup afresh and ReadTx never runs its callback twice.
 	var lackingTrackers []string
 	for _, it := range items {
 		if up.known.Preserve(it, view.Get(it.Kind, it.Key)) {
@@ -919,6 +919,9 @@ func (v *storeView) CategoryByName(name string) *merge.Item {
 func (s *service) delta(ctx context.Context, tx domain.SyncStoreReader, cursor int64, device string, res *merge.Result) (out *pb.Backup, sent int, changed bool, err error) {
 	since, err := tx.ItemsSince(ctx, cursor)
 	if err != nil {
+		return nil, 0, false, err
+	}
+	if since, err = withoutSupersededUnlinks(ctx, tx, since); err != nil {
 		return nil, 0, false, err
 	}
 	sent = newsForDevice(since, cursor, device, res)
