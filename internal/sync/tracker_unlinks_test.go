@@ -11,6 +11,7 @@ import (
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/SyncYomi/SyncYomi/internal/logger"
 	"github.com/SyncYomi/SyncYomi/internal/merge"
+	"google.golang.org/protobuf/encoding/protowire"
 )
 
 const allTrackers = "1-9"
@@ -439,5 +440,76 @@ func TestTrackerUnlinks_ARepeatedUnlinkInOneRequestKeepsItsLatestTime(t *testing
 
 	if unlinked := storedItem(t, svc, merge.KindTracking, key); applied != 1 || unlinked == nil || unlinked.ModifiedAt != 7000 {
 		t.Errorf("applied = %d, stored unlink = %+v, want one unlink at 7000", applied, unlinked)
+	}
+}
+
+func TestTrackerUnlinks_AMangaWithATrackingEntryThatCannotBeReadIsLeftAlone(t *testing.T) {
+	svc, _ := newTestService(t)
+	manga := trackedManga(1, trackOf(1, "mal"), trackOf(2, "anilist"))
+	manga.ProtoReflect().SetUnknown(protowire.AppendVarint(protowire.AppendTag(nil, 18, protowire.VarintType), 3))
+	seed := sync2(t, svc, "phone", 0, true, library(nil, manga))
+	before := storedPayload(t, svc, merge.KindManga, fullMangaKey)
+	if len(backup.TrackerIDs(before)) != 0 {
+		t.Fatalf("the fixture's tracking is readable: %v", backup.TrackerIDs(before))
+	}
+
+	applied := unlink(t, svc, "B", 1)
+
+	if applied != 0 || currentSeq(t, svc) != seed.Cursor {
+		t.Errorf("applied = %d, store moved from %d to %d, want no effect", applied, seed.Cursor, currentSeq(t, svc))
+	}
+	if after := storedPayload(t, svc, merge.KindManga, fullMangaKey); string(after) != string(before) {
+		t.Error("the stored manga changed")
+	}
+	if unlinked := storedItem(t, svc, merge.KindTracking, backup.TrackingKey(fullMangaKey, 1)); unlinked != nil {
+		t.Errorf("stored unlink = %+v, want none", unlinked)
+	}
+}
+
+func TestTrackerUnlinks_OnlyADeletionOfALinkedTrackerIsLeftOutOfAnAnswer(t *testing.T) {
+	svc, _ := newTestService(t)
+	trackerDelta(t, svc, "A", 0, trackedManga(1, trackOf(1, "mal"), trackOf(2, "anilist")))
+	key := func(tracker int32) string { return backup.TrackingKey(fullMangaKey, tracker) }
+	items := []*merge.Item{
+		{Kind: merge.KindTracking, Key: key(1), Deleted: true},
+		{Kind: merge.KindTracking, Key: key(2)},
+		{Kind: merge.KindTracking, Key: key(3), Deleted: true},
+		{Kind: merge.KindTracking, Key: "not a tracking key", Deleted: true},
+		{Kind: merge.KindChapter, Key: key(1), Deleted: true},
+	}
+
+	var kept []*merge.Item
+	err := svc.store.ReadTx(context.Background(), "key1", func(tx domain.SyncStoreReader) error {
+		var err error
+		kept, err = withoutSupersededUnlinks(context.Background(), tx, items)
+		return err
+	})
+
+	if err != nil || !slices.Equal(kept, items[1:]) {
+		t.Errorf("kept %d of %d items (err %v), want every item but the unlink of the linked tracker 1", len(kept), len(items), err)
+	}
+}
+
+func BenchmarkWithoutSupersededUnlinks_ManyUnlinksOfOneManga(b *testing.B) {
+	const trackers = 4000
+	svc, _ := newTestService(b)
+	manga := trackedManga(1)
+	items := make([]*merge.Item, 0, trackers)
+	for tracker := int32(1); tracker <= trackers; tracker++ {
+		manga.Tracking = append(manga.Tracking, trackOf(tracker, "t"))
+		items = append(items, &merge.Item{Kind: merge.KindTracking, Key: backup.TrackingKey(fullMangaKey, tracker), Deleted: true})
+	}
+	if _, err := svc.Merge(context.Background(), MergeRequest{APIKey: "key1", Device: device("A"), Full: true, Backup: library(nil, manga)}); err != nil {
+		b.Fatal(err)
+	}
+	ctx := context.Background()
+	for b.Loop() {
+		err := svc.store.ReadTx(ctx, "key1", func(tx domain.SyncStoreReader) error {
+			_, err := withoutSupersededUnlinks(ctx, tx, items)
+			return err
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
 	}
 }

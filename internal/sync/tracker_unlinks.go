@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	"github.com/SyncYomi/SyncYomi/internal/backup"
@@ -14,6 +15,7 @@ type mangaUnlinks struct {
 	at       map[int32]int64
 }
 
+// splitUnlinks keeps the latest time a repeated key carries, as the deletions request does for every kind; a missing, zero or negative time ends as 0, which the store stamps with its own clock.
 func splitUnlinks(tombstones []merge.Tombstone) (unlinks []*mangaUnlinks, others []merge.Tombstone) {
 	byManga := map[string]*mangaUnlinks{}
 	for _, tb := range tombstones {
@@ -31,14 +33,9 @@ func splitUnlinks(tombstones []merge.Tombstone) (unlinks []*mangaUnlinks, others
 			byManga[mangaKey] = group
 			unlinks = append(unlinks, group)
 		}
-		group.at[tracker] = max(group.at[tracker], unlinkTime(tb.At))
+		group.at[tracker] = max(group.at[tracker], merge.NormalizeTimestamp(tb.At))
 	}
 	return unlinks, others
-}
-
-// unlinkTime turns a missing or negative time into 0, which the store stamps with its own clock.
-func unlinkTime(at int64) int64 {
-	return max(merge.NormalizeTimestamp(at), 0)
 }
 
 // applyUnlinks writes each tracking row live and tombstones it in the same result, because the store only tombstones rows that exist; the row's modified time of 0 is never later than the unlink's.
@@ -60,17 +57,17 @@ func applyUnlinks(ctx context.Context, tx domain.SyncStoreReader, view *storeVie
 			continue
 		}
 		var removed []int32
-		payload, _ := backup.WithoutTrackers(manga.Payload, func(tracker int32) bool {
-			if _, unlinked := group.at[tracker]; !unlinked {
-				return false
-			}
-			if !slices.Contains(removed, tracker) {
+		payload, dropped := backup.WithoutTrackers(manga.Payload, func(tracker int32) bool {
+			_, unlinked := group.at[tracker]
+			return unlinked
+		})
+		if !dropped {
+			continue
+		}
+		for _, tracker := range backup.TrackerIDs(manga.Payload) {
+			if _, unlinked := group.at[tracker]; unlinked {
 				removed = append(removed, tracker)
 			}
-			return true
-		})
-		if len(removed) == 0 {
-			continue
 		}
 		view.remember(manga)
 		rewritten := *manga
@@ -123,20 +120,23 @@ func dropStaleTrackers(ctx context.Context, tx domain.SyncStoreReader, view *sto
 		if it.Kind != merge.KindManga {
 			continue
 		}
-		var stale []int32
+		stale := map[int32]struct{}{}
 		for _, tracker := range backup.TrackerIDs(it.Payload) {
 			unlink := unlinks[backup.TrackingKey(it.Key, tracker)]
 			if unlink != nil && unlink.Deleted && unlink.Seq > seen && unlink.OriginDevice != up.device {
-				stale = append(stale, tracker)
+				stale[tracker] = struct{}{}
 			}
 		}
 		if len(stale) == 0 {
 			continue
 		}
-		it.Payload, _ = backup.WithoutTrackers(it.Payload, func(tracker int32) bool { return slices.Contains(stale, tracker) })
+		it.Payload, _ = backup.WithoutTrackers(it.Payload, func(tracker int32) bool {
+			_, isStale := stale[tracker]
+			return isStale
+		})
 		linked := linkedTrackers(view.Get(merge.KindManga, it.Key))
-		for _, tracker := range stale {
-			if !slices.Contains(linked, tracker) {
+		for _, tracker := range slices.Sorted(maps.Keys(stale)) {
+			if _, isLinked := linked[tracker]; !isLinked {
 				unlinked = append(unlinked, backup.TrackingKey(it.Key, tracker))
 			}
 		}
@@ -144,11 +144,15 @@ func dropStaleTrackers(ctx context.Context, tx domain.SyncStoreReader, view *sto
 	return unlinked, nil
 }
 
-func linkedTrackers(manga *merge.Item) []int32 {
+func linkedTrackers(manga *merge.Item) map[int32]struct{} {
 	if manga == nil || manga.Deleted {
 		return nil
 	}
-	return backup.TrackerIDs(manga.Payload)
+	linked := map[int32]struct{}{}
+	for _, tracker := range backup.TrackerIDs(manga.Payload) {
+		linked[tracker] = struct{}{}
+	}
+	return linked
 }
 
 // withoutSupersededUnlinks leaves out the unlink of a tracker the manga holds again, so a device is not told to remove an entry the same answer gives it.
@@ -166,9 +170,17 @@ func withoutSupersededUnlinks(ctx context.Context, tx domain.SyncStoreReader, it
 	if err != nil {
 		return nil, err
 	}
+	linked := make(map[string]map[int32]struct{}, len(manga))
+	for key, it := range manga {
+		linked[key] = linkedTrackers(it)
+	}
 	return slices.DeleteFunc(slices.Clone(items), func(it *merge.Item) bool {
 		mangaKey, tracker, ok := unlinkOf(it)
-		return ok && slices.Contains(linkedTrackers(manga[mangaKey]), tracker)
+		if !ok {
+			return false
+		}
+		_, isLinked := linked[mangaKey][tracker]
+		return isLinked
 	}), nil
 }
 
