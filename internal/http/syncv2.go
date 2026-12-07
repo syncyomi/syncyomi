@@ -403,33 +403,27 @@ func parsePart(header http.Header, full bool) (*sync.Part, error) {
 }
 
 func parseKnownFields(header http.Header) (backup.KnownFields, error) {
-	values, present := header[headerKnownFields]
-	if !present {
-		return nil, nil
-	}
-	if len(values) != 1 {
-		return nil, fmt.Errorf("invalid %s: send the header once", headerKnownFields)
-	}
-	known, err := backup.ParseKnownFields(values[0])
-	if err != nil {
-		return nil, fmt.Errorf("invalid %s: %v", headerKnownFields, err)
-	}
-	return known, nil
+	return parseSingleHeader(header, headerKnownFields, backup.ParseKnownFields)
 }
 
 func parseKnownTrackers(header http.Header) (*backup.TrackerSet, error) {
-	values, present := header[headerKnownTrackers]
+	return parseSingleHeader(header, headerKnownTrackers, backup.ParseKnownTrackers)
+}
+
+func parseSingleHeader[T any](header http.Header, name string, parse func(string) (T, error)) (T, error) {
+	var absent T
+	values, present := header[name]
 	if !present {
-		return nil, nil
+		return absent, nil
 	}
 	if len(values) != 1 {
-		return nil, fmt.Errorf("invalid %s: send the header once", headerKnownTrackers)
+		return absent, fmt.Errorf("invalid %s: send the header once", name)
 	}
-	known, err := backup.ParseKnownTrackers(values[0])
+	parsed, err := parse(values[0])
 	if err != nil {
-		return nil, fmt.Errorf("invalid %s: %v", headerKnownTrackers, err)
+		return absent, fmt.Errorf("invalid %s: %v", name, err)
 	}
-	return known, nil
+	return parsed, nil
 }
 
 func parseDeletedCategories(s string) ([]int64, error) {
