@@ -38,7 +38,7 @@ type Known struct {
 	Trackers *TrackerSet
 }
 
-// Preserve changes upload in place; kept bytes are appended after the upload's own, which is valid because none of these messages has a oneof.
+// Preserve changes upload in place; kept fields follow the upload's own and tracking moves behind them, which is valid because none of these messages has a oneof.
 func (k Known) Preserve(upload, stored *merge.Item) {
 	if stored == nil || stored.Deleted {
 		return
