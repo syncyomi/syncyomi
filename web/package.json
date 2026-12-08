@@ -21,7 +21,7 @@
     "@fontsource-variable/space-grotesk": "5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@lucide/vue": "^1.88.0",
-    "@tanstack/vue-query": "^5.108.4",
+    "@tanstack/vue-query": "^5.108.5",
     "@tanstack/vue-virtual": "^3.13.58",
     "@vueuse/core": "^15.1.0",
     "class-variance-authority": "^0.7.1",
