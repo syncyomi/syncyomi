@@ -506,7 +506,7 @@ func TestSQLiteMigrationFromPreviousVersion(t *testing.T) {
 	if err := db.openSQLite(); err != nil {
 		t.Fatal(err)
 	}
-	previous := len(sqliteMigrations) - 3
+	previous := len(sqliteMigrations) - 4
 	dropQuietRoutineColumn(t, db)
 	dropAppearanceColumns(t, db)
 	mustExec(t, db, `DROP TABLE sync_log`)
@@ -586,7 +586,7 @@ func TestSQLiteMigrationNormalizesModifiedAtToSeconds(t *testing.T) {
 	}
 	dropDeviceNamingColumns(t, db)
 	dropAppearanceColumns(t, db)
-	if _, err := db.handler.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-7)); err != nil {
+	if _, err := db.handler.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-8)); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.migrateSQLite(); err != nil {
@@ -666,7 +666,7 @@ func TestSQLiteMigrationAddsThePasswordStampToExistingUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	dropAppearanceColumns(t, db)
-	if _, err := db.handler.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-6)); err != nil {
+	if _, err := db.handler.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-7)); err != nil {
 		t.Fatal(err)
 	}
 

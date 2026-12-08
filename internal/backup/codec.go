@@ -58,7 +58,9 @@ func inflate(gz io.Reader, maxBytes int64) ([]byte, error) {
 }
 
 func Encode(b *pb.Backup) ([]byte, error) {
-	return proto.MarshalOptions{Deterministic: true}.Marshal(b)
+	return encodeWithClientRequiredFields(b, func() ([]byte, error) {
+		return proto.MarshalOptions{Deterministic: true}.Marshal(b)
+	})
 }
 
 func EncodeGzip(b *pb.Backup) ([]byte, error) {

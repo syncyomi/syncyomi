@@ -255,7 +255,7 @@ func TestPostgresMigrationAddsTheSyncLog(t *testing.T) {
 	dropQuietRoutineColumn(t, db)
 	mustExec(t, db, `DROP TABLE sync_log`)
 	dropAppearanceColumns(t, db)
-	mustExec(t, db, fmt.Sprintf("UPDATE schema_migrations SET version = %d", len(postgresMigrations)-3))
+	mustExec(t, db, fmt.Sprintf("UPDATE schema_migrations SET version = %d", len(postgresMigrations)-4))
 
 	if err := db.migratePostgres(); err != nil {
 		t.Fatalf("migrate: %v", err)
@@ -344,7 +344,7 @@ func TestSQLiteMigratedSyncLogMatchesTheFreshSchema(t *testing.T) {
 	dropQuietRoutineColumn(t, migrated)
 	mustExec(t, migrated, `DROP TABLE sync_log`)
 	dropAppearanceColumns(t, migrated)
-	mustExec(t, migrated, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-3))
+	mustExec(t, migrated, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-4))
 
 	if err := migrated.migrateSQLite(); err != nil {
 		t.Fatalf("migrate: %v", err)

@@ -95,7 +95,7 @@ func TestSQLiteMigrationAddsQuietRoutineKeepingTargets(t *testing.T) {
 	dropQuietRoutineColumn(t, db)
 	mustExec(t, db, insertOldTarget)
 	dropAppearanceColumns(t, db)
-	mustExec(t, db, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-2))
+	mustExec(t, db, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-3))
 
 	if err := db.migrateSQLite(); err != nil {
 		t.Fatalf("migrate: %v", err)
@@ -109,7 +109,7 @@ func TestPostgresMigrationAddsQuietRoutineKeepingTargets(t *testing.T) {
 	dropQuietRoutineColumn(t, db)
 	mustExec(t, db, insertOldTarget)
 	dropAppearanceColumns(t, db)
-	mustExec(t, db, fmt.Sprintf("UPDATE schema_migrations SET version = %d", len(postgresMigrations)-2))
+	mustExec(t, db, fmt.Sprintf("UPDATE schema_migrations SET version = %d", len(postgresMigrations)-3))
 
 	if err := db.migratePostgres(); err != nil {
 		t.Fatalf("migrate: %v", err)
@@ -147,7 +147,7 @@ func TestSQLiteMigratedNotificationTableMatchesTheFreshSchema(t *testing.T) {
 	migrated := newTestDB(t)
 	dropQuietRoutineColumn(t, migrated)
 	dropAppearanceColumns(t, migrated)
-	mustExec(t, migrated, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-2))
+	mustExec(t, migrated, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-3))
 
 	if err := migrated.migrateSQLite(); err != nil {
 		t.Fatalf("migrate: %v", err)

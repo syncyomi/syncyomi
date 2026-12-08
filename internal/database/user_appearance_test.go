@@ -137,7 +137,7 @@ func TestSQLiteMigrationAddsAppearanceKeepingUsers(t *testing.T) {
 	db := newTestDB(t)
 	dropAppearanceColumns(t, db)
 	mustExec(t, db, `INSERT INTO users (username, password) VALUES ('old', 'h')`)
-	mustExec(t, db, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-1))
+	mustExec(t, db, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-2))
 
 	if err := db.migrateSQLite(); err != nil {
 		t.Fatalf("migrate: %v", err)
@@ -150,7 +150,7 @@ func TestPostgresMigrationAddsAppearanceKeepingUsers(t *testing.T) {
 	db := newTestPostgresDB(t)
 	dropAppearanceColumns(t, db)
 	mustExec(t, db, `INSERT INTO users (username, password) VALUES ('old', 'h')`)
-	mustExec(t, db, fmt.Sprintf("UPDATE schema_migrations SET version = %d", len(postgresMigrations)-1))
+	mustExec(t, db, fmt.Sprintf("UPDATE schema_migrations SET version = %d", len(postgresMigrations)-2))
 
 	if err := db.migratePostgres(); err != nil {
 		t.Fatalf("migrate: %v", err)
@@ -163,7 +163,7 @@ func TestSQLiteMigratedUsersTableMatchesTheFreshSchema(t *testing.T) {
 	fresh := sqliteColumns(t, newTestDB(t), "users")
 	migrated := newTestDB(t)
 	dropAppearanceColumns(t, migrated)
-	mustExec(t, migrated, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-1))
+	mustExec(t, migrated, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-2))
 
 	if err := migrated.migrateSQLite(); err != nil {
 		t.Fatalf("migrate: %v", err)
