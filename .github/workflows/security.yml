@@ -27,11 +27,85 @@ jobs:
     name: Trivy image scan
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-26.04
+    outputs:
+      outcome: ${{ steps.scan.outcome }}
     steps:
-      - uses: aquasecurity/trivy-action@v0.36.0
+      - id: scan
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ghcr.io/syncyomi/syncyomi:latest
           scanners: vuln
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
+
+  refresh-image:
+    name: Refresh published image
+    needs: trivy
+    if: needs.trivy.outputs.outcome == 'failure'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/syncyomi/syncyomi
+      CANDIDATE: syncyomi-refresh:candidate
+    steps:
+      - name: Find the latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          [[ $tag =~ ^v([0-9]+\.[0-9]+)\.[0-9]+$ ]] || { echo "::error::unexpected release tag: $tag"; exit 1; }
+          echo "base=$IMAGE:$tag" >> "$GITHUB_OUTPUT"
+          echo "minor=$IMAGE:v${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Write the Dockerfile
+        env:
+          BASE: ${{ steps.release.outputs.base }}
+        run: printf 'FROM %s\nRUN apk upgrade --no-cache\n' "$BASE" > Dockerfile
+
+      - name: Build a candidate with upgraded packages
+        run: docker buildx build --no-cache --load --platform linux/amd64 --tag "$CANDIDATE" .
+
+      - name: Scan the candidate
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.CANDIDATE }}
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Check the candidate starts
+        run: |
+          docker run --detach --name candidate "$CANDIDATE"
+          for _ in $(seq 30); do
+            docker exec candidate curl -fsS http://127.0.0.1:8282/api/healthz/liveness && exit 0
+            sleep 1
+          done
+          docker logs candidate
+          exit 1
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish for every platform
+        env:
+          MINOR: ${{ steps.release.outputs.minor }}
+        run: |
+          docker buildx build --push --provenance=false \
+            --platform linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6 \
+            --tag "$IMAGE:latest" --tag "$MINOR" .
