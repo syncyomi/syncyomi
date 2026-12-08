@@ -16,6 +16,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  IMAGE: ghcr.io/syncyomi/syncyomi
+
 jobs:
   govulncheck:
     name: govulncheck
@@ -40,16 +43,15 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
 
-  refresh-image:
-    name: Refresh published image
+  refresh-candidate:
+    name: Check an image with upgraded packages
     needs: trivy
-    if: needs.trivy.outputs.outcome == 'failure'
+    if: needs.trivy.outputs.outcome == 'failure' && github.repository == 'SyncYomi/SyncYomi' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-      packages: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      minor: ${{ steps.release.outputs.minor }}
     env:
-      IMAGE: ghcr.io/syncyomi/syncyomi
       CANDIDATE: syncyomi-refresh:candidate
     steps:
       - name: Find the latest release
@@ -59,22 +61,15 @@ jobs:
         run: |
           tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
           [[ $tag =~ ^v([0-9]+\.[0-9]+)\.[0-9]+$ ]] || { echo "::error::unexpected release tag: $tag"; exit 1; }
-          echo "base=$IMAGE:$tag" >> "$GITHUB_OUTPUT"
-          echo "minor=$IMAGE:v${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "minor=v${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4.4.0
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4.4.1
-
-      - name: Write the Dockerfile
+      - name: Build the candidate
         env:
-          BASE: ${{ steps.release.outputs.base }}
-        run: printf 'FROM %s\nRUN apk upgrade --no-cache\n' "$BASE" > Dockerfile
-
-      - name: Build a candidate with upgraded packages
-        run: docker buildx build --no-cache --load --platform linux/amd64 --tag "$CANDIDATE" .
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          printf 'FROM %s\nRUN apk upgrade --no-cache\n' "$IMAGE:$TAG" > Dockerfile
+          docker build --no-cache --tag "$CANDIDATE" .
 
       - name: Scan the candidate
         uses: aquasecurity/trivy-action@v0.36.0
@@ -95,6 +90,25 @@ jobs:
           docker logs candidate
           exit 1
 
+  refresh-image:
+    name: Refresh published image
+    needs: refresh-candidate
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ needs.refresh-candidate.outputs.tag }}
+      MINOR: ${{ needs.refresh-candidate.outputs.minor }}
+      PLATFORMS: linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v4.8.0
         with:
@@ -102,10 +116,17 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish for every platform
-        env:
-          MINOR: ${{ steps.release.outputs.minor }}
+      - name: Build for every platform
         run: |
-          docker buildx build --push --provenance=false \
-            --platform linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6 \
-            --tag "$IMAGE:latest" --tag "$MINOR" .
+          printf 'FROM %s\nRUN apk upgrade --no-cache\n' "$IMAGE:$TAG" > Dockerfile
+          docker buildx build --provenance=false --platform "$PLATFORMS" .
+
+      - name: Publish unless a newer release has taken the tags
+        run: |
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [[ $latest != "$TAG" ]]; then
+            echo "::notice::$latest was released during this run, so its image is left as published"
+            exit 0
+          fi
+          docker buildx build --push --provenance=false --platform "$PLATFORMS" \
+            --tag "$IMAGE:latest" --tag "$IMAGE:$MINOR" .
