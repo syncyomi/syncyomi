@@ -397,4 +397,7 @@ ALTER TABLE notification ADD COLUMN quiet_routine BOOLEAN NOT NULL DEFAULT FALSE
 ALTER TABLE users ADD COLUMN color_theme TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN appearance_mode TEXT NOT NULL DEFAULT '';
 `,
+	`
+UPDATE sync_data SET rendered_seq = -1 WHERE rendered_seq IS NOT NULL;
+`,
 }

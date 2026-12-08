@@ -227,7 +227,7 @@ func TestSQLiteMigrationAddsDeviceNamingColumnsKeepingRows(t *testing.T) {
 	dropDeviceNamingColumns(t, db)
 	mustExec(t, db, `INSERT INTO sync_device (user_api_key, device_id, device_name) VALUES ('key1', 'd1', 'Phone')`)
 	dropAppearanceColumns(t, db)
-	mustExec(t, db, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-4))
+	mustExec(t, db, fmt.Sprintf("PRAGMA user_version = %d", len(sqliteMigrations)-5))
 
 	if err := db.migrateSQLite(); err != nil {
 		t.Fatalf("migrate: %v", err)
@@ -249,7 +249,7 @@ func TestPostgresMigrationAddsDeviceNamingColumnsKeepingRows(t *testing.T) {
 	dropDeviceNamingColumns(t, db)
 	mustExec(t, db, `INSERT INTO sync_device (user_api_key, device_id, device_name) VALUES ('key1', 'd1', 'Phone')`)
 	dropAppearanceColumns(t, db)
-	mustExec(t, db, fmt.Sprintf("UPDATE schema_migrations SET version = %d", len(postgresMigrations)-4))
+	mustExec(t, db, fmt.Sprintf("UPDATE schema_migrations SET version = %d", len(postgresMigrations)-5))
 
 	if err := db.migratePostgres(); err != nil {
 		t.Fatalf("migrate: %v", err)
