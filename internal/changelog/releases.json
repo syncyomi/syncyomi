@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.9.1",
+    "date": "2026-12-08",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "TachiyomiSY, Komikku and Mihon can read the synced library again when a value they require is zero or empty, such as a MyAnimeList tracker, a local source series or a merged series. Before, the app discarded the library and uploaded its own copy over it.",
+        "author": "kaiserbh",
+        "pr": 451,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
     "version": "1.9.0",
     "date": "2026-12-07",
     "entries": [
