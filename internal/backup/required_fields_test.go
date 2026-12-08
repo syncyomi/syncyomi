@@ -130,6 +130,48 @@ func TestEncode_KeepsNonZeroRequiredFieldsAsTheyAre(t *testing.T) {
 	}
 }
 
+func TestEncode_KeepsFieldsOtherAppsAddNextToTheOnesItWrites(t *testing.T) {
+	forkField := protowire.AppendVarint(protowire.AppendTag(nil, 9000, protowire.VarintType), 7)
+	tracking := &pb.BackupTracking{SyncId: 1}
+	tracking.ProtoReflect().SetUnknown(forkField)
+	library := &pb.Backup{BackupManga: []*pb.BackupManga{{Source: 1, Url: "/m", Tracking: []*pb.BackupTracking{tracking}}}}
+
+	wire, err := Encode(library)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if missing := missingRequiredFields(t, wire, backupDescriptor(), "Backup"); len(missing) > 0 {
+		t.Errorf("missing: %v", missing)
+	}
+	decoded := &pb.Backup{}
+	if err := proto.Unmarshal(wire, decoded); err != nil {
+		t.Fatal(err)
+	}
+	if got := decoded.BackupManga[0].Tracking[0].ProtoReflect().GetUnknown(); !bytes.Equal(got, forkField) {
+		t.Errorf("fork field after decoding = %x, want %x", got, forkField)
+	}
+	if got := tracking.ProtoReflect().GetUnknown(); !bytes.Equal(got, forkField) {
+		t.Errorf("the caller's message was left changed: unknown = %x, want %x", got, forkField)
+	}
+}
+
+func TestEncode_LeavesAMessageUsedTwiceAsItWas(t *testing.T) {
+	shared := &pb.BackupChapter{Read: true}
+	library := &pb.Backup{BackupManga: []*pb.BackupManga{
+		{Source: 1, Url: "/a", Chapters: []*pb.BackupChapter{shared}},
+		{Source: 1, Url: "/b", Chapters: []*pb.BackupChapter{shared}},
+	}}
+
+	if _, err := Encode(library); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := shared.ProtoReflect().GetUnknown(); len(got) != 0 {
+		t.Errorf("the shared chapter was left changed: unknown = %x", got)
+	}
+}
+
 func TestEncode_GivesTheSameBytesWhenRepeated(t *testing.T) {
 	library := zeroValuedBackup()
 	first, err := Encode(library)

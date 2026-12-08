@@ -35,7 +35,7 @@ func encodeWithClientRequiredFields(b *pb.Backup, encode func() ([]byte, error))
 	var changed []restoreUnknown
 	writeClientRequiredFields(b.ProtoReflect(), &changed)
 	defer func() {
-		for _, c := range changed {
+		for _, c := range slices.Backward(changed) {
 			c.message.SetUnknown(c.unknown)
 		}
 	}()
