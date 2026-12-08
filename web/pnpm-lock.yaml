@@ -38,8 +38,8 @@ importers:
         specifier: ^1.88.0
         version: 1.88.0(vue@3.5.47(typescript@6.0.3))
       '@tanstack/vue-query':
-        specifier: ^5.108.4
-        version: 5.108.4(vue@3.5.47(typescript@6.0.3))
+        specifier: ^5.108.5
+        version: 5.108.5(vue@3.5.47(typescript@6.0.3))
       '@tanstack/vue-virtual':
         specifier: ^3.13.58
         version: 3.13.58(vue@3.5.47(typescript@6.0.3))
@@ -539,14 +539,14 @@ packages:
     resolution: {integrity: sha512-DIpUSOhPfQ7u/qfUi/Wgm0wBO56MyBYXGvnlI0NcauDRPqdBUlAZZjW2Dxm92m+k1UWVhKw8YJ4f47+75Aujyw==}
     engines: {node: '>=20'}
 
-  '@tanstack/query-core@5.108.4':
-    resolution: {integrity: sha512-2Ks5dlLWz4eXJrthOyG0qW3SLt3xx0RrQmAmN0rnmogiaaOYuWiAe6HAm9KE2b2v8nig+vraNz8fsfZ6fF6zFg==}
+  '@tanstack/query-core@5.108.5':
+    resolution: {integrity: sha512-jdRxvdXnM+BnmwRtKUjeSeML/Tqi/Nwe4tzMe9OtnQAZNGDe3fi2W2OeC3Tj1v77o5BtOEJQgjMKXVz+OOxKFQ==}
 
   '@tanstack/virtual-core@3.19.17':
     resolution: {integrity: sha512-oPqgWxdEaEVPdksi76yQ0IuLWA/mPv/ThES3pbTVicrnHOhDAYJMWOrigfPwgTZO0LrebMM/TEW8/VqZWpNCrw==}
 
-  '@tanstack/vue-query@5.108.4':
-    resolution: {integrity: sha512-yvvIjGz3g8vxN+CCBFS7HC6o+RtIsMtgTQFbXsxxeNjOro219CT+55peW6APpGlkxU9FZGIVy6KuNgWlL7agnQ==}
+  '@tanstack/vue-query@5.108.5':
+    resolution: {integrity: sha512-tojyyTAu7wK60rXlnn+il1/p/a6XEdbVUNDm9Y2XMsejQVmqo3kLVx3TwgW4k1J9HPU7h0V5eQGiJoBdzN1O0A==}
     peerDependencies:
       '@vue/composition-api': ^1.1.2
       vue: ^2.6.0 || ^3.3.0
@@ -2106,14 +2106,14 @@ snapshots:
     dependencies:
       remove-accents: 0.5.0
 
-  '@tanstack/query-core@5.108.4': {}
+  '@tanstack/query-core@5.108.5': {}
 
   '@tanstack/virtual-core@3.19.17': {}
 
-  '@tanstack/vue-query@5.108.4(vue@3.5.47(typescript@6.0.3))':
+  '@tanstack/vue-query@5.108.5(vue@3.5.47(typescript@6.0.3))':
     dependencies:
       '@tanstack/match-sorter-utils': 9.2.6
-      '@tanstack/query-core': 5.108.4
+      '@tanstack/query-core': 5.108.5
       '@vue/devtools-api': 6.6.4
       vue: 3.5.47(typescript@6.0.3)
       vue-demi: 0.14.10(vue@3.5.47(typescript@6.0.3))
