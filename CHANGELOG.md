@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.1](https://github.com/syncyomi/syncyomi/compare/v1.9.0...v1.9.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **sync:** write the fields the apps require even when they are zero ([#451](https://github.com/syncyomi/syncyomi/issues/451)) ([78799f2](https://github.com/syncyomi/syncyomi/commit/78799f2bb5cda07dfc2d4aaee642863ec8cc7c7a))
+
 ## [1.9.0](https://github.com/syncyomi/syncyomi/compare/v1.8.1...v1.9.0) (2026-12-07)
 
 
