@@ -29,8 +29,14 @@ jobs:
           version=$(jq -er '.["."]' .release-please-manifest.json)
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::invalid manifest version: $version"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::notice::$version is already released, so the release commit has not been pushed yet."
+            exit 0
+          fi
+          echo "pending=true" >> "$GITHUB_OUTPUT"
 
       - name: Set up Go
+        if: steps.manifest.outputs.pending == 'true'
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -38,6 +44,7 @@ jobs:
           cache: true
 
       - name: Compile change files
+        if: steps.manifest.outputs.pending == 'true'
         env:
           VERSION: ${{ steps.manifest.outputs.version }}
           GH_TOKEN: ${{ github.token }}
@@ -45,6 +52,7 @@ jobs:
 
       - name: Commit
         id: commit
+        if: steps.manifest.outputs.pending == 'true'
         env:
           VERSION: ${{ steps.manifest.outputs.version }}
         run: |
@@ -66,4 +74,10 @@ jobs:
         run: |
           auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$BRANCH"
+          if git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$BRANCH"; then
+            exit 0
+          fi
+          if [[ $(git ls-remote origin "refs/heads/$BRANCH" | cut -f1) == "$GITHUB_SHA" ]]; then
+            exit 1
+          fi
+          echo "::notice::$BRANCH moved on while this ran, so the newer run compiles the notes."
