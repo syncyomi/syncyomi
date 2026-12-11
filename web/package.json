@@ -13,15 +13,15 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
-    "@fontsource-variable/dm-sans": "5.3.0",
-    "@fontsource-variable/fraunces": "5.3.0",
-    "@fontsource-variable/geist": "5.3.0",
-    "@fontsource-variable/inter": "^5.3.0",
-    "@fontsource-variable/nunito": "5.3.0",
-    "@fontsource-variable/space-grotesk": "5.3.0",
-    "@fontsource/jetbrains-mono": "^5.3.0",
-    "@lucide/vue": "^1.88.0",
-    "@tanstack/vue-query": "^5.108.5",
+    "@fontsource-variable/dm-sans": "5.3.1",
+    "@fontsource-variable/fraunces": "5.3.1",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/nunito": "5.3.1",
+    "@fontsource-variable/space-grotesk": "5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@lucide/vue": "^1.89.0",
+    "@tanstack/vue-query": "^5.108.7",
     "@tanstack/vue-virtual": "^3.13.58",
     "@vueuse/core": "^15.1.0",
     "class-variance-authority": "^0.7.1",
@@ -44,7 +44,7 @@
     "@vue/eslint-config-typescript": "^14.9.0",
     "@vue/test-utils": "^2.6.0",
     "eslint": "^10.16.0",
-    "eslint-config-prettier": "^10.1.9",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-vue": "^10.13.0",
     "globals": "^17.15.0",
     "happy-dom": "^21.0.4",
@@ -52,8 +52,8 @@
     "prettier": "3.10.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "vite": "8.4.1",
+    "vite": "8.4.2",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.4.0"
+    "vue-tsc": "^3.4.1"
   }
 }
