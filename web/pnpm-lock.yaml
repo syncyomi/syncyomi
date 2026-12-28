@@ -26,8 +26,8 @@ importers:
         specifier: ^5.3.2
         version: 5.3.2
       '@fontsource-variable/nunito':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource-variable/space-grotesk':
         specifier: 5.3.1
         version: 5.3.1
@@ -229,8 +229,8 @@ packages:
   '@fontsource-variable/inter@5.3.2':
     resolution: {integrity: sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A==}
 
-  '@fontsource-variable/nunito@5.3.1':
-    resolution: {integrity: sha512-u19JtI1Qw2Hn0875WF1a3ggiLj+hy5pgS+/JDuYOh/YpzK9cOa4M+DyIWXveA23BMaPKXzacelgz7RSswOXjPQ==}
+  '@fontsource-variable/nunito@6.0.0':
+    resolution: {integrity: sha512-qByJzvwLcMfSxFI0w32xCHpchUTwcvzn2eKBpR7zz33fpDF6VX828xUqrl7JS0dA+IOEKbXHlmZM9Rszb5kpkg==}
 
   '@fontsource-variable/space-grotesk@5.3.1':
     resolution: {integrity: sha512-GhwnT6YFaclGwj/9pICM7l1TIXxlV1SH4m2hc0dFkkrmonervA/Hl88sMblYVYMFxfDVLaUQ7Hr4xw8lqM4+Dg==}
@@ -1786,7 +1786,7 @@ snapshots:
 
   '@fontsource-variable/inter@5.3.2': {}
 
-  '@fontsource-variable/nunito@5.3.1': {}
+  '@fontsource-variable/nunito@6.0.0': {}
 
   '@fontsource-variable/space-grotesk@5.3.1': {}
 
