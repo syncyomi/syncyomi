@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	stderrors "errors"
 	"fmt"
 	"testing"
 
@@ -37,6 +36,15 @@ func seedKeyData(t *testing.T, db *DB, apiKey string) {
 		t.Fatal(err)
 	}
 	insertLog(t, repo, apiKey, logEntry("d", domain.SyncLogStatusSuccess, domain.SyncChanges{}))
+	for _, insert := range []string{
+		`INSERT INTO sync_item (user_api_key, kind, key, payload, seq) VALUES ($1, 'manga', 'm', 'x', 1)`,
+		`INSERT INTO sync_state (user_api_key) VALUES ($1)`,
+		`INSERT INTO sync_status (user_api_key) VALUES ($1)`,
+	} {
+		if _, err := db.handler.Exec(insert, apiKey); err != nil {
+			t.Fatalf("seed %q: %v", insert, err)
+		}
+	}
 }
 
 func TestAPIRepo_SQLiteDeleteRevokesTheKeyAndLeavesItsDataForThePurge(t *testing.T) {
@@ -79,7 +87,10 @@ func TestAPIRepo_PurgeDeletedKeysRemovesOnlyTheDataOfDeletedKeys(t *testing.T) {
 				t.Errorf("%s rows for the deleted key = %d, want 0", table, n)
 			}
 		}
-		for _, table := range []string{"sync_data", "sync_device", "sync_log"} {
+		for _, table := range apiKeyDependentTables {
+			if table == "sync_data_history" {
+				continue
+			}
 			if n := countRows(t, db, table, "key2"); n != 1 {
 				t.Errorf("%s rows for the other key = %d, want 1", table, n)
 			}
@@ -101,15 +112,32 @@ func TestAPIRepo_PurgeDeletedKeysRemovesMoreRowsThanOneBatch(t *testing.T) {
 	}
 }
 
+func TestAPIRepo_PurgeDeletedKeysKeepsRowsStoredWithoutAKey(t *testing.T) {
+	db := newTestDB(t)
+	seedKeyData(t, db, "")
+	insertLogRows(t, db, "", 1)
+	apiRepo := APIRepo{log: zerolog.Nop(), db: db}
+
+	if err := apiRepo.PurgeDeletedKeys(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, table := range apiKeyDependentTables {
+		if n := countRows(t, db, table, ""); n == 0 {
+			t.Errorf("%s rows stored without a key = 0, want them kept", table)
+		}
+	}
+}
+
 func TestAPIRepo_AnInterruptedPurgeIsFinishedByTheNextOne(t *testing.T) {
 	db := newTestDB(t)
-	insertLogRows(t, db, "gone", purgeBatchRows+1)
+	insertLogRows(t, db, "gone", 3*purgeBatchRows)
 	apiRepo := APIRepo{log: zerolog.Nop(), db: db}
-	cancelled, cancel := context.WithCancel(context.Background())
-	cancel()
+	interrupted, cancel := context.WithTimeout(context.Background(), purgeBatchPause/2)
+	defer cancel()
 
-	if err := apiRepo.PurgeDeletedKeys(cancelled); !stderrors.Is(err, context.Canceled) {
-		t.Fatalf("PurgeDeletedKeys() with a cancelled context error = %v, want context.Canceled", err)
+	if err := apiRepo.PurgeDeletedKeys(interrupted); err == nil {
+		t.Fatal("PurgeDeletedKeys() interrupted between batches error = nil, want the interruption reported")
 	}
 	if err := apiRepo.PurgeDeletedKeys(context.Background()); err != nil {
 		t.Fatal(err)

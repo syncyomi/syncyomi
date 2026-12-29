@@ -152,8 +152,9 @@ func (r *APIRepo) PurgeDeletedKeys(ctx context.Context) error {
 	return nil
 }
 
+// deletedKeysWithRows skips the empty key: a client that authenticates with ?apikey= has its library stored under it.
 func (r *APIRepo) deletedKeysWithRows(ctx context.Context, table string) ([]string, error) {
-	rows, err := r.db.handler.QueryContext(ctx, "SELECT DISTINCT user_api_key FROM "+table+" WHERE user_api_key NOT IN (SELECT key FROM api_key)")
+	rows, err := r.db.handler.QueryContext(ctx, "SELECT DISTINCT user_api_key FROM "+table+" WHERE user_api_key <> '' AND user_api_key NOT IN (SELECT key FROM api_key)")
 	if err != nil {
 		return nil, errors.Wrap(err, "error listing deleted keys in %s", table)
 	}
