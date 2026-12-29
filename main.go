@@ -109,6 +109,8 @@ func main() {
 		os.Exit(exitCode)
 	}
 
+	apiService.PurgeDeletedKeys()
+
 	log.Info().Msgf("Starting SyncYomi")
 	log.Info().Msgf("Version: %s", version)
 	log.Info().Msgf("Commit: %s", commit)
@@ -164,6 +166,7 @@ func main() {
 			log.Log().Msg("shutting down server sighup")
 			srv.Shutdown()
 			syncService.Close()
+			apiService.Close()
 			notificationService.Close()
 			err := db.Close()
 			if err != nil {
@@ -174,6 +177,7 @@ func main() {
 		case syscall.SIGINT, syscall.SIGQUIT:
 			srv.Shutdown()
 			syncService.Close()
+			apiService.Close()
 			notificationService.Close()
 			err := db.Close()
 			if err != nil {
@@ -184,6 +188,7 @@ func main() {
 		case syscall.SIGKILL, syscall.SIGTERM:
 			srv.Shutdown()
 			syncService.Close()
+			apiService.Close()
 			notificationService.Close()
 			err := db.Close()
 			if err != nil {

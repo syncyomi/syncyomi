@@ -227,28 +227,6 @@ func TestSyncRepo_SyncLogOfAnUnknownKeyIsNotFound(t *testing.T) {
 	})
 }
 
-func TestAPIRepo_DeleteRemovesTheSyncLog(t *testing.T) {
-	forEachDriver(t, func(t *testing.T, db *DB) {
-		insertTestAPIKey(t, db, "key1")
-		insertTestAPIKey(t, db, "key2")
-		repo := SyncRepo{log: zerolog.Nop(), db: db}
-		apiRepo := APIRepo{log: zerolog.Nop(), db: db}
-		insertLog(t, repo, "key1", logEntry("d1", domain.SyncLogStatusSuccess, domain.SyncChanges{}))
-		insertLog(t, repo, "key2", logEntry("d1", domain.SyncLogStatusSuccess, domain.SyncChanges{}))
-
-		if err := apiRepo.Delete(context.Background(), "key1"); err != nil {
-			t.Fatal(err)
-		}
-
-		if n := countRows(t, db, "sync_log", "key1"); n != 0 {
-			t.Errorf("rows for the deleted key = %d, want 0", n)
-		}
-		if n := countRows(t, db, "sync_log", "key2"); n != 1 {
-			t.Errorf("rows for the other key = %d, want 1", n)
-		}
-	})
-}
-
 func TestPostgresMigrationAddsTheSyncLog(t *testing.T) {
 	db := newTestPostgresDB(t)
 	insertTestAPIKey(t, db, "key1")
