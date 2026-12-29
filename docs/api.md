@@ -9,7 +9,7 @@ Base path: `/api`. The machine-readable version of this document is [`OpenAPI.ya
 | API key | sync clients | `X-API-Token: <key>` header (also accepted as `?apikey=<key>`) |
 | Session | web UI | `user_session` cookie set by `POST /auth/login` |
 
-The sync client endpoints (`/sync/content`, `/sync/event`, `/sync/v2/*`) need an API key; a session alone gets `401`, because a sync is always filed under a key. Everything else accepts the session only: an API key must not be able to inspect another key's data.
+The sync client endpoints (`/sync/content`, `/sync/event`, `/sync/v2/*`) need an API key; a session alone gets `401`, because a sync is always filed under a key. The web UI's endpoints, `/sync/admin/*` included, accept the session only: an API key must not be able to inspect another key's data.
 
 ## Sync v2 (clients)
 

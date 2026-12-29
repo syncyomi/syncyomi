@@ -31,7 +31,7 @@ flowchart LR
 
 | Package | Role |
 |---|---|
-| `internal/http` | chi router, handlers, auth middleware (`IsAuthenticated` for API key or session, `IsSessionAuthenticated` for web-UI-only endpoints), per-address login rate limiter |
+| `internal/http` | chi router, handlers, auth middleware (`IsKeyAuthenticated` for the sync client endpoints, `IsSessionAuthenticated` for web-UI-only endpoints), per-address login rate limiter |
 | `internal/sync` | sync service: content storage pass-through, device/status bookkeeping, sync-event notifications |
 | `internal/api` | API key service with an in-process key cache used on every authenticated request |
 | `internal/auth`, `internal/user` | web UI login / onboarding / password change and reset, session password stamp, argon2id password hashing (`pkg/argon2id`, RFC 9106 profile, old hashes upgraded at login) with a bounded number of concurrent hashes |
