@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/SyncYomi/SyncYomi/internal/domain"
 	"github.com/SyncYomi/SyncYomi/internal/logger"
@@ -13,6 +14,7 @@ type fakeAPIRepo struct {
 	keys        map[string]domain.APIKey
 	getKeysErr  error
 	getKeyCalls int
+	purged      chan struct{}
 }
 
 func (f *fakeAPIRepo) Store(ctx context.Context, key *domain.APIKey) error {
@@ -21,7 +23,17 @@ func (f *fakeAPIRepo) Store(ctx context.Context, key *domain.APIKey) error {
 }
 
 func (f *fakeAPIRepo) Delete(ctx context.Context, key string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	delete(f.keys, key)
+	return nil
+}
+
+func (f *fakeAPIRepo) PurgeDeletedKeys(ctx context.Context) error {
+	if f.purged != nil {
+		f.purged <- struct{}{}
+	}
 	return nil
 }
 
@@ -47,6 +59,53 @@ func (f *fakeAPIRepo) Get(ctx context.Context, key string) (*domain.APIKey, erro
 
 func newTestService(repo domain.APIRepo) *service {
 	return NewService(logger.Mock(), repo).(*service)
+}
+
+func awaitPurge(t *testing.T, repo *fakeAPIRepo) {
+	t.Helper()
+	select {
+	case <-repo.purged:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no purge ran")
+	}
+}
+
+func TestDeleteFinishesAfterTheRequestIsCancelled(t *testing.T) {
+	repo := &fakeAPIRepo{keys: map[string]domain.APIKey{"abc": {Name: "phone", Key: "abc"}}}
+	svc := newTestService(repo)
+	t.Cleanup(svc.Close)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if err := svc.Delete(ctx, "abc"); err != nil {
+		t.Fatalf("Delete() with a cancelled request error = %v, want the key deleted", err)
+	}
+
+	if _, ok := repo.keys["abc"]; ok {
+		t.Error("key still stored after Delete()")
+	}
+}
+
+func TestDeletePurgesTheKeysDataInTheBackground(t *testing.T) {
+	repo := &fakeAPIRepo{keys: map[string]domain.APIKey{"abc": {Name: "phone", Key: "abc"}}, purged: make(chan struct{}, 1)}
+	svc := newTestService(repo)
+	t.Cleanup(svc.Close)
+
+	if err := svc.Delete(context.Background(), "abc"); err != nil {
+		t.Fatal(err)
+	}
+
+	awaitPurge(t, repo)
+}
+
+func TestPurgeDeletedKeysRunsAPurge(t *testing.T) {
+	repo := &fakeAPIRepo{keys: map[string]domain.APIKey{}, purged: make(chan struct{}, 1)}
+	svc := newTestService(repo)
+	t.Cleanup(svc.Close)
+
+	svc.PurgeDeletedKeys()
+
+	awaitPurge(t, repo)
 }
 
 func TestValidateAPIKey(t *testing.T) {

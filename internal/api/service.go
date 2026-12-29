@@ -20,6 +20,8 @@ type Service interface {
 	Update(ctx context.Context, key *domain.APIKey) error
 	Delete(ctx context.Context, key string) error
 	ValidateAPIKey(ctx context.Context, token string) bool
+	PurgeDeletedKeys()
+	Close()
 }
 
 type service struct {
@@ -29,13 +31,23 @@ type service struct {
 	// Per-process cache, loaded lazily, maintained by Store/Delete.
 	mu   sync.RWMutex
 	keys map[string]domain.APIKey
+
+	purgeRequested chan struct{}
+	stopPurging    context.CancelFunc
+	purgingDone    chan struct{}
 }
 
 func NewService(log logger.Logger, repo domain.APIRepo) Service {
-	return &service{
-		log:  log.With().Str("module", "api").Logger(),
-		repo: repo,
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &service{
+		log:            log.With().Str("module", "api").Logger(),
+		repo:           repo,
+		purgeRequested: make(chan struct{}, 1),
+		stopPurging:    cancel,
+		purgingDone:    make(chan struct{}),
 	}
+	go s.runPurges(ctx)
+	return s
 }
 
 func (s *service) Get(ctx context.Context, key string) (*domain.APIKey, error) {
@@ -86,7 +98,7 @@ func (s *service) Update(ctx context.Context, key *domain.APIKey) error {
 }
 
 func (s *service) Delete(ctx context.Context, key string) error {
-	if err := s.repo.Delete(ctx, key); err != nil {
+	if err := s.repo.Delete(context.WithoutCancel(ctx), key); err != nil {
 		return err
 	}
 
@@ -95,6 +107,8 @@ func (s *service) Delete(ctx context.Context, key string) error {
 		delete(s.keys, key)
 	}
 	s.mu.Unlock()
+
+	s.PurgeDeletedKeys()
 
 	return nil
 }
@@ -151,4 +165,30 @@ func GenerateSecureToken(length int) string {
 	b := make([]byte, length)
 	rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+func (s *service) PurgeDeletedKeys() {
+	select {
+	case s.purgeRequested <- struct{}{}:
+	default:
+	}
+}
+
+func (s *service) runPurges(ctx context.Context) {
+	defer close(s.purgingDone)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.purgeRequested:
+			if err := s.repo.PurgeDeletedKeys(ctx); err != nil && ctx.Err() == nil {
+				s.log.Error().Err(err).Msg("failed to purge the data of deleted api keys")
+			}
+		}
+	}
+}
+
+func (s *service) Close() {
+	s.stopPurging()
+	<-s.purgingDone
 }

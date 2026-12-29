@@ -84,7 +84,7 @@ func (r *APIRepo) Store(ctx context.Context, key *domain.APIKey) error {
 	return nil
 }
 
-// SQLite runs with foreign keys off, so the ON DELETE CASCADE is done by hand.
+// Delete leaves the key's rows in place on SQLite, where foreign keys are off and removing a large library in one transaction would hold the only write lock.
 func (r *APIRepo) Delete(ctx context.Context, key string) error {
 	tx, err := r.db.handler.BeginTx(ctx, nil)
 	if err != nil {
@@ -96,16 +96,18 @@ func (r *APIRepo) Delete(ctx context.Context, key string) error {
 		}
 	}()
 
-	for _, table := range apiKeyDependentTables {
-		query, args, err := r.db.squirrel.
-			Delete(table).
-			Where(sq.Eq{"user_api_key": key}).
-			ToSql()
-		if err != nil {
-			return errors.Wrap(err, "error building query")
-		}
-		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
-			return errors.Wrap(err, "error deleting from %s", table)
+	if r.db.Driver != "sqlite" {
+		for _, table := range apiKeyDependentTables {
+			query, args, err := r.db.squirrel.
+				Delete(table).
+				Where(sq.Eq{"user_api_key": key}).
+				ToSql()
+			if err != nil {
+				return errors.Wrap(err, "error building query")
+			}
+			if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+				return errors.Wrap(err, "error deleting from %s", table)
+			}
 		}
 	}
 
@@ -129,6 +131,83 @@ func (r *APIRepo) Delete(ctx context.Context, key string) error {
 
 	return nil
 }
+
+func (r *APIRepo) PurgeDeletedKeys(ctx context.Context) error {
+	if r.db.Driver != "sqlite" {
+		return nil
+	}
+
+	for _, table := range apiKeyDependentTables {
+		keys, err := r.deletedKeysWithRows(ctx, table)
+		if err != nil {
+			return err
+		}
+		for _, key := range keys {
+			if err := r.purgeRows(ctx, table, key); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+func (r *APIRepo) deletedKeysWithRows(ctx context.Context, table string) ([]string, error) {
+	rows, err := r.db.handler.QueryContext(ctx, "SELECT DISTINCT user_api_key FROM "+table+" WHERE user_api_key NOT IN (SELECT key FROM api_key)")
+	if err != nil {
+		return nil, errors.Wrap(err, "error listing deleted keys in %s", table)
+	}
+	defer func() {
+		if err := rows.Close(); err != nil {
+			r.log.Error().Err(err).Msg("error closing rows")
+		}
+	}()
+
+	var keys []string
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, errors.Wrap(err, "error scanning row")
+		}
+		keys = append(keys, key)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(err, "error listing deleted keys in %s", table)
+	}
+
+	return keys, nil
+}
+
+func (r *APIRepo) purgeRows(ctx context.Context, table, key string) error {
+	query := "DELETE FROM " + table + " WHERE rowid IN (SELECT rowid FROM " + table + " WHERE user_api_key = $1 LIMIT $2)"
+	for {
+		result, err := r.db.handler.ExecContext(ctx, query, key, purgeBatchRows)
+		if err != nil {
+			return errors.Wrap(err, "error purging %s", table)
+		}
+		purged, err := result.RowsAffected()
+		if err != nil {
+			return errors.Wrap(err, "error counting purged rows in %s", table)
+		}
+		if purged < purgeBatchRows {
+			return nil
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(purgeBatchPause):
+		}
+	}
+}
+
+const (
+	purgeBatchRows = 2000
+
+	// purgeBatchPause lets a sync waiting on SQLite's single write lock take it between two batches.
+	purgeBatchPause = 50 * time.Millisecond
+)
 
 var apiKeyDependentTables = []string{"sync_item", "sync_state", "sync_data", "sync_data_history", "sync_device", "sync_status", "sync_log"}
 

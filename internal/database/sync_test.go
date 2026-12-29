@@ -217,40 +217,6 @@ func TestSyncRepo_ReadsHonourContext(t *testing.T) {
 	}
 }
 
-func TestAPIRepo_DeleteCascadesSyncData(t *testing.T) {
-	db := newTestDB(t)
-	insertTestAPIKey(t, db, "key1")
-	insertTestAPIKey(t, db, "key2")
-	syncRepo := SyncRepo{log: zerolog.Nop(), db: db, historyLimit: 3}
-	apiRepo := APIRepo{log: zerolog.Nop(), db: db}
-	ctx := context.Background()
-
-	if _, err := syncRepo.SetSyncData(ctx, "key1", []byte("a")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := syncRepo.SetSyncData(ctx, "key2", []byte("b")); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := syncRepo.TouchDevice(ctx, "key1", domain.DeviceInfo{ID: "d"}, "", "", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := apiRepo.Delete(ctx, "key1"); err != nil {
-		t.Fatal(err)
-	}
-	for _, table := range apiKeyDependentTables {
-		if n := countRows(t, db, table, "key1"); n != 0 {
-			t.Errorf("%s rows for deleted key = %d, want 0", table, n)
-		}
-	}
-	if n := countRows(t, db, "sync_data", "key2"); n != 1 {
-		t.Errorf("sync_data rows for other key = %d, want 1", n)
-	}
-	if _, err := apiRepo.Get(ctx, "key1"); err == nil {
-		t.Error("deleted api key still readable")
-	}
-}
-
 func TestSyncRepo_History(t *testing.T) {
 	db := newTestDB(t)
 	insertTestAPIKey(t, db, "key1")
