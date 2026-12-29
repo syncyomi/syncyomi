@@ -29,7 +29,7 @@ type service struct {
 	log  zerolog.Logger
 	repo domain.APIRepo
 
-	// Per-process cache, loaded lazily, maintained by Store/Delete, which replace the map so readers never see it change.
+	// Per-process cache, loaded lazily, maintained by Store/Delete.
 	mu   sync.RWMutex
 	keys map[string]domain.APIKey
 

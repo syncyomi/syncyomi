@@ -9,6 +9,8 @@ import (
 	"github.com/rs/zerolog"
 )
 
+var keyDataTables = []string{"sync_item", "sync_state", "sync_data", "sync_data_history", "sync_device", "sync_status", "sync_log"}
+
 func insertLogRows(t *testing.T, db *DB, apiKey string, rows int) {
 	t.Helper()
 	tx, err := db.handler.Begin()
@@ -82,15 +84,12 @@ func TestAPIRepo_PurgeDeletedKeysRemovesOnlyTheDataOfDeletedKeys(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		for _, table := range apiKeyDependentTables {
+		for _, table := range keyDataTables {
 			if n := countRows(t, db, table, "key1"); n != 0 {
 				t.Errorf("%s rows for the deleted key = %d, want 0", table, n)
 			}
 		}
-		for _, table := range apiKeyDependentTables {
-			if table == "sync_data_history" {
-				continue
-			}
+		for _, table := range keyDataTables {
 			if n := countRows(t, db, table, "key2"); n != 1 {
 				t.Errorf("%s rows for the other key = %d, want 1", table, n)
 			}
@@ -122,7 +121,7 @@ func TestAPIRepo_PurgeDeletedKeysKeepsRowsStoredWithoutAKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, table := range apiKeyDependentTables {
+	for _, table := range keyDataTables {
 		if n := countRows(t, db, table, ""); n == 0 {
 			t.Errorf("%s rows stored without a key = 0, want them kept", table)
 		}
