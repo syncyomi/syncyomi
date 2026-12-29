@@ -29,8 +29,8 @@ importers:
         specifier: 6.0.0
         version: 6.0.0
       '@fontsource-variable/space-grotesk':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource/jetbrains-mono':
         specifier: ^6.0.0
         version: 6.0.0
@@ -232,8 +232,8 @@ packages:
   '@fontsource-variable/nunito@6.0.0':
     resolution: {integrity: sha512-qByJzvwLcMfSxFI0w32xCHpchUTwcvzn2eKBpR7zz33fpDF6VX828xUqrl7JS0dA+IOEKbXHlmZM9Rszb5kpkg==}
 
-  '@fontsource-variable/space-grotesk@5.3.1':
-    resolution: {integrity: sha512-GhwnT6YFaclGwj/9pICM7l1TIXxlV1SH4m2hc0dFkkrmonervA/Hl88sMblYVYMFxfDVLaUQ7Hr4xw8lqM4+Dg==}
+  '@fontsource-variable/space-grotesk@6.0.0':
+    resolution: {integrity: sha512-yG/uFNahCBQBuT+j34AqiuaOk5IJvxO50+SILQeRfqmhYdWlUGsrbDBLv2//xRckBNsjYnVAZV7PVGrulejcmA==}
 
   '@fontsource/jetbrains-mono@6.0.0':
     resolution: {integrity: sha512-S4DbTHiYD4Vt6i84EbC9TJPpk2WdanSxkNYrMvNhV0HW/mR3MWftWpsMNe2/7zwutbDrcsRuOfsl5ZSgnE/Olw==}
@@ -1788,7 +1788,7 @@ snapshots:
 
   '@fontsource-variable/nunito@6.0.0': {}
 
-  '@fontsource-variable/space-grotesk@5.3.1': {}
+  '@fontsource-variable/space-grotesk@6.0.0': {}
 
   '@fontsource/jetbrains-mono@6.0.0': {}
 
