@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"maps"
 	"sort"
 	"sync"
 
@@ -28,7 +29,7 @@ type service struct {
 	log  zerolog.Logger
 	repo domain.APIRepo
 
-	// Per-process cache, loaded lazily, maintained by Store/Delete.
+	// Per-process cache, loaded lazily, maintained by Store/Delete, which replace the map so readers never see it change.
 	mu   sync.RWMutex
 	keys map[string]domain.APIKey
 
@@ -86,7 +87,9 @@ func (s *service) Store(ctx context.Context, key *domain.APIKey) error {
 
 	s.mu.Lock()
 	if s.keys != nil {
-		s.keys[key.Key] = *key
+		keys := maps.Clone(s.keys)
+		keys[key.Key] = *key
+		s.keys = keys
 	}
 	s.mu.Unlock()
 
@@ -104,7 +107,9 @@ func (s *service) Delete(ctx context.Context, key string) error {
 
 	s.mu.Lock()
 	if s.keys != nil {
-		delete(s.keys, key)
+		keys := maps.Clone(s.keys)
+		delete(keys, key)
+		s.keys = keys
 	}
 	s.mu.Unlock()
 

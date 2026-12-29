@@ -180,3 +180,33 @@ func TestCacheFollowsStoreAndDelete(t *testing.T) {
 		t.Errorf("GetKeys called %d times, want 1 (cache should be maintained, not reloaded)", repo.getKeyCalls)
 	}
 }
+
+func TestKeysCanBeValidatedWhileOthersAreStoredAndDeleted(t *testing.T) {
+	repo := &fakeAPIRepo{keys: map[string]domain.APIKey{"abc": {Name: "phone", Key: "abc"}}}
+	svc := newTestService(repo)
+	t.Cleanup(svc.Close)
+	ctx := context.Background()
+	svc.ValidateAPIKey(ctx, "abc")
+
+	validated := make(chan struct{})
+	go func() {
+		defer close(validated)
+		for range 1000 {
+			svc.ValidateAPIKey(ctx, "abc")
+		}
+	}()
+	for range 200 {
+		key := &domain.APIKey{Name: "tablet"}
+		if err := svc.Store(ctx, key); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.Delete(ctx, key.Key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	<-validated
+
+	if !svc.ValidateAPIKey(ctx, "abc") {
+		t.Error("untouched key rejected after other keys came and went")
+	}
+}
