@@ -147,6 +147,7 @@ func TestServer_HandlerRejectsSyncRoutesWithoutAnAPIKey(t *testing.T) {
 	for _, route := range []struct{ method, path string }{
 		{http.MethodGet, "/api/sync/content"},
 		{http.MethodPut, "/api/sync/content"},
+		{http.MethodPost, "/api/sync/event"},
 		{http.MethodGet, "/api/sync/v2/capabilities"},
 		{http.MethodPost, "/api/sync/v2/merge"},
 		{http.MethodPost, "/api/sync/v2/deletions"},
