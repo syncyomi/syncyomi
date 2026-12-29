@@ -17,8 +17,8 @@ importers:
         specifier: 6.0.0
         version: 6.0.0
       '@fontsource-variable/fraunces':
-        specifier: 5.3.2
-        version: 5.3.2
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource-variable/geist':
         specifier: 6.0.0
         version: 6.0.0
@@ -220,8 +220,8 @@ packages:
   '@fontsource-variable/dm-sans@6.0.0':
     resolution: {integrity: sha512-4sap7Cq1XKLu7z6Gf2C8+S6uuaUt8m9OJ2uC64agNtA6TVzDkqziPjj2I4A703RBj2Rj/7H7n45ToDKcV5EbFA==}
 
-  '@fontsource-variable/fraunces@5.3.2':
-    resolution: {integrity: sha512-OGyiJOTaae2Wf6PO26LGuXTAgZTV11gb0vqs+F6xpmk5OkUvnCArlIT//2yV78XgYGvrgDPUJzC4Gq9jdso7DQ==}
+  '@fontsource-variable/fraunces@6.0.0':
+    resolution: {integrity: sha512-rjSW1m6lFOsvMnp1QvqaC6vjdaAMPCfmTO5SYgRiHQzI4pDytOBH5SrxdoU7nO+Pm/MUlVyLZv4geeRPJtZdqw==}
 
   '@fontsource-variable/geist@6.0.0':
     resolution: {integrity: sha512-c4kbxQHB3wrKnYqGk1TiaSLDe6UifVRBAEGjAYRHBBqNdTQDjC2CMbC7YWqkvpXh04NjxXfNAV1/8SoQZ0gQQg==}
@@ -1780,7 +1780,7 @@ snapshots:
 
   '@fontsource-variable/dm-sans@6.0.0': {}
 
-  '@fontsource-variable/fraunces@5.3.2': {}
+  '@fontsource-variable/fraunces@6.0.0': {}
 
   '@fontsource-variable/geist@6.0.0': {}
 
