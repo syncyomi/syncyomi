@@ -556,3 +556,28 @@ func gzipBytes(t *testing.T, data []byte) []byte {
 }
 
 func strPtr(s string) *string { return &s }
+
+func TestSyncRoutes_UseTheKeySentInTheQuery(t *testing.T) {
+	t.Run("merge", func(t *testing.T) {
+		mock := &mockSyncService{mergeResp: &sync.MergeResponse{}}
+		req := httptest.NewRequest(http.MethodPost, "/v2/merge?apikey=query-key", bytes.NewReader(encodedBackup(t, "/a")))
+		req.Header.Set(headerDeviceID, "d1")
+
+		newRouter(mock, 0).ServeHTTP(httptest.NewRecorder(), req)
+
+		if mock.mergeReq == nil || mock.mergeReq.APIKey != "query-key" {
+			t.Errorf("merge request = %+v, want it filed under query-key", mock.mergeReq)
+		}
+	})
+	t.Run("deletions", func(t *testing.T) {
+		mock := &mockSyncService{}
+		req := httptest.NewRequest(http.MethodPost, "/v2/deletions?apikey=query-key", strings.NewReader(`{"items":[{"kind":"manga","key":"m","at":1}]}`))
+		req.Header.Set(headerDeviceID, "d1")
+
+		newRouter(mock, 0).ServeHTTP(httptest.NewRecorder(), req)
+
+		if mock.deleteAPIKey != "query-key" {
+			t.Errorf("deletions filed under %q, want query-key", mock.deleteAPIKey)
+		}
+	})
+}

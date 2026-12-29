@@ -85,7 +85,7 @@ func deprecated(w http.ResponseWriter) {
 }
 
 func (h syncHandler) getContent(w http.ResponseWriter, r *http.Request) {
-	apiKey := r.Header.Get("X-API-Token")
+	apiKey := requestAPIKey(r)
 	deprecated(w)
 
 	snap, err := h.syncService.GetContent(r.Context(), apiKey)
@@ -116,7 +116,7 @@ func (h syncHandler) getContent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h syncHandler) putContent(w http.ResponseWriter, r *http.Request) {
-	apiKey := r.Header.Get("X-API-Token")
+	apiKey := requestAPIKey(r)
 	deprecated(w)
 
 	requestData, ok := h.readBody(w, r)
@@ -188,10 +188,7 @@ func (h syncHandler) readBody(w http.ResponseWriter, r *http.Request) ([]byte, b
 }
 
 func (h syncHandler) reportEvent(w http.ResponseWriter, r *http.Request) {
-	apiKey := r.Header.Get("X-API-Token")
-	if apiKey == "" {
-		apiKey = r.URL.Query().Get("apikey")
-	}
+	apiKey := requestAPIKey(r)
 	if apiKey == "" {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
