@@ -223,7 +223,7 @@ func (s Server) Handler() http.Handler {
 		})
 
 		r.Group(func(r chi.Router) {
-			r.Use(s.IsAuthenticated)
+			r.Use(s.IsKeyAuthenticated)
 
 			r.Route("/sync", syncHandler.Routes)
 		})

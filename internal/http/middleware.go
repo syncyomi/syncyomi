@@ -9,25 +9,18 @@ import (
 	"time"
 )
 
-func (s Server) IsAuthenticated(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if token := r.Header.Get("X-API-Token"); token != "" {
-			// check header
-			if !s.apiService.ValidateAPIKey(r.Context(), token) {
-				http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
-				return
-			}
+func requestAPIKey(r *http.Request) string {
+	if token := r.Header.Get("X-API-Token"); token != "" {
+		return token
+	}
+	return r.URL.Query().Get("apikey")
+}
 
-		} else if key := r.URL.Query().Get("apikey"); key != "" {
-			// check query param lke ?apikey=TOKEN
-			if !s.apiService.ValidateAPIKey(r.Context(), key) {
-				http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
-				return
-			}
-		} else {
-			if !s.requireSession(w, r) {
-				return
-			}
+func (s Server) IsKeyAuthenticated(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.apiService.ValidateAPIKey(r.Context(), requestAPIKey(r)) {
+			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+			return
 		}
 
 		next.ServeHTTP(w, r)

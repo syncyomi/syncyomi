@@ -65,7 +65,7 @@ func (m *mockAPIKeyService) ValidateAPIKey(ctx context.Context, token string) bo
 	return token == m.validKey
 }
 
-func TestServer_IsAuthenticated(t *testing.T) {
+func TestServer_IsKeyAuthenticated(t *testing.T) {
 	const validKey = "valid-key"
 
 	tests := []struct {
@@ -73,97 +73,17 @@ func TestServer_IsAuthenticated(t *testing.T) {
 		header     string
 		query      string
 		session    sessionKind
-		stampErr   error
 		wantStatus int
-		wantCalls  []string
+		wantKey    string
 	}{
-		{
-			name:       "valid api token header passes",
-			header:     validKey,
-			wantStatus: http.StatusOK,
-			wantCalls:  []string{validKey},
-		},
-		{
-			name:       "invalid api token header is rejected",
-			header:     "nope",
-			wantStatus: http.StatusUnauthorized,
-			wantCalls:  []string{"nope"},
-		},
-		{
-			name:       "valid apikey query param passes",
-			query:      validKey,
-			wantStatus: http.StatusOK,
-			wantCalls:  []string{validKey},
-		},
-		{
-			name:       "invalid apikey query param is rejected",
-			query:      "nope",
-			wantStatus: http.StatusUnauthorized,
-			wantCalls:  []string{"nope"},
-		},
-		{
-			name:       "no credentials at all is rejected",
-			wantStatus: http.StatusUnauthorized,
-			wantCalls:  nil,
-		},
-		{
-			name:       "authenticated session passes",
-			session:    authedSession,
-			wantStatus: http.StatusOK,
-			wantCalls:  nil,
-		},
-		{
-			name:       "logged out session is rejected",
-			session:    unauthedSession,
-			wantStatus: http.StatusUnauthorized,
-			wantCalls:  nil,
-		},
-		{
-			name:       "session from before a password change is rejected",
-			session:    staleSession,
-			wantStatus: http.StatusUnauthorized,
-		},
-		{
-			name:       "session without a password stamp is rejected",
-			session:    unstampedSession,
-			wantStatus: http.StatusUnauthorized,
-		},
-		{
-			name:       "session is rejected when no user exists",
-			session:    authedSession,
-			stampErr:   auth.ErrNoUser,
-			wantStatus: http.StatusUnauthorized,
-		},
-		{
-			name:       "a failing stamp lookup fails closed with a server error",
-			session:    authedSession,
-			stampErr:   errTest,
-			wantStatus: http.StatusInternalServerError,
-		},
-		{
-			name:       "api key does not consult the password stamp",
-			header:     validKey,
-			stampErr:   errTest,
-			wantStatus: http.StatusOK,
-			wantCalls:  []string{validKey},
-		},
-		{
-			// An invalid header must 401 outright, not quietly fall through to
-			// the session branch and let a cookie rescue it.
-			name:       "invalid header does not fall through to session",
-			header:     "nope",
-			session:    authedSession,
-			wantStatus: http.StatusUnauthorized,
-			wantCalls:  []string{"nope"},
-		},
-		{
-			// Header is checked before query, so the query is never consulted.
-			name:       "header takes precedence over query",
-			header:     validKey,
-			query:      "nope",
-			wantStatus: http.StatusOK,
-			wantCalls:  []string{validKey},
-		},
+		{name: "valid api token header passes", header: validKey, wantStatus: http.StatusOK, wantKey: validKey},
+		{name: "invalid api token header is rejected", header: "nope", wantStatus: http.StatusUnauthorized, wantKey: "nope"},
+		{name: "valid apikey query param passes", query: validKey, wantStatus: http.StatusOK, wantKey: validKey},
+		{name: "invalid apikey query param is rejected", query: "nope", wantStatus: http.StatusUnauthorized, wantKey: "nope"},
+		{name: "no credentials at all is rejected", wantStatus: http.StatusUnauthorized},
+		{name: "a session without a key is rejected", session: authedSession, wantStatus: http.StatusUnauthorized},
+		{name: "a session does not rescue an invalid key", header: "nope", session: authedSession, wantStatus: http.StatusUnauthorized, wantKey: "nope"},
+		{name: "header takes precedence over query", header: validKey, query: "nope", wantStatus: http.StatusOK, wantKey: validKey},
 	}
 
 	for _, tt := range tests {
@@ -172,7 +92,7 @@ func TestServer_IsAuthenticated(t *testing.T) {
 			cfg := &domain.Config{BaseURL: "/", SessionSecret: "test-secret"}
 			s := Server{
 				apiService:  api,
-				authService: &mockAuthService{stamp: currentStamp, stampErr: tt.stampErr},
+				authService: &mockAuthService{stamp: currentStamp},
 				cookieStore: newCookieStore(cfg),
 			}
 
@@ -195,16 +115,16 @@ func TestServer_IsAuthenticated(t *testing.T) {
 			}
 
 			rec := httptest.NewRecorder()
-			s.IsAuthenticated(next).ServeHTTP(rec, req)
+			s.IsKeyAuthenticated(next).ServeHTTP(rec, req)
 
 			if rec.Code != tt.wantStatus {
-				t.Errorf("IsAuthenticated() status = %v, want %v", rec.Code, tt.wantStatus)
+				t.Errorf("IsKeyAuthenticated() status = %v, want %v", rec.Code, tt.wantStatus)
 			}
 			if want := tt.wantStatus == http.StatusOK; nextCalled != want {
-				t.Errorf("IsAuthenticated() called next = %v, want %v", nextCalled, want)
+				t.Errorf("IsKeyAuthenticated() called next = %v, want %v", nextCalled, want)
 			}
-			if len(api.calls) != len(tt.wantCalls) {
-				t.Errorf("ValidateAPIKey calls = %v, want %v", api.calls, tt.wantCalls)
+			if got := requestAPIKey(req); got != tt.wantKey {
+				t.Errorf("requestAPIKey() = %q, want %q", got, tt.wantKey)
 			}
 		})
 	}

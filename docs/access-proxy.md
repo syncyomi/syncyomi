@@ -21,8 +21,8 @@ SyncYomi has two kinds of traffic, and they need different treatment:
 Put the proxy's login in front of the web UI and let only the three sync API paths through
 without it.
 
-This does not leave those paths open. Each still needs a valid API key or a web UI session, and
-SyncYomi answers `401` without one. API keys are 128 random bits, so they cannot be guessed;
+This does not leave those paths open. Each still needs a valid API key, and SyncYomi answers `401`
+without one. API keys are 128 random bits, so they cannot be guessed;
 treat one like a password and delete it on the *API keys* page if a device is lost.
 
 Do not bypass all of `/api/sync/`: `/api/sync/admin/*` is what the web UI uses to show devices

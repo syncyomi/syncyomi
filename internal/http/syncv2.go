@@ -112,8 +112,8 @@ func (u *unixSeconds) UnmarshalJSON(data []byte) error {
 }
 
 func (h syncHandler) capabilities(w http.ResponseWriter, r *http.Request) {
-	defer h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), deviceFromRequest(r))()
-	parts, err := h.syncService.SuggestedParts(r.Context(), r.Header.Get("X-API-Token"))
+	defer h.syncService.ObserveSyncRequest(requestAPIKey(r), deviceFromRequest(r))()
+	parts, err := h.syncService.SuggestedParts(r.Context(), requestAPIKey(r))
 	if err != nil {
 		if clientGone(err) {
 			return
@@ -145,7 +145,7 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	progress := h.syncService.TrackSyncRequest(r.Header.Get("X-API-Token"), dev)
+	progress := h.syncService.TrackSyncRequest(requestAPIKey(r), dev)
 	defer progress.End()
 
 	cursor, err := parseCursor(r.Header.Get(headerCursor))
@@ -198,7 +198,7 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, err := h.syncService.Merge(ctx, sync.MergeRequest{
-		APIKey:            r.Header.Get("X-API-Token"),
+		APIKey:            requestAPIKey(r),
 		Device:            dev,
 		Cursor:            cursor,
 		Full:              full,
@@ -239,7 +239,7 @@ func (h syncHandler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.syncService.RecordContentAccess(ctx, r.Header.Get("X-API-Token"), dev, true, sync.ProtocolV2)
+	h.syncService.RecordContentAccess(ctx, requestAPIKey(r), dev, true, sync.ProtocolV2)
 
 	w.Header().Set(headerCursor, strconv.FormatInt(resp.Cursor, 10))
 	w.Header().Set(headerChanged, strconv.FormatBool(resp.Changed))
@@ -271,7 +271,7 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 		bad("missing or invalid " + headerDeviceID)
 		return
 	}
-	defer h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), dev)()
+	defer h.syncService.ObserveSyncRequest(requestAPIKey(r), dev)()
 
 	data, ok := h.readBody(w, r)
 	if !ok {
@@ -321,7 +321,7 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 	applied := 0
 	if len(tombstones) > 0 {
 		var err error
-		applied, err = h.syncService.DeleteItems(ctx, r.Header.Get("X-API-Token"), dev, tombstones)
+		applied, err = h.syncService.DeleteItems(ctx, requestAPIKey(r), dev, tombstones)
 		if err != nil {
 			if clientGone(err) {
 				h.log.Debug().Err(err).Msg("deletions abandoned: client left while queued")
@@ -337,14 +337,14 @@ func (h syncHandler) deletions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h syncHandler) snapshot(w http.ResponseWriter, r *http.Request) {
-	defer h.syncService.ObserveSyncRequest(r.Header.Get("X-API-Token"), deviceFromRequest(r))()
+	defer h.syncService.ObserveSyncRequest(requestAPIKey(r), deviceFromRequest(r))()
 	cursor, err := parseCursor(r.Header.Get(headerCursor))
 	if err != nil {
 		h.encoder.StatusResponse(r.Context(), w, map[string]string{"message": "invalid " + headerCursor}, http.StatusBadRequest)
 		return
 	}
 
-	snap, err := h.syncService.Snapshot(r.Context(), r.Header.Get("X-API-Token"), cursor)
+	snap, err := h.syncService.Snapshot(r.Context(), requestAPIKey(r), cursor)
 	if err != nil {
 		if errors.Is(err, sync.ErrNoData) {
 			w.WriteHeader(http.StatusNotFound)
@@ -355,7 +355,7 @@ func (h syncHandler) snapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.syncService.RecordContentAccess(r.Context(), r.Header.Get("X-API-Token"), deviceFromRequest(r), false, sync.ProtocolV2)
+	h.syncService.RecordContentAccess(r.Context(), requestAPIKey(r), deviceFromRequest(r), false, sync.ProtocolV2)
 
 	w.Header().Set(headerCursor, strconv.FormatInt(snap.Cursor, 10))
 	w.Header().Set("ETag", snap.ETag)

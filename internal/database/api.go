@@ -254,6 +254,9 @@ func (r *APIRepo) GetKeys(ctx context.Context) ([]domain.APIKey, error) {
 
 		keys = append(keys, a)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(err, "error reading rows")
+	}
 
 	return keys, nil
 }

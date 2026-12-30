@@ -71,6 +71,8 @@ type mockSyncService struct {
 
 	progress    []domain.SyncProgress
 	progressKey string
+
+	clientKeys []string
 }
 
 func (m *mockSyncService) TrackSyncRequest(apiKey string, dev domain.DeviceInfo) *sync.RequestProgress {
@@ -89,6 +91,7 @@ func (m *mockSyncService) SyncProgress(ctx context.Context, apiKey string) ([]do
 
 func (m *mockSyncService) Merge(ctx context.Context, req sync.MergeRequest) (*sync.MergeResponse, error) {
 	m.mergeReq = &req
+	m.clientKeys = append(m.clientKeys, req.APIKey)
 	if m.mergePanics {
 		panic("merge panicked")
 	}
@@ -100,6 +103,7 @@ func (m *mockSyncService) Merge(ctx context.Context, req sync.MergeRequest) (*sy
 
 func (m *mockSyncService) DeleteItems(ctx context.Context, apiKey string, dev domain.DeviceInfo, tombstones []merge.Tombstone) (int, error) {
 	m.deleteReq, m.deleteDevice, m.deleteAPIKey = tombstones, dev, apiKey
+	m.clientKeys = append(m.clientKeys, apiKey)
 	if m.deleteErr != nil {
 		return 0, m.deleteErr
 	}
@@ -108,10 +112,12 @@ func (m *mockSyncService) DeleteItems(ctx context.Context, apiKey string, dev do
 
 func (m *mockSyncService) SuggestedParts(ctx context.Context, apiKey string) (int, error) {
 	m.suggestedPartsKey = apiKey
+	m.clientKeys = append(m.clientKeys, apiKey)
 	return m.suggestedParts, m.suggestedPartsErr
 }
 
 func (m *mockSyncService) Snapshot(ctx context.Context, apiKey string, cursor int64) (*sync.Snapshot, error) {
+	m.clientKeys = append(m.clientKeys, apiKey)
 	if m.snapshotErr != nil {
 		return nil, m.snapshotErr
 	}
@@ -124,6 +130,7 @@ func (m *mockSyncService) GetContent(ctx context.Context, apiKey string) (*sync.
 
 func (m *mockSyncService) PutContent(ctx context.Context, apiKey string, dev domain.DeviceInfo, ifMatch string, data []byte) (string, error) {
 	m.putData, m.putIfMatch, m.putDevice = data, ifMatch, dev
+	m.clientKeys = append(m.clientKeys, apiKey)
 	if m.putErr != nil {
 		return "", m.putErr
 	}
@@ -132,11 +139,13 @@ func (m *mockSyncService) PutContent(ctx context.Context, apiKey string, dev dom
 
 func (m *mockSyncService) ReportSyncEvent(ctx context.Context, apiKey string, event string, dev domain.DeviceInfo, detailMessage string) error {
 	m.reportedDevice = dev
+	m.clientKeys = append(m.clientKeys, apiKey)
 	return m.reportEventErr
 }
 
 func (m *mockSyncService) RecordContentAccess(ctx context.Context, apiKey string, dev domain.DeviceInfo, write bool, protocol string) {
 	m.accessDevice = dev
+	m.clientKeys = append(m.clientKeys, apiKey)
 	m.accessWrite = write
 	m.accessProto = protocol
 	m.accessCalls++
@@ -197,6 +206,7 @@ func (m *mockSyncService) Close() {}
 
 func (m *mockSyncService) ObserveSyncRequest(apiKey string, dev domain.DeviceInfo) func() {
 	m.observed = append(m.observed, dev)
+	m.clientKeys = append(m.clientKeys, apiKey)
 	return func() { m.observedFinished++ }
 }
 
@@ -556,3 +566,46 @@ func gzipBytes(t *testing.T, data []byte) []byte {
 }
 
 func strPtr(s string) *string { return &s }
+
+func TestSyncRoutes_UseTheKeySentInTheQuery(t *testing.T) {
+	routes := []struct {
+		method, path string
+		body         func(t *testing.T) []byte
+		wantCalls    int
+	}{
+		{http.MethodGet, "/content", nil, 2},
+		{http.MethodPut, "/content", func(t *testing.T) []byte { return encodedBackup(t, "/a") }, 2},
+		{http.MethodPost, "/event", func(*testing.T) []byte { return []byte(`{"event":"SYNC_STARTED"}`) }, 1},
+		{http.MethodGet, "/v2/capabilities", nil, 2},
+		{http.MethodPost, "/v2/merge", func(t *testing.T) []byte { return encodedBackup(t, "/a") }, 3},
+		{http.MethodPost, "/v2/deletions", func(*testing.T) []byte { return []byte(`{"items":[{"kind":"manga","key":"m","at":1}]}`) }, 2},
+		{http.MethodGet, "/v2/snapshot", nil, 3},
+	}
+	for _, route := range routes {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			mock := &mockSyncService{mergeResp: &sync.MergeResponse{}, snapshot: &sync.Snapshot{Data: []byte("library")}}
+			var body []byte
+			if route.body != nil {
+				body = route.body(t)
+			}
+			req := httptest.NewRequest(route.method, route.path+"?apikey=query-key", bytes.NewReader(body))
+			req.Header.Set(headerDeviceID, "d1")
+			rec := httptest.NewRecorder()
+
+			newRouter(mock, 0).ServeHTTP(rec, req)
+
+			if rec.Code >= http.StatusBadRequest {
+				t.Fatalf("status = %v, want the request served", rec.Code)
+			}
+			if len(mock.clientKeys) != route.wantCalls {
+				t.Errorf("service calls carrying a key = %d, want %d", len(mock.clientKeys), route.wantCalls)
+			}
+			for _, key := range mock.clientKeys {
+				if key != "query-key" {
+					t.Errorf("service called with keys %q, want every call filed under query-key", mock.clientKeys)
+					break
+				}
+			}
+		})
+	}
+}

@@ -127,6 +127,46 @@ func TestServer_HandlerServesSyncRoutesToAPIKey(t *testing.T) {
 	}
 }
 
+func TestServer_HandlerFilesASyncUnderAKeySentInTheQuery(t *testing.T) {
+	server := newRoutingTestServer()
+	syncs := server.syncService.(*mockSyncService)
+	rec := httptest.NewRecorder()
+
+	server.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/sync/v2/capabilities?apikey="+routingTestKey, nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got status %v, want %v", rec.Code, http.StatusOK)
+	}
+	if syncs.suggestedPartsKey != routingTestKey {
+		t.Errorf("sync filed under key %q, want %q", syncs.suggestedPartsKey, routingTestKey)
+	}
+}
+
+func TestServer_HandlerRejectsSyncRoutesWithoutAnAPIKey(t *testing.T) {
+	server := newRoutingTestServer()
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/api/sync/content"},
+		{http.MethodPut, "/api/sync/content"},
+		{http.MethodPost, "/api/sync/event"},
+		{http.MethodGet, "/api/sync/v2/capabilities"},
+		{http.MethodPost, "/api/sync/v2/merge"},
+		{http.MethodPost, "/api/sync/v2/deletions"},
+		{http.MethodGet, "/api/sync/v2/snapshot"},
+	} {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			req := httptest.NewRequest(route.method, route.path, nil)
+			req.Header.Set("Cookie", authedSessionCookie(t, server))
+			rec := httptest.NewRecorder()
+
+			server.Handler().ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusUnauthorized {
+				t.Errorf("got status %v for a signed-in browser without a key, want %v", rec.Code, http.StatusUnauthorized)
+			}
+		})
+	}
+}
+
 type switchableStamp struct {
 	*mockAuthService
 	mu        sync.Mutex
