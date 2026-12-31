@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.9.2](https://github.com/syncyomi/syncyomi/compare/v1.9.1...v1.9.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **api:** revoke a deleted key at once and purge its data in the background ([#477](https://github.com/syncyomi/syncyomi/issues/477)) ([6643e5c](https://github.com/syncyomi/syncyomi/commit/6643e5c4edd88b82c54cc9d63707bb77f8d68185))
+* **docker:** build with Go 1.27.5 and patch web dev packages ([#482](https://github.com/syncyomi/syncyomi/issues/482)) ([5f22622](https://github.com/syncyomi/syncyomi/commit/5f226221461125985ca925dac7daeede991d95d5))
+* **sync:** file a sync under the key sent in the query and require a key ([#479](https://github.com/syncyomi/syncyomi/issues/479)) ([aa7d3dd](https://github.com/syncyomi/syncyomi/commit/aa7d3dd4b49e9e506402ba56de1c0ea4b845f25f))
+
 ## [1.9.1](https://github.com/syncyomi/syncyomi/compare/v1.9.0...v1.9.1) (2026-12-08)
 
 
