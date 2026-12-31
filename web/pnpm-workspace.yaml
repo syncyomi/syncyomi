@@ -9,5 +9,5 @@ minimumReleaseAge: 1440
 
 overrides:
   cross-spawn@<7.1.0: ^7.1.0
-  glob@^13.0.5: ^14.0.6
-  minimatch@<11.0.1: ^11.0.1
+  glob@<15.0.14: ^15.0.14
+  minimatch@<11.0.25: ^11.0.25
