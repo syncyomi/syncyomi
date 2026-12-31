@@ -24,7 +24,24 @@ jobs:
     name: govulncheck
     runs-on: ubuntu-26.04
     steps:
+      - uses: actions/checkout@v7
+
+      # scan with the Go the images ship, not the newest one
+      - name: Read the Go version from the Dockerfiles
+        id: go
+        run: |
+          versions=$(sed -nE 's/^FROM .*golang:([0-9.]+).*/\1/p' Dockerfile ci.Dockerfile)
+          version=$(sort -u <<< "$versions")
+          if [[ $(wc -l <<< "$versions") != 2 || ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Dockerfile and ci.Dockerfile must name the same exact Go version, found: ${versions//$'\n'/ }"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - uses: golang/govulncheck-action@v1
+        with:
+          go-version-input: ${{ steps.go.outputs.version }}
+          repo-checkout: false
 
   trivy:
     name: Trivy image scan
