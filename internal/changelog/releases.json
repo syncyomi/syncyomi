@@ -1,5 +1,32 @@
 [
   {
+    "version": "1.9.2",
+    "date": "2026-12-31",
+    "entries": [
+      {
+        "type": "fix",
+        "text": "Deleting an API key with a large library now finishes at once: the key stops working immediately and its data is cleared in the background, without holding up other devices' syncs.",
+        "author": "kaiserbh",
+        "pr": 477,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "A sync client that sends its API key in the address (`?apikey=`) instead of the header now has its library stored under that key. Before, it was filed under no key at all. Sync requests without a key are refused.",
+        "author": "kaiserbh",
+        "pr": 479,
+        "first_contribution": false
+      },
+      {
+        "type": "fix",
+        "text": "The server is now built with Go 1.27.5, which fixes known security issues in Go itself.",
+        "author": "kaiserbh",
+        "pr": 482,
+        "first_contribution": false
+      }
+    ]
+  },
+  {
     "version": "1.9.1",
     "date": "2026-12-08",
     "entries": [
