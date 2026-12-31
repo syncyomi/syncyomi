@@ -13,8 +13,8 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
-    "@fontsource-variable/dm-sans": "6.0.0",
-    "@fontsource-variable/fraunces": "6.0.1",
+    "@fontsource-variable/dm-sans": "6.0.1",
+    "@fontsource-variable/fraunces": "6.0.2",
     "@fontsource-variable/geist": "6.0.1",
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/nunito": "6.0.1",
@@ -22,7 +22,7 @@
     "@fontsource/jetbrains-mono": "^6.0.1",
     "@lucide/vue": "^1.96.0",
     "@tanstack/vue-query": "^5.109.0",
-    "@tanstack/vue-virtual": "^3.14.4",
+    "@tanstack/vue-virtual": "^3.14.5",
     "@vueuse/core": "^15.1.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
